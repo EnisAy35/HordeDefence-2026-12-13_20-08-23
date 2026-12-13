@@ -69,6 +69,7 @@ Kontroller (A, Men of War tarzı tek tek asker yönetimi; prototipi `feature/uni
 | Sol tık / sol sürükle | Asker seç / kutu seçimi (Shift = ekle-çıkar) |
 | Çift sol tık | Ekrandaki aynı sınıftan askerlerin hepsini seç |
 | Sağ tık / çift sağ tık | Yürü / koş (seçililer dizilişle hedefe gider) |
+| Siperin yakınına sağ tık | Seçililer en yakın boş siper noktalarına dağılır. Hedefte askerin siper pozunda **beyaz yarı saydam hayaleti** görünür; asker yerine geçince ya da seçim bırakılınca kaybolur. Varınca zombi tarafına döner; alçak siperde çömelir, yüksek siperde ayakta durur |
 | X | Dur |
 | Ctrl+1–9 / 1–9 | Grup ata / grubu seç |
 | WASD-oklar, ekran kenarı | Kamerayı kaydır |
@@ -265,6 +266,7 @@ LOD Group ve uzak birimlerde düşük güncelleme sıklığı.
 | 2026-12-14 | Stil: modern özel kuvvet operatörleri (özgün tasarım). MPFB2 + MakeHuman CC0 paketi + Poly Haven dokuları kuruldu; 3 operatör v0.2 üretildi. Optimizasyon bütçesi §9.2 |
 | 2026-12-14 | Operatörler v0.4: combat shirt referansı (haki gövde + raglan multicam kollar, yaka), yeni plaka taşıyıcı tasarımı, tüm askerler beyaz tenli, Ağır Silahçı'da kar maskesi |
 | 2026-12-14 | Operatörler v0.3 (referans görsele göre): gri combat shirt, ranger green MOLLE yelek, dörtlü NVG / maske, kir; LOD0 bütçesi 25k'ya güncellendi, LOD1 8k |
+| 2026-12-14 | Siper emri + beyaz hayalet önizleme (Men of War tarzı). Hızlar: yürüme 2,0 m/s, koşu 4,2 m/s; animasyon oynatma hızı ölçülen doğal hıza göre ayarlandı |
 | 2026-12-14 | Harita genişletildi (28 m sokak). Duvar üstüne yürüyüş yolu, parapet, mazgallar ve rampalar eklendi; siper noktaları (CoverPoint) yerleştirildi. Siper sistemi bir sonraki özellik |
 | 2026-12-14 | Kontrol: Men of War tarzı RTS (sol tık seç, sağ tık yürü, çift sağ tık koş). Hareket: NavMesh + Humanoid Animator; DOTween/PrimeTween sadece UI/efekt. Feature branch'ler PR'sız doğrudan `develop`'a merge |
 | 2026-12-14 | Git Flow'a geçildi: `develop` açıldı, her özellik `feature/*` branch'inde, `main` sadece sürümler |

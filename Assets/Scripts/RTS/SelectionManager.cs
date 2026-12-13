@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using HordeDefence.Combat;
 using HordeDefence.Units;
 using UnityEngine;
 using UnityEngine.AI;
@@ -10,6 +11,7 @@ namespace HordeDefence.RTS
     /// Men of War tarzi kontrol:
     ///  Sol tik: asker sec | Sol surukle: kutu secimi | Shift: secime ekle/cikar | Cift sol tik: ekrandaki ayni siniftan herkesi sec
     ///  Sag tik: yuru | Cift sag tik: kos | X: dur | Ctrl+1..9: grup ata, 1..9: grubu sec
+    ///  Siper yakinina sag tik: secililer en yakin bos siper noktalarina dagilir (hedefte beyaz hayalet gorunur)
     /// </summary>
     public class SelectionManager : MonoBehaviour
     {
@@ -17,6 +19,10 @@ namespace HordeDefence.RTS
         public float dragThreshold = 6f;
         public float doubleClickTime = 0.3f;
         public float formationSpacing = 1.3f;
+        [Tooltip("Tiklanan noktaya bu mesafedeki siper noktasi varsa siper emri olur")]
+        public float coverSnapRadius = 2.0f;
+        [Tooltip("Birlik, ilk siperin etrafinda bu yaricap icindeki bos siperlere dagilir")]
+        public float coverSpreadRadius = 7f;
         public Color boxColor = new Color(0.55f, 0.85f, 0.45f, 1f);
 
         readonly List<UnitController> selected = new List<UnitController>();
@@ -122,13 +128,66 @@ namespace HordeDefence.RTS
                 if (u != null && !selected.Contains(u)) { u.SetSelected(true); selected.Add(u); }
         }
 
-        /// <summary>Hedef etrafinda sirali (kare) dizilis; birlik merkezine gore yonlenir.</summary>
+        /// <summary>Disaridan (test/AI/UI) secim.</summary>
+        public void Select(IEnumerable<UnitController> units, bool additive = false) => SetSelection(new List<UnitController>(units), additive);
+
+        /// <summary>Disaridan (test/AI/UI) hareket veya siper emri: sag tikla ayni.</summary>
+        public void CommandMove(Vector3 point, bool run) => IssueMove(point, run);
+
         void IssueMove(Vector3 point, bool run)
         {
             selected.RemoveAll(u => u == null);
-            int n = selected.Count;
+            if (selected.Count == 0) return;
+            var rest = AssignCover(point, run);
+            if (rest.Count > 0) Formation(rest, point, run);
+        }
+
+        /// <summary>
+        /// Tiklanan yerin yakininda siper varsa: en yakin bos siperden baslayip cevredeki bos siperleri
+        /// tiklanan noktaya yakinlik sirasiyla alir, her birine kalan askerlerden en yakinini atar.
+        /// Siper bulamayan askerleri dondurur (onlar dizilisle gider).
+        /// </summary>
+        List<UnitController> AssignCover(Vector3 point, bool run)
+        {
+            var rest = new List<UnitController>(selected);
+            bool Usable(CoverPoint c) => c.IsFree || selected.Contains(c.occupant);
+            CoverPoint anchor = null; float best = coverSnapRadius * coverSnapRadius;
+            foreach (var c in CoverPoint.All)
+            {
+                if (!Usable(c)) continue;
+                float d = (c.transform.position - point).sqrMagnitude;
+                if (d < best) { best = d; anchor = c; }
+            }
+            if (anchor == null) return rest;
+
+            var candidates = new List<CoverPoint>();
+            foreach (var c in CoverPoint.All)
+                if (Usable(c) && (c.transform.position - anchor.transform.position).sqrMagnitude <= coverSpreadRadius * coverSpreadRadius)
+                    candidates.Add(c);
+            candidates.Sort((a, b) => (a.transform.position - point).sqrMagnitude.CompareTo((b.transform.position - point).sqrMagnitude));
+            if (candidates.Count > rest.Count) candidates.RemoveRange(rest.Count, candidates.Count - rest.Count);
+
+            // soldan saga: adaylari ve askerleri ayni eksende siralayip eslestir -> yollar kesismez
+            Vector3 right = Vector3.Cross(Vector3.up, anchor.Facing).normalized;
+            candidates.Sort((a, b) => Vector3.Dot(a.transform.position, right).CompareTo(Vector3.Dot(b.transform.position, right)));
+            var units = new List<UnitController>(rest);
+            units.Sort((a, b) => (a.transform.position - point).sqrMagnitude.CompareTo((b.transform.position - point).sqrMagnitude));
+            var chosen = units.GetRange(0, candidates.Count);
+            chosen.Sort((a, b) => Vector3.Dot(a.transform.position, right).CompareTo(Vector3.Dot(b.transform.position, right)));
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                chosen[i].TakeCover(candidates[i], run);
+                rest.Remove(chosen[i]);
+            }
+            return rest;
+        }
+
+        /// <summary>Hedef etrafinda sirali (kare) dizilis; birlik merkezine gore yonlenir.</summary>
+        void Formation(List<UnitController> group, Vector3 point, bool run)
+        {
+            int n = group.Count;
             Vector3 centre = Vector3.zero;
-            foreach (var u in selected) centre += u.transform.position;
+            foreach (var u in group) centre += u.transform.position;
             centre /= n;
             Vector3 fwd = point - centre; fwd.y = 0;
             if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward;
@@ -137,7 +196,7 @@ namespace HordeDefence.RTS
             int cols = Mathf.CeilToInt(Mathf.Sqrt(n));
 
             // en yakin askeri en yakin slota: basit sirali atama (sagdan sola projeksiyona gore)
-            var order = new List<UnitController>(selected);
+            var order = new List<UnitController>(group);
             order.Sort((x, y) => Vector3.Dot(x.transform.position, right).CompareTo(Vector3.Dot(y.transform.position, right)));
             for (int i = 0; i < n; i++)
             {

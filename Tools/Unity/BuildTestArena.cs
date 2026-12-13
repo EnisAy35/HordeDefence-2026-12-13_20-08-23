@@ -28,9 +28,14 @@ public static class BuildTestArena
     static readonly string[] Classes = { "Rifleman", "HeavyGunner", "Engineer" };
     const string AnimFbx = "Assets/Art/Animations/Quaternius_UAL/UAL_Standard.fbx";
     const string ControllerPath = "Assets/Art/Animations/AC_Operator.controller";
-    // Blend tree: ajan hizi (m/s) -> klip. Klipler yerinde (in-place).
-    static readonly (string clip, float speed)[] Locomotion =
-        { ("Idle_Loop", 0f), ("Walk_Loop", 1.6f), ("Jog_Fwd_Loop", 3.6f), ("Sprint_Loop", 6.0f) };
+    // Blend tree: ajan hizi (m/s) -> klip, oynatma carpani. Klipler yerinde (in-place).
+    // Olculen dogal zemin hizlari: Walk ~1.0-1.2, Jog ~2.9, Sprint ~3.8-4.8, Crouch_Fwd ~0.9 m/s.
+    // esik = dogal hiz x carpan -> ayak kaymasi az.
+    static readonly (string clip, float speed, float timeScale)[] Locomotion =
+        { ("Idle_Loop", 0f, 1f), ("Walk_Loop", 1.9f, 1.55f), ("Jog_Fwd_Loop", 3.5f, 1.2f), ("Sprint_Loop", 4.9f, 1.25f) };
+    static readonly (string clip, float speed, float timeScale)[] CrouchLocomotion =
+        { ("Crouch_Idle_Loop", 0f, 1f), ("Crouch_Fwd_Loop", 1.3f, 1.4f) };
+    const float WalkSpeed = 2.0f, RunSpeed = 4.2f;
 
     // Harita olculeri (m). Sokak X ekseninde genis, Z boyunca uzanir.
     const float RoadHalf = 10f, SidewalkW = 4f, BuildX = RoadHalf + SidewalkW;
@@ -55,6 +60,7 @@ public static class BuildTestArena
         Dir(UnitMatDir); Dir(PrefabDir);
         var controller = BuildAnimator(log);
         var ringMat = RingMaterial();
+        var ghostMat = GhostMaterial();
         foreach (var c in Classes)
         {
             string fbx = $"{CharDir}/SK_Operator_{c}.fbx";
@@ -85,11 +91,13 @@ public static class BuildTestArena
             col.height = 1.85f; col.radius = 0.32f; col.center = new Vector3(0, 0.925f, 0);
             var agent = go.AddComponent<NavMeshAgent>();
             agent.radius = 0.35f; agent.height = 1.85f; agent.baseOffset = 0f;
-            agent.speed = 1.6f; agent.angularSpeed = 540f; agent.acceleration = 10f;
+            agent.speed = WalkSpeed; agent.angularSpeed = 720f; agent.acceleration = 14f;
             agent.stoppingDistance = 0.15f; agent.autoBraking = true;
             agent.obstacleAvoidanceType = ObstacleAvoidanceType.MedQualityObstacleAvoidance;
             var unit = go.AddComponent<UnitController>();
             unit.unitType = c;
+            unit.walkSpeed = WalkSpeed; unit.runSpeed = RunSpeed;
+            unit.ghostPrefab = BuildGhost(model, avatar, controller, ghostMat, c);
             var ring = new GameObject("SelectionRing");
             ring.transform.SetParent(go.transform, false);
             ring.transform.localPosition = new Vector3(0, 0.04f, 0);
@@ -375,19 +383,75 @@ public static class BuildTestArena
         AssetDatabase.DeleteAsset(ControllerPath);
         var ctrl = AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
         ctrl.AddParameter("Speed", AnimatorControllerParameterType.Float);
-        var state = ctrl.CreateBlendTreeInController("Locomotion", out var tree, 0);
+        ctrl.AddParameter("Crouch", AnimatorControllerParameterType.Bool);
+        var stand = Tree(ctrl, "Locomotion", Locomotion, clips, log);
+        var crouch = Tree(ctrl, "Crouch", CrouchLocomotion, clips, log);
+        ctrl.layers[0].stateMachine.defaultState = stand;
+        var toCrouch = stand.AddTransition(crouch);
+        toCrouch.AddCondition(AnimatorConditionMode.If, 0, "Crouch");
+        toCrouch.hasExitTime = false; toCrouch.duration = 0.25f;
+        var toStand = crouch.AddTransition(stand);
+        toStand.AddCondition(AnimatorConditionMode.IfNot, 0, "Crouch");
+        toStand.hasExitTime = false; toStand.duration = 0.25f;
+        EditorUtility.SetDirty(ctrl);
+        log.Add($"animator={ControllerPath} durumlar=Locomotion+Crouch (kutuphanede {clips.Count} klip)");
+        return ctrl;
+    }
+
+    static AnimatorState Tree(AnimatorController ctrl, string name, (string clip, float speed, float timeScale)[] list,
+                              Dictionary<string, AnimationClip> clips, List<string> log)
+    {
+        var state = ctrl.CreateBlendTreeInController(name, out var tree, 0);
         tree.blendType = BlendTreeType.Simple1D;
         tree.blendParameter = "Speed";
         tree.useAutomaticThresholds = false;
-        foreach (var (clip, speed) in Locomotion)
+        var children = new List<ChildMotion>();
+        foreach (var (clip, speed, ts) in list)
         {
             if (!clips.TryGetValue(clip, out var ac)) { log.Add($"klip yok: {clip}"); continue; }
-            tree.AddChild(ac, speed);
+            children.Add(new ChildMotion { motion = ac, threshold = speed, timeScale = ts, directBlendParameter = "Speed" });
         }
-        ctrl.layers[0].stateMachine.defaultState = state;
-        EditorUtility.SetDirty(ctrl);
-        log.Add($"animator={ControllerPath} clips={tree.children.Length} (kutuphanede {clips.Count})");
-        return ctrl;
+        tree.children = children.ToArray();
+        return state;
+    }
+
+    /// <summary>Siper hedefinde gorunen beyaz yari saydam "hayalet" asker (sadece gorsel + Animator).</summary>
+    static GameObject BuildGhost(GameObject model, Avatar avatar, RuntimeAnimatorController ctrl, Material mat, string cls)
+    {
+        var g = (GameObject)PrefabUtility.InstantiatePrefab(model);
+        PrefabUtility.UnpackPrefabInstance(g, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+        g.name = $"Ghost_Operator_{cls}";
+        foreach (var smr in g.GetComponentsInChildren<SkinnedMeshRenderer>())
+        {
+            smr.sharedMaterial = mat;
+            smr.shadowCastingMode = ShadowCastingMode.Off;
+            smr.receiveShadows = false;
+        }
+        var an = g.GetComponent<Animator>() ?? g.AddComponent<Animator>();
+        an.avatar = avatar; an.runtimeAnimatorController = ctrl;
+        an.applyRootMotion = false; an.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+        string gp = $"{PrefabDir}/Ghost_Operator_{cls}.prefab";
+        var saved = PrefabUtility.SaveAsPrefabAsset(g, gp);
+        Object.DestroyImmediate(g);
+        return saved;
+    }
+
+    static Material GhostMaterial()
+    {
+        string path = $"{UnitMatDir}/M_CoverGhost.mat";
+        var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (m == null) { m = new Material(Shader.Find("Universal Render Pipeline/Unlit")); AssetDatabase.CreateAsset(m, path); }
+        m.SetFloat("_Surface", 1f);
+        m.SetFloat("_Blend", 0f);
+        m.SetOverrideTag("RenderType", "Transparent");
+        m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+        m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+        m.SetFloat("_ZWrite", 1f);   // kendi icini ortsun: temiz siluet
+        m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        m.renderQueue = (int)RenderQueue.Transparent;
+        m.SetColor("_BaseColor", new Color(0.92f, 0.96f, 1f, 0.38f));
+        EditorUtility.SetDirty(m);
+        return m;
     }
 
     static Material RingMaterial()
