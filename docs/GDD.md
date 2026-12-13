@@ -137,29 +137,32 @@ Kurallar:
 - **Poligon bütçesi (LOD0 / LOD1 / LOD2):** asker 12k / 5k / 1.5k · zombi 8k / 3k / 1k (MPFB "proxy" düşük poli ağlarıyla) · araç 25k / 10k / 3k · bina 20k.
 - **Kalabalık:** 300+ zombi için LOD + GPU instancing; uzak zombilerde VAT (Vertex Animation Texture).
 
-### 9.1 Temsili Görseller (v0.3 operatörler, Blender önizleme)
+### 9.1 Temsili Görseller (v0.4 operatörler, Blender önizleme)
 
-![Operatörler — önden](../ArtSource/Previews/operators_v03_front.png)
+![Operatörler — önden](../ArtSource/Previews/operators_v04_front.png)
 
-*Soldan sağa: Piyade (yeşil; dörtlü NVG indirilmiş, coyote şarjör cepleri), Ağır Silahçı (kırmızı; solunum maskesi, sıvalı kollar, büyük cephane cepleri),
+*Soldan sağa: Piyade (yeşil; dörtlü NVG indirilmiş, coyote şarjör cepleri), Ağır Silahçı (kırmızı; kar maskesi, coyote yelek, büyük cephane cepleri),
 Mühendis (turuncu; NVG kaldırılmış, alet cepleri, sırtta kırıcı bar). A-pozu; silahlar ayrı asset olarak el soketine takılır.*
 
-Görsel dil (v0.3): açık gri combat shirt gövde/üst kol + multicam alt kol ve pantolon; ranger green plaka taşıyıcı (MOLLE),
-önde şarjör cepleri, idari cep + sönük bayrak/sınıf arması; multicam kılıflı kask, kulaklık; koyu eldiven (açık renk boğum);
-bol kesim pantolon, kargo cepleri, dizlik, sağ uylukta kılıf, sol uylukta şarjör cebi; kir/toz katmanı.
+Görsel dil (v0.4): **combat shirt** — haki/kum gövde, raglan dikişli multicam kollar ve omuzlar, dik multicam yaka + fermuar,
+kol üstü cırtlı cepler, bilek cırtları; multicam pantolon (bol kesim, kargo cepleri, dizlik). **Plaka taşıyıcı** — plaka kesimli
+(omuz köşeleri kesik) ön/arka panel, koyu kenar biyesi, yuvarlatılmış kenarlar, dolgulu omuz askıları, kanguru ön panel üzerinde
+şarjörleri görünen cepler, idari cep, göğüs cırt paneli (sönük bayrak + sınıf arması), arka taşıma kulpu. Renk: ranger green
+(Piyade, Mühendis) / coyote (Ağır Silahçı). Kask multicam kılıflı; koyu eldiven (açık renk boğum); kir/toz katmanı.
+Şimdilik tüm operatörler beyaz tenli (ileride çeşitlilik eklenebilir).
 
-![Operatörler — 3/4 açı](../ArtSource/Previews/operators_v03_threequarter.png)
+![Operatörler — 3/4 açı](../ArtSource/Previews/operators_v04_threequarter.png)
 
-![Yakın plan — kask, kulaklık, plaka taşıyıcı](../ArtSource/Previews/operators_v03_heads.png)
+![Yakın plan — kask, kulaklık, plaka taşıyıcı](../ArtSource/Previews/operators_v04_heads.png)
 
-![RTS kamerasından okunabilirlik](../ArtSource/Previews/operators_v03_rts.png)
+![RTS kamerasından okunabilirlik](../ArtSource/Previews/operators_v04_rts.png)
 
 *RTS kamerasından: sınıf renk vurguları ve ekipman silüetleri (NVG, maske, cepler) ayırt edilebilir olmalı.*
 
 ### 9.2 Optimizasyon
 
-Ölçüm (2026-12-14, v0.3, modifier'lar dahil): kaynak model **asker başına ~23–26k üçgen**, ~20 obje, ~21 materyal
-(başlangıç 61k → v0.2 40k → v0.3 23–26k).
+Ölçüm (2026-12-14, v0.4, modifier'lar dahil): kaynak model **asker başına ~25–30k üçgen**, ~24 obje, ~22 materyal
+(başlangıç 61k → v0.2 40k → v0.3 23–26k → v0.4 25–30k; artış yaka, kol cepleri ve kar maskesinden).
 
 | Adım | Durum | Kazanç |
 |---|---|---|
@@ -240,5 +243,6 @@ LOD Group ve uzak birimlerde düşük güncelleme sıklığı.
 | 2026-12-13 | Unity 6 + URP, Blender, GitHub + LFS; PC; ortak Humanoid rig; proje `C:\Users\enisa\HordeDefence` (OneDrive dışı) |
 | 2026-12-13 | v0.1 low-poly askerler "fazla yapay" bulundu → yarı-gerçekçi stile geçiş önerildi (MPFB2 + PBR) |
 | 2026-12-14 | Stil: modern özel kuvvet operatörleri (özgün tasarım). MPFB2 + MakeHuman CC0 paketi + Poly Haven dokuları kuruldu; 3 operatör v0.2 üretildi. Optimizasyon bütçesi §9.2 |
+| 2026-12-14 | Operatörler v0.4: combat shirt referansı (haki gövde + raglan multicam kollar, yaka), yeni plaka taşıyıcı tasarımı, tüm askerler beyaz tenli, Ağır Silahçı'da kar maskesi |
 | 2026-12-14 | Operatörler v0.3 (referans görsele göre): gri combat shirt, ranger green MOLLE yelek, dörtlü NVG / maske, kir; LOD0 bütçesi 25k'ya güncellendi, LOD1 8k |
 | 2026-12-14 | Git Flow'a geçildi: `develop` açıldı, her özellik `feature/*` branch'inde, `main` sadece sürümler |
