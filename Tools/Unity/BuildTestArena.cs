@@ -330,6 +330,8 @@ public static class BuildTestArena
 
         // Birimler: duvarin arkasinda, zombi tarafina (-Z) bakar
         var units = new GameObject("Units").transform;
+        var squad = new GameObject("Squad_Alfa").AddComponent<Squad>();
+        squad.squadName = "Alfa";
         float[] xs = { -2.2f, 0, 2.2f };
         for (int i = 0; i < Classes.Length; i++)
         {
@@ -338,6 +340,9 @@ public static class BuildTestArena
             var u = (GameObject)PrefabUtility.InstantiatePrefab(pf, units);
             u.transform.position = new Vector3(xs[i], 0, 9);
             u.transform.rotation = Quaternion.Euler(0, 180, 0);   // zombi tarafina (-Z) bakar
+            var uc = u.GetComponent<UnitController>();
+            squad.members.Add(uc);
+            if (Classes[i] == "Rifleman") squad.leader = uc;       // tim lideri: tufekci
         }
 
         // Kameralar: RTS (ana) + yakin plan (onizleme)
@@ -361,6 +366,18 @@ public static class BuildTestArena
         // RTS kontrol (Men of War tarzi secim + komut)
         var rts = new GameObject("RTS_Controls").AddComponent<SelectionManager>();
         rts.cam = cam;
+
+        // HUD: sol alt tim paneli + lider isareti (uGUI, Screen Space Overlay)
+        var es = new GameObject("EventSystem", typeof(UnityEngine.EventSystems.EventSystem),
+            typeof(UnityEngine.InputSystem.UI.InputSystemUIInputModule));
+        var hud = new GameObject("HUD", typeof(RectTransform), typeof(Canvas), typeof(UnityEngine.UI.CanvasScaler), typeof(UnityEngine.UI.GraphicRaycaster));
+        hud.layer = LayerMask.NameToLayer("UI");
+        var canvas = hud.GetComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = 10;
+        var scaler = hud.GetComponent<UnityEngine.UI.CanvasScaler>();
+        scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920, 1080); scaler.matchWidthOrHeight = 0.5f;
+        var squadHud = hud.AddComponent<HordeDefence.UI.SquadHUD>();
+        squadHud.selection = rts; squadHud.rtsCamera = rtsCam; squadHud.worldCamera = cam; squadHud.squad = squad;
 
         // NavMesh: binalar ve kontrol merkezi yurunemez (catilar), kapi carving engel (acilabilir)
         var surface = env.gameObject.AddComponent<NavMeshSurface>();

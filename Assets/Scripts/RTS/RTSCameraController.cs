@@ -71,6 +71,14 @@ namespace HordeDefence.RTS
             Apply();
         }
 
+        /// <summary>Kamerayi bir noktaya ortalar (yaw/zoom korunur).</summary>
+        public void FocusOn(Vector3 point)
+        {
+            pivot.x = Mathf.Clamp(point.x, boundsX.x, boundsX.y);
+            pivot.z = Mathf.Clamp(point.z, boundsZ.x, boundsZ.y);
+            Apply();
+        }
+
         void Apply()
         {
             var rot = Quaternion.Euler(pitch, yaw, 0);
