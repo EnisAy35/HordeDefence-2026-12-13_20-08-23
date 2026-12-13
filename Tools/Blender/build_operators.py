@@ -28,11 +28,11 @@ OPERATORS = {
                                          race=dict(caucasian=0.9, african=0.05, asian=0.05)),
                      skin="middleage_caucasian_male", eyes="brownlight", brow="eyebrow001", hair="short02"),
     "HeavyGunner": dict(x=0.0, macro=dict(gender=1.0, age=0.5, muscle=0.92, weight=0.7, height=0.59, proportions=0.6,
-                                          race=dict(caucasian=0.05, african=0.9, asian=0.05)),
-                        skin="young_african_male", eyes="brown", brow="eyebrow006", hair="short02"),
-    "Engineer": dict(x=1.3, macro=dict(gender=1.0, age=0.75, muscle=0.72, weight=0.55, height=0.585, proportions=0.6,
-                                        race=dict(caucasian=0.35, african=0.05, asian=0.6)),
-                     skin="middleage_asian_male", eyes="brown", brow="eyebrow010", hair="short04"),
+                                          race=dict(caucasian=0.92, african=0.04, asian=0.04)),
+                        skin="young_caucasian_male2", eyes="grey", brow="eyebrow006", hair="short02"),
+    "Engineer": dict(x=1.3, macro=dict(gender=1.0, age=0.7, muscle=0.72, weight=0.55, height=0.585, proportions=0.6,
+                                        race=dict(caucasian=0.9, african=0.05, asian=0.05)),
+                     skin="young_caucasian_male", eyes="bluegreen", brow="eyebrow010", hair="short04"),
 }
 
 
