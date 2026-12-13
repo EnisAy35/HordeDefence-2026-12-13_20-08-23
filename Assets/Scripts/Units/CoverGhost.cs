@@ -24,8 +24,8 @@ namespace HordeDefence.Units
             if (ghost == null || cover == null) return;
             ghost.transform.SetPositionAndRotation(cover.transform.position, Quaternion.LookRotation(cover.Facing, Vector3.up));
             var an = ghost.GetComponent<Animator>();
-            bool low = cover.height == CoverHeight.Low;
-            if (!ghost.activeSelf || (an != null && an.GetBool(CrouchHash) != low))
+            const bool low = false;   // CQB: siperde ayakta nisan pozu
+            if (!ghost.activeSelf)
             {
                 ghost.SetActive(true);
                 if (an != null)

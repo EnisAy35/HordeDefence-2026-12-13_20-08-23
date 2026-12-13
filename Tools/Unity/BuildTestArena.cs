@@ -37,6 +37,30 @@ public static class BuildTestArena
         { ("Crouch_Idle_Loop", 0f, 1f), ("Crouch_Fwd_Loop", 1.3f, 1.4f) };
     const float WalkSpeed = 2.0f, RunSpeed = 4.2f;
 
+    // Silahlar (Blender: Tools/Blender/build_weapons.py). Unity silah uzayi: namlu +Z, ust +Y, orijin kabza.
+    const string WeaponDir = "Assets/Art/Weapons";
+    const string WeaponMatDir = "Assets/Art/Materials/Weapons";
+    const string WeaponPrefabDir = "Assets/Prefabs/Weapons";
+    // HD_* materyal adi -> (dogrusal renk, puruzsuzluk, metallik)
+    static readonly Dictionary<string, (Color c, float s, float m)> WeaponMats = new Dictionary<string, (Color, float, float)>
+    {
+        { "HD_Polymer_Black", (new Color(0.025f, 0.025f, 0.027f), 0.45f, 0f) },
+        { "HD_Polymer_FDE", (new Color(0.32f, 0.26f, 0.17f), 0.35f, 0f) },
+        { "HD_Gunmetal", (new Color(0.05f, 0.05f, 0.055f), 0.6f, 0.85f) },
+        { "HD_Steel", (new Color(0.45f, 0.45f, 0.47f), 0.65f, 1f) },
+        { "HD_Rubber", (new Color(0.03f, 0.031f, 0.03f), 0.25f, 0f) },
+        { "HD_LensGlass", (new Color(0.03f, 0.06f, 0.08f), 0.95f, 0.7f) },
+        { "HD_Multicam_Pouch", (new Color(0.21f, 0.165f, 0.10f), 0.2f, 0f) },
+    };
+    // sinif -> sag kabza, sol tutamak, namlu ucu (silah uzayinda) + hazir pozu
+    static readonly Dictionary<string, (Vector3 gripR, Vector3 gripL, Vector3 muzzle, Vector3 hold, Vector3 holdEuler)> WeaponSetup =
+        new Dictionary<string, (Vector3, Vector3, Vector3, Vector3, Vector3)>
+    {
+        { "Rifleman",    (new Vector3(0, -0.045f, -0.03f), new Vector3(0, -0.035f, 0.30f), new Vector3(0, 0.042f, 0.59f), new Vector3(0.14f, 0.21f, 0.23f), new Vector3(10f, -30f, 0f)) },
+        { "Engineer",    (new Vector3(0, -0.045f, -0.03f), new Vector3(0, -0.035f, 0.30f), new Vector3(0, 0.042f, 0.59f), new Vector3(0.14f, 0.21f, 0.23f), new Vector3(10f, -30f, 0f)) },
+        { "HeavyGunner", (new Vector3(0, -0.055f, -0.035f), new Vector3(0, 0.015f, 0.30f), new Vector3(0, 0.05f, 0.77f), new Vector3(0.17f, 0.17f, 0.18f), new Vector3(2f, -25f, 0f)) },
+    };
+
     // Harita olculeri (m). Sokak X ekseninde genis, Z boyunca uzanir.
     const float RoadHalf = 10f, SidewalkW = 4f, BuildX = RoadHalf + SidewalkW;
     const float WallFront = -0.6f, WallBack = 2.4f, WallTop = 3.0f, ParapetH = 1.0f, ParapetT = 0.4f;
@@ -61,6 +85,7 @@ public static class BuildTestArena
         var controller = BuildAnimator(log);
         var ringMat = RingMaterial();
         var ghostMat = GhostMaterial();
+        var weapons = Weapons(log);
         foreach (var c in Classes)
         {
             string fbx = $"{CharDir}/SK_Operator_{c}.fbx";
@@ -94,10 +119,11 @@ public static class BuildTestArena
             agent.speed = WalkSpeed; agent.angularSpeed = 720f; agent.acceleration = 14f;
             agent.stoppingDistance = 0.15f; agent.autoBraking = true;
             agent.obstacleAvoidanceType = ObstacleAvoidanceType.MedQualityObstacleAvoidance;
+            Arm(go, c, weapons, null);
             var unit = go.AddComponent<UnitController>();
             unit.unitType = c;
             unit.walkSpeed = WalkSpeed; unit.runSpeed = RunSpeed;
-            unit.ghostPrefab = BuildGhost(model, avatar, controller, ghostMat, c);
+            unit.ghostPrefab = BuildGhost(model, avatar, controller, ghostMat, c, weapons);
             var ring = new GameObject("SelectionRing");
             ring.transform.SetParent(go.transform, false);
             ring.transform.localPosition = new Vector3(0, 0.04f, 0);
@@ -393,8 +419,27 @@ public static class BuildTestArena
         var toStand = crouch.AddTransition(stand);
         toStand.AddCondition(AnimatorConditionMode.IfNot, 0, "Crouch");
         toStand.hasExitTime = false; toStand.duration = 0.25f;
+        // IK (silah tutusu) + parmak kavrama katmani
+        var layers = ctrl.layers;
+        layers[0].iKPass = true;
+        ctrl.layers = layers;
+        string maskPath = "Assets/Art/Animations/AM_Fingers.mask";
+        AssetDatabase.DeleteAsset(maskPath);
+        var mask = new AvatarMask();
+        for (int i = 0; i < (int)AvatarMaskBodyPart.LastBodyPart; i++) mask.SetHumanoidBodyPartActive((AvatarMaskBodyPart)i, false);
+        mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftFingers, true);
+        mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightFingers, true);
+        AssetDatabase.CreateAsset(mask, maskPath);
+        ctrl.AddLayer("Fingers");
+        layers = ctrl.layers;
+        layers[1].avatarMask = mask;
+        layers[1].defaultWeight = 1f;
+        layers[1].blendingMode = AnimatorLayerBlendingMode.Override;
+        ctrl.layers = layers;
+        if (clips.TryGetValue("Pistol_Idle_Loop", out var gripClip))
+            ctrl.layers[1].stateMachine.AddState("Grip").motion = gripClip;
         EditorUtility.SetDirty(ctrl);
-        log.Add($"animator={ControllerPath} durumlar=Locomotion+Crouch (kutuphanede {clips.Count} klip)");
+        log.Add($"animator={ControllerPath} durumlar=Locomotion+Crouch, IK, Fingers katmani (kutuphanede {clips.Count} klip)");
         return ctrl;
     }
 
@@ -415,8 +460,102 @@ public static class BuildTestArena
         return state;
     }
 
+    /// <summary>Silah FBX'lerini ice al, HD_* materyallerini URP Lit'e esle, kabza/tutamak/namlu noktali prefab uret.</summary>
+    static Dictionary<string, GameObject> Weapons(List<string> log)
+    {
+        Dir(WeaponMatDir); Dir(WeaponPrefabDir);
+        var mats = new Dictionary<string, Material>();
+        foreach (var kv in WeaponMats)
+            mats[kv.Key] = LitMat($"{WeaponMatDir}/M_Weapon_{kv.Key.Substring(3)}.mat", kv.Value.c.gamma, kv.Value.s, kv.Value.m);
+        var result = new Dictionary<string, GameObject>();
+        foreach (var c in Classes)
+        {
+            string fbx = $"{WeaponDir}/SM_Weapon_{c}.fbx";
+            var mi = AssetImporter.GetAtPath(fbx) as ModelImporter;
+            if (mi == null) { log.Add($"silah yok: {fbx}"); continue; }
+            mi.animationType = ModelImporterAnimationType.None;
+            mi.importAnimation = false; mi.importCameras = false; mi.importLights = false;
+            mi.bakeAxisConversion = true;
+            mi.materialImportMode = ModelImporterMaterialImportMode.ImportStandard;
+            mi.meshCompression = ModelImporterMeshCompression.Medium;
+            foreach (var kv in mats) mi.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), kv.Key), kv.Value);
+            mi.SaveAndReimport();
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(fbx);
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(model);
+            PrefabUtility.UnpackPrefabInstance(go, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+            // FBX kok dugumunde eksen donusu var (X 90): bos bir kok altina al ki noktalar silah uzayinda kalsin
+            var rootGo = new GameObject($"Weapon_{c}");
+            go.transform.SetParent(rootGo.transform, false);
+            go.name = "Mesh";
+            go = rootGo;
+            foreach (var r in go.GetComponentsInChildren<MeshRenderer>()) r.shadowCastingMode = ShadowCastingMode.On;
+            var setup = WeaponSetup[c];
+            Point(go.transform, "Grip_R", setup.gripR);
+            Point(go.transform, "Grip_L", setup.gripL);
+            Point(go.transform, "Muzzle", setup.muzzle);
+            // nisanda sol el sarjor yuvasinin onunde (kisa kol: omuz-bilek 0.57 m), dipcik ucu
+            Point(go.transform, "Grip_L_Aim", c == "HeavyGunner" ? new Vector3(0, 0.0f, 0.09f) : new Vector3(0, -0.03f, 0.13f));
+            Point(go.transform, "Butt", c == "HeavyGunner" ? new Vector3(0, 0.015f, -0.39f) : new Vector3(0, 0.012f, -0.325f));
+            var b = go.GetComponentInChildren<Renderer>().bounds;
+            string pp = $"{WeaponPrefabDir}/Weapon_{c}.prefab";
+            result[c] = PrefabUtility.SaveAsPrefabAsset(go, pp);
+            Object.DestroyImmediate(go);
+            log.Add($"silah {c}: {pp} bounds min={b.min} max={b.max}");
+        }
+        return result;
+    }
+
+    static void Point(Transform parent, string name, Vector3 local)
+    {
+        var t = new GameObject(name).transform;
+        t.SetParent(parent, false);
+        t.localPosition = local;
+    }
+
+    /// <summary>Silahi karaktere tak (kok altinda; konumunu WeaponHolder her karede ayarlar). ghostMat verilirse hayalet gorunumu.</summary>
+    static void Arm(GameObject unit, string cls, Dictionary<string, GameObject> weapons, Material ghostMat)
+    {
+        if (!weapons.TryGetValue(cls, out var wpf)) return;
+        var w = (GameObject)PrefabUtility.InstantiatePrefab(wpf, unit.transform);
+        w.name = "Weapon";
+        if (ghostMat != null)
+        {
+            PrefabUtility.UnpackPrefabInstance(w, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+            foreach (var r in w.GetComponentsInChildren<MeshRenderer>())
+            {
+                r.sharedMaterials = System.Array.ConvertAll(r.sharedMaterials, _ => ghostMat);
+                r.shadowCastingMode = ShadowCastingMode.Off;
+            }
+        }
+        var h = unit.GetComponent<WeaponHolder>() ?? unit.AddComponent<WeaponHolder>();
+        h.weapon = w.transform;
+        h.gripRight = w.transform.Find("Grip_R");
+        h.gripLeft = w.transform.Find("Grip_L");
+        h.muzzle = w.transform.Find("Muzzle");
+        h.gripLeftAim = w.transform.Find("Grip_L_Aim");
+        h.butt = w.transform.Find("Butt");
+        // nisanda sol elin kayacagi el kundagi hatti (arka -> on uc)
+        if (cls == "HeavyGunner") { h.railRear = new Vector3(0, 0.02f, 0.10f); h.railFront = new Vector3(0, 0.02f, 0.50f); }
+        else if (cls == "Engineer") { h.railRear = new Vector3(0, -0.032f, 0.12f); h.railFront = new Vector3(0, -0.032f, 0.31f); }
+        else { h.railRear = new Vector3(0, -0.032f, 0.12f); h.railFront = new Vector3(0, -0.032f, 0.40f); }
+        h.unit = ghostMat == null ? unit.GetComponent<UnitController>() : null;
+        var s = WeaponSetup[cls];
+        h.holdOffset = s.hold; h.holdEuler = s.holdEuler;
+        // comelme klibinde govde cok one egik, bas ~0.87 m: silah basin altinda, gogsun onunde, namlu asagi
+        h.crouchOffset = new Vector3(0.17f, 0.0f, 0.36f); h.crouchEuler = new Vector3(28f, -25f, 0f);
+        if (cls == "HeavyGunner")
+        {   // hafif makineli kalcada: sol el namlu kundaginin altindan, avuc yukari
+            h.crouchOffset = new Vector3(0.19f, -0.04f, 0.30f); h.crouchEuler = new Vector3(15f, -20f, 0f);
+            h.leftFingers = new Vector3(0.8f, 0.1f, 0.5f);
+            h.leftPalm = new Vector3(0f, 1f, 0f);
+            h.rightElbowHint = new Vector3(0.45f, 0.0f, -0.25f);
+            h.leftElbowHint = new Vector3(-0.3f, -0.15f, 0.1f);
+        }
+    }
+
     /// <summary>Siper hedefinde gorunen beyaz yari saydam "hayalet" asker (sadece gorsel + Animator).</summary>
-    static GameObject BuildGhost(GameObject model, Avatar avatar, RuntimeAnimatorController ctrl, Material mat, string cls)
+    static GameObject BuildGhost(GameObject model, Avatar avatar, RuntimeAnimatorController ctrl, Material mat, string cls,
+                                 Dictionary<string, GameObject> weapons)
     {
         var g = (GameObject)PrefabUtility.InstantiatePrefab(model);
         PrefabUtility.UnpackPrefabInstance(g, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
@@ -430,6 +569,7 @@ public static class BuildTestArena
         var an = g.GetComponent<Animator>() ?? g.AddComponent<Animator>();
         an.avatar = avatar; an.runtimeAnimatorController = ctrl;
         an.applyRootMotion = false; an.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+        Arm(g, cls, weapons, mat);
         string gp = $"{PrefabDir}/Ghost_Operator_{cls}.prefab";
         var saved = PrefabUtility.SaveAsPrefabAsset(g, gp);
         Object.DestroyImmediate(g);

@@ -37,6 +37,8 @@ namespace HordeDefence.Units
         public bool IsRunning { get; private set; }
         public CoverPoint Cover => cover;
         public bool InCover { get; private set; }
+        /// <summary>Anlik yer hizi (m/s).</summary>
+        public float Speed => agent != null ? agent.velocity.magnitude : 0f;
 
         void Awake()
         {
@@ -120,7 +122,8 @@ namespace HordeDefence.Units
                 InCover = true;
                 agent.updateRotation = false;
                 DestroyGhost();
-                if (animator != null) animator.SetBool(CrouchHash, cover.height == CoverHeight.Low);
+                // CQB: siperde ayakta nisan alip kolacan (WeaponHolder). Comelme ileride ates altinda kullanilacak.
+                if (animator != null) animator.SetBool(CrouchHash, false);
             }
             if (InCover && cover != null)
             {
