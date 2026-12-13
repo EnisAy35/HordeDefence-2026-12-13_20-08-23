@@ -12,6 +12,7 @@ namespace HordeDefence.RTS
     ///  Sol tik: asker sec | Sol surukle: kutu secimi | Shift: secime ekle/cikar | Cift sol tik: ekrandaki ayni siniftan herkesi sec
     ///  Sag tik: yuru | Cift sag tik: kos | X: dur | Ctrl+1..9: grup ata, 1..9: grubu sec
     ///  Siper yakinina sag tik: secililer en yakin bos siper noktalarina dagilir (hedefte beyaz hayalet gorunur)
+    ///  Secili askerler varken fare siperin uzerinde gezinirse: nereye gececekleri soluk hayaletlerle onizlenir
     /// </summary>
     public class SelectionManager : MonoBehaviour
     {
@@ -24,9 +25,16 @@ namespace HordeDefence.RTS
         [Tooltip("Birlik, ilk siperin etrafinda bu yaricap icindeki bos siperlere dagilir")]
         public float coverSpreadRadius = 7f;
         public Color boxColor = new Color(0.55f, 0.85f, 0.45f, 1f);
+        [Range(0f, 1f)] public float previewAlpha = 0.2f;
+
+        /// <summary>UI katmani atar: fare bir UI ogesinin uzerindeyse oyun dunyasi tiklamalari yok sayilir.</summary>
+        public static System.Func<Vector2, bool> IsPointerOverUI;
+        /// <summary>Secim degisince (UI paneli icin).</summary>
+        public event System.Action SelectionChanged;
 
         readonly List<UnitController> selected = new List<UnitController>();
         readonly Dictionary<int, List<UnitController>> groups = new Dictionary<int, List<UnitController>>();
+        readonly Dictionary<UnitController, GameObject> previewGhosts = new Dictionary<UnitController, GameObject>();
 
         Vector2 dragStart;
         bool dragging, pressing;
@@ -48,6 +56,9 @@ namespace HordeDefence.RTS
             if (mouse == null) return;
             Vector2 mp = mouse.position.ReadValue();
             bool shift = kb != null && kb.shiftKey.isPressed;
+            bool overUI = IsPointerOverUI != null && IsPointerOverUI(mp);
+            UpdatePreview(mp, overUI);
+            if (overUI && !pressing) return;
 
             // ---- sol tik / kutu secimi
             if (mouse.leftButton.wasPressedThisFrame) { pressing = true; dragging = false; dragStart = mp; }
@@ -96,11 +107,7 @@ namespace HordeDefence.RTS
                 return;
             }
             if (unit == null) { if (!additive) SetSelection(null, false); return; }
-            if (additive)
-            {
-                if (selected.Contains(unit)) { unit.SetSelected(false); selected.Remove(unit); }
-                else { unit.SetSelected(true); selected.Add(unit); }
-            }
+            if (additive) Toggle(unit);
             else SetSelection(new List<UnitController> { unit }, false);
         }
 
@@ -123,10 +130,22 @@ namespace HordeDefence.RTS
                 foreach (var u in selected) if (u != null) u.SetSelected(false);
                 selected.Clear();
             }
-            if (units == null) return;
-            foreach (var u in units)
-                if (u != null && !selected.Contains(u)) { u.SetSelected(true); selected.Add(u); }
+            if (units != null)
+                foreach (var u in units)
+                    if (u != null && !selected.Contains(u)) { u.SetSelected(true); selected.Add(u); }
+            SelectionChanged?.Invoke();
         }
+
+        /// <summary>Tek askeri secime ekler/cikarir (UI kartina Shift+tik).</summary>
+        public void Toggle(UnitController u)
+        {
+            if (u == null) return;
+            if (selected.Remove(u)) u.SetSelected(false);
+            else { selected.Add(u); u.SetSelected(true); }
+            SelectionChanged?.Invoke();
+        }
+
+        public bool IsSelected(UnitController u) => selected.Contains(u);
 
         /// <summary>Disaridan (test/AI/UI) secim.</summary>
         public void Select(IEnumerable<UnitController> units, bool additive = false) => SetSelection(new List<UnitController>(units), additive);
@@ -143,13 +162,14 @@ namespace HordeDefence.RTS
         }
 
         /// <summary>
-        /// Tiklanan yerin yakininda siper varsa: en yakin bos siperden baslayip cevredeki bos siperleri
-        /// tiklanan noktaya yakinlik sirasiyla alir, her birine kalan askerlerden en yakinini atar.
-        /// Siper bulamayan askerleri dondurur (onlar dizilisle gider).
+        /// Siper plani: tiklanan yerin yakininda siper varsa en yakin bos siperden baslayip cevredeki bos siperleri
+        /// tiklanan noktaya yakinlik sirasiyla alir; askerlerle soldan saga eslestirir (yollar kesismez).
+        /// Siper bulamayan askerler 'rest' listesinde doner.
         /// </summary>
-        List<UnitController> AssignCover(Vector3 point, bool run)
+        List<(UnitController unit, CoverPoint cover)> PlanCover(Vector3 point, out List<UnitController> rest)
         {
-            var rest = new List<UnitController>(selected);
+            var plan = new List<(UnitController, CoverPoint)>();
+            rest = new List<UnitController>(selected);
             bool Usable(CoverPoint c) => c.IsFree || selected.Contains(c.occupant);
             CoverPoint anchor = null; float best = coverSnapRadius * coverSnapRadius;
             foreach (var c in CoverPoint.All)
@@ -158,7 +178,7 @@ namespace HordeDefence.RTS
                 float d = (c.transform.position - point).sqrMagnitude;
                 if (d < best) { best = d; anchor = c; }
             }
-            if (anchor == null) return rest;
+            if (anchor == null || rest.Count == 0) return plan;
 
             var candidates = new List<CoverPoint>();
             foreach (var c in CoverPoint.All)
@@ -167,7 +187,6 @@ namespace HordeDefence.RTS
             candidates.Sort((a, b) => (a.transform.position - point).sqrMagnitude.CompareTo((b.transform.position - point).sqrMagnitude));
             if (candidates.Count > rest.Count) candidates.RemoveRange(rest.Count, candidates.Count - rest.Count);
 
-            // soldan saga: adaylari ve askerleri ayni eksende siralayip eslestir -> yollar kesismez
             Vector3 right = Vector3.Cross(Vector3.up, anchor.Facing).normalized;
             candidates.Sort((a, b) => Vector3.Dot(a.transform.position, right).CompareTo(Vector3.Dot(b.transform.position, right)));
             var units = new List<UnitController>(rest);
@@ -176,10 +195,42 @@ namespace HordeDefence.RTS
             chosen.Sort((a, b) => Vector3.Dot(a.transform.position, right).CompareTo(Vector3.Dot(b.transform.position, right)));
             for (int i = 0; i < candidates.Count; i++)
             {
-                chosen[i].TakeCover(candidates[i], run);
+                plan.Add((chosen[i], candidates[i]));
                 rest.Remove(chosen[i]);
             }
+            return plan;
+        }
+
+        List<UnitController> AssignCover(Vector3 point, bool run)
+        {
+            var plan = PlanCover(point, out var rest);
+            foreach (var (u, c) in plan) u.TakeCover(c, run);
+            HidePreview();
             return rest;
+        }
+
+        /// <summary>Fare siper yakinindayken secili askerlerin gececegi yerleri soluk hayaletlerle gosterir.</summary>
+        void UpdatePreview(Vector2 mp, bool overUI)
+        {
+            selected.RemoveAll(u => u == null);
+            if (selected.Count == 0 || dragging || overUI || !GroundPoint(mp, out var point)) { HidePreview(); return; }
+            var plan = PlanCover(point, out _);
+            var shown = new HashSet<UnitController>();
+            foreach (var (u, c) in plan)
+            {
+                if (u.Cover == c) continue;   // zaten oraya gidiyor/orada
+                if (!previewGhosts.TryGetValue(u, out var g) || g == null)
+                    previewGhosts[u] = g = CoverGhost.Create(u.ghostPrefab, $"{u.name}_PreviewGhost");
+                CoverGhost.Place(g, c, previewAlpha);
+                shown.Add(u);
+            }
+            foreach (var kv in previewGhosts)
+                if (kv.Value != null && !shown.Contains(kv.Key)) kv.Value.SetActive(false);
+        }
+
+        void HidePreview()
+        {
+            foreach (var g in previewGhosts.Values) if (g != null && g.activeSelf) g.SetActive(false);
         }
 
         /// <summary>Hedef etrafinda sirali (kare) dizilis; birlik merkezine gore yonlenir.</summary>
