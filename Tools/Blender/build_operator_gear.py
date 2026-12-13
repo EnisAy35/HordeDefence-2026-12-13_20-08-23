@@ -1,7 +1,7 @@
 """HordeDefence - Operator ekipmani ve materyaller (build_operators.py'den sonra calistir).
 
 Modern ozel kuvvet tarzi, ozgun tasarim: multicam desen, plaka tasiyici, high-cut kask + NVG,
-kulaklik, eldiven, dizlik, palaska, silahlar. Ekipman vucuda isin (raycast) atilarak oturtulur
+kulaklik, eldiven, dizlik, palaska. Silahlar ayri asset (el soketi); weapon_parts sadece referans. Ekipman vucuda isin (raycast) atilarak oturtulur
 ve ilgili kemige baglanir. Dokular: Poly Haven (CC0), ArtSource/Textures/PolyHaven.
 """
 import math
@@ -62,6 +62,117 @@ def _rgb(c):
     return (*c, 1.0)
 
 
+def grime(nt, col, coord, amount=0.28, dust=True):
+    """Kir: dusuk frekansli koyulasma + alt kisimlarda toz (Object z = yerden yukseklik)."""
+    nz = nt.nodes.new("ShaderNodeTexNoise")
+    nz.inputs["Scale"].default_value = 3.5
+    nz.inputs["Detail"].default_value = 6
+    nt.links.new(coord, nz.inputs["Vector"])
+    mr = nt.nodes.new("ShaderNodeMapRange")
+    mr.inputs["From Min"].default_value = 0.35
+    mr.inputs["From Max"].default_value = 0.65
+    mr.inputs["To Min"].default_value = 1.0 - amount
+    mr.inputs["To Max"].default_value = 1.0
+    nt.links.new(nz.outputs["Fac"], mr.inputs[0])
+    mul = nt.nodes.new("ShaderNodeMix")
+    mul.data_type = "RGBA"
+    mul.blend_type = "MULTIPLY"
+    mul.inputs["Factor"].default_value = 1.0
+    nt.links.new(col, mul.inputs["A"])
+    nt.links.new(mr.outputs[0], mul.inputs["B"])
+    col = mul.outputs["Result"]
+    if dust:
+        sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+        nt.links.new(coord, sep.inputs[0])
+        dr = nt.nodes.new("ShaderNodeMapRange")
+        dr.inputs["From Min"].default_value = 0.65
+        dr.inputs["From Max"].default_value = 0.05
+        dr.inputs["To Min"].default_value = 0.0
+        dr.inputs["To Max"].default_value = 0.45
+        nt.links.new(sep.outputs["Z"], dr.inputs[0])
+        dm = nt.nodes.new("ShaderNodeMix")
+        dm.data_type = "RGBA"
+        nt.links.new(dr.outputs[0], dm.inputs["Factor"])
+        nt.links.new(col, dm.inputs["A"])
+        dm.inputs["B"].default_value = (0.27, 0.235, 0.18, 1)
+        col = dm.outputs["Result"]
+    return col
+
+
+def mat_molle(name, color, scale=20.0):
+    """Duz renk naylon + MOLLE dokuma seritleri (2.5 cm aralik) + kir."""
+    m, nt, bsdf = _new_mat(name)
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    coord = tc.outputs["Object"]
+    wv = nt.nodes.new("ShaderNodeTexWave")
+    wv.wave_type = "BANDS"
+    wv.bands_direction = "Z"
+    wv.inputs["Scale"].default_value = scale
+    wv.inputs["Distortion"].default_value = 0.0
+    nt.links.new(coord, wv.inputs["Vector"])
+    cr = nt.nodes.new("ShaderNodeValToRGB")
+    e = cr.color_ramp.elements
+    e[0].position, e[0].color = 0.04, (0.55, 0.55, 0.55, 1)
+    e[1].position, e[1].color = 0.10, (1.0, 1.0, 1.0, 1)
+    e3 = e.new(0.46); e3.color = (1.1, 1.1, 1.1, 1)
+    e4 = e.new(0.52); e4.color = (0.6, 0.6, 0.6, 1)
+    nt.links.new(wv.outputs["Fac"], cr.inputs["Fac"])
+    mul = nt.nodes.new("ShaderNodeMix")
+    mul.data_type = "RGBA"
+    mul.blend_type = "MULTIPLY"
+    mul.inputs["Factor"].default_value = 1.0
+    mul.inputs["A"].default_value = _rgb(color)
+    nt.links.new(cr.outputs["Color"], mul.inputs["B"])
+    wx = nt.nodes.new("ShaderNodeTexWave")
+    wx.wave_type = "BANDS"
+    wx.bands_direction = "X"
+    wx.inputs["Scale"].default_value = scale * 1.3
+    nt.links.new(coord, wx.inputs["Vector"])
+    cx_ = nt.nodes.new("ShaderNodeValToRGB")
+    cx_.color_ramp.elements[0].position = 0.93
+    cx_.color_ramp.elements[1].position = 0.96
+    cx_.color_ramp.elements[0].color = (1, 1, 1, 1)
+    cx_.color_ramp.elements[1].color = (0.95, 0.95, 0.95, 1)
+    nt.links.new(wx.outputs["Fac"], cx_.inputs["Fac"])
+    mul2 = nt.nodes.new("ShaderNodeMix")
+    mul2.data_type = "RGBA"
+    mul2.blend_type = "MULTIPLY"
+    mul2.inputs["Factor"].default_value = 1.0
+    nt.links.new(mul.outputs["Result"], mul2.inputs["A"])
+    nt.links.new(cx_.outputs["Color"], mul2.inputs["B"])
+    col = grime(nt, mul2.outputs["Result"], coord, amount=0.3, dust=False)
+    nt.links.new(col, bsdf.inputs["Base Color"])
+    rt = _fabric_normal(nt, bsdf, "denim_fabric_05", 9.0, 0.7)
+    mr = nt.nodes.new("ShaderNodeMapRange")
+    mr.inputs["To Min"].default_value = 0.75
+    mr.inputs["To Max"].default_value = 0.95
+    nt.links.new(rt.outputs["Color"], mr.inputs[0])
+    nt.links.new(mr.outputs[0], bsdf.inputs["Roughness"])
+    return m
+
+
+def mat_flag(name):
+    """Sonuk (subdued) bayrak armasi - genel desen: yatay seritler + koyu kose."""
+    m, nt, bsdf = _new_mat(name)
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(tc.outputs["Object"], sep.inputs[0])
+    wv = nt.nodes.new("ShaderNodeTexWave")
+    wv.wave_type = "BANDS"
+    wv.bands_direction = "Z"
+    wv.inputs["Scale"].default_value = 140.0
+    nt.links.new(tc.outputs["Object"], wv.inputs["Vector"])
+    cr = nt.nodes.new("ShaderNodeValToRGB")
+    cr.color_ramp.elements[0].position = 0.48
+    cr.color_ramp.elements[1].position = 0.52
+    cr.color_ramp.elements[0].color = (0.10, 0.10, 0.08, 1)
+    cr.color_ramp.elements[1].color = (0.30, 0.29, 0.24, 1)
+    nt.links.new(wv.outputs["Fac"], cr.inputs["Fac"])
+    nt.links.new(cr.outputs["Color"], bsdf.inputs["Base Color"])
+    bsdf.inputs["Roughness"].default_value = 0.85
+    return m
+
+
 def mat_multicam(name, scale=1.0, webbing=False, detail_image=None):
     """Prosedurel cok renkli kamuflaj (ozgun desen): kum zemin + yesil/kahve lekeler + koyu dallar."""
     m, nt, bsdf = _new_mat(name)
@@ -93,12 +204,12 @@ def mat_multicam(name, scale=1.0, webbing=False, detail_image=None):
         mx.inputs["B"].default_value = _rgb(b)
         return mx.outputs["Result"]
 
-    col = mix((0.165, 0.128, 0.078), (0.25, 0.21, 0.135), layer(9.0, 3, 0.52, w=1.0))        # acik kum
-    col = mix(col, (0.075, 0.095, 0.04), layer(11.0, 4, 0.57, w=2.0))                      # zeytin yesil
-    col = mix(col, (0.12, 0.07, 0.035), layer(13.0, 4, 0.61, w=3.0))                      # kahve
-    col = mix(col, (0.23, 0.20, 0.13), layer(15.0, 3, 0.64, w=4.0))                      # bej
-    col = mix(col, (0.03, 0.022, 0.015), layer(26.0, 6, 0.69, soft=0.01, distort=1.4, w=5.0))  # koyu dallar
-
+    col = mix((0.20, 0.165, 0.105), (0.29, 0.26, 0.18), layer(14.0, 3, 0.50, w=1.0))       # kum / haki zemin
+    col = mix(col, (0.115, 0.125, 0.07), layer(17.0, 4, 0.58, w=2.0))                    # soluk yesil
+    col = mix(col, (0.15, 0.10, 0.06), layer(20.0, 4, 0.62, w=3.0))                      # kahve
+    col = mix(col, (0.36, 0.33, 0.24), layer(24.0, 3, 0.66, w=4.0))                      # krem lekeler
+    col = mix(col, (0.05, 0.036, 0.022), layer(42.0, 6, 0.70, soft=0.01, distort=1.6, w=5.0))  # ince koyu dallar
+    col = grime(nt, col, coord)
     if webbing:  # MOLLE seritleri (2.5 cm aralik)
         wv = nt.nodes.new("ShaderNodeTexWave")
         wv.wave_type = "BANDS"
@@ -152,7 +263,7 @@ def mat_multicam(name, scale=1.0, webbing=False, detail_image=None):
     return m
 
 
-def mat_plain(name, color, rough=0.6, metal=0.0, tex=None, tex_scale=10.0, nstrength=0.5, tint_image=None):
+def mat_plain(name, color, rough=0.6, metal=0.0, tex=None, tex_scale=10.0, nstrength=0.5, tint_image=None, tint_range=(0.35, 1.6)):
     m, nt, bsdf = _new_mat(name)
     bsdf.inputs["Base Color"].default_value = _rgb(color)
     bsdf.inputs["Roughness"].default_value = rough
@@ -168,8 +279,8 @@ def mat_plain(name, color, rough=0.6, metal=0.0, tex=None, tex_scale=10.0, nstre
         bw = nt.nodes.new("ShaderNodeRGBToBW")
         nt.links.new(it.outputs["Color"], bw.inputs[0])
         mr = nt.nodes.new("ShaderNodeMapRange")
-        mr.inputs["To Min"].default_value = 0.35
-        mr.inputs["To Max"].default_value = 1.6
+        mr.inputs["To Min"].default_value = tint_range[0]
+        mr.inputs["To Max"].default_value = tint_range[1]
         nt.links.new(bw.outputs[0], mr.inputs[0])
         mul = nt.nodes.new("ShaderNodeMix")
         mul.data_type = "RGBA"
@@ -183,20 +294,22 @@ def mat_plain(name, color, rough=0.6, metal=0.0, tex=None, tex_scale=10.0, nstre
 
 def build_materials():
     M = {}
-    M["camo_gear"] = mat_multicam("HD_Multicam_Gear", scale=1.0, webbing=True)
     M["camo_plain"] = mat_multicam("HD_Multicam_Pouch", scale=1.0)
-    M["coyote"] = mat_plain("HD_Coyote_Nylon", (0.24, 0.19, 0.12), 0.85, tex="denim_fabric_05", tex_scale=9.0)
-    M["ranger"] = mat_plain("HD_RangerGreen", (0.07, 0.08, 0.05), 0.85, tex="denim_fabric_05", tex_scale=9.0)
-    M["helmet"] = mat_plain("HD_HelmetPaint", (0.22, 0.18, 0.12), 0.55, tex="metal_plate_02", tex_scale=6.0, nstrength=0.15)
+    M["helmet"] = mat_multicam("HD_Multicam_HelmetCover", scale=1.3)
+    M["ranger"] = mat_molle("HD_RangerGreen_Molle", (0.062, 0.072, 0.045))
+    M["coyote"] = mat_molle("HD_Coyote_Molle", (0.21, 0.165, 0.10))
+    M["ranger_plain"] = mat_plain("HD_RangerGreen", (0.062, 0.072, 0.045), 0.85, tex="denim_fabric_05", tex_scale=9.0)
+    M["coyote_plain"] = mat_plain("HD_Coyote_Nylon", (0.21, 0.165, 0.10), 0.85, tex="denim_fabric_05", tex_scale=9.0)
     M["polymer"] = mat_plain("HD_Polymer_Black", (0.025, 0.025, 0.027), 0.55)
     M["fde"] = mat_plain("HD_Polymer_FDE", (0.32, 0.26, 0.17), 0.6)
     M["gunmetal"] = mat_plain("HD_Gunmetal", (0.05, 0.05, 0.055), 0.38, metal=0.85, tex="metal_plate_02", tex_scale=8.0, nstrength=0.2)
     M["steel"] = mat_plain("HD_Steel", (0.45, 0.45, 0.47), 0.35, metal=1.0)
-    M["rubber"] = mat_plain("HD_Rubber", (0.035, 0.037, 0.035), 0.75)
-    M["glove"] = mat_plain("HD_Gloves", (0.09, 0.08, 0.06), 0.7, tex="fabric_leather_02", tex_scale=12.0, nstrength=0.7)
-    M["kneepad"] = mat_plain("HD_KneePad", (0.17, 0.14, 0.10), 0.5)
-    M["glass"] = mat_plain("HD_LensGlass", (0.008, 0.01, 0.01), 0.04, metal=0.6)
-    M["shirt"] = mat_plain("HD_CombatShirt_Torso", (0.16, 0.155, 0.13), 0.9, tex="cotton_jersey", tex_scale=14.0, nstrength=0.6)
+    M["rubber"] = mat_plain("HD_Rubber", (0.03, 0.031, 0.03), 0.7, tex="fabric_leather_02", tex_scale=20.0, nstrength=0.3)
+    M["glove"] = mat_plain("HD_Gloves", (0.028, 0.027, 0.025), 0.7, tex="fabric_leather_02", tex_scale=12.0, nstrength=0.8)
+    M["glove_tan"] = mat_plain("HD_Gloves_Knuckle", (0.20, 0.17, 0.12), 0.8, tex="fabric_leather_02", tex_scale=12.0, nstrength=0.8)
+    M["kneepad"] = mat_plain("HD_KneePad", (0.19, 0.16, 0.115), 0.6, tex="fabric_leather_02", tex_scale=8.0, nstrength=0.4)
+    M["glass"] = mat_plain("HD_LensGlass", (0.03, 0.06, 0.08), 0.05, metal=0.7)
+    M["flag"] = mat_flag("HD_Patch_Flag")
     for k, c in (("acc_green", (0.10, 0.45, 0.12)), ("acc_red", (0.55, 0.06, 0.04)), ("acc_orange", (0.85, 0.35, 0.03))):
         M[k] = mat_plain("HD_Patch_" + k, c, 0.8, tex="denim_fabric_05", tex_scale=20.0)
     return M
@@ -299,7 +412,7 @@ class Mesh:
         if bevel:
             b = ob.modifiers.new("Bevel", "BEVEL")
             b.width = bevel
-            b.segments = 2
+            b.segments = 1
             b.limit_method = "ANGLE"
             b.harden_normals = False
         if subsurf:
@@ -408,57 +521,135 @@ def weapon_matrix(origin, barrel_dir, side_dir):
 
 # ============================================================== ana kurulum
 CLASS_GEAR = {
-    "Rifleman": dict(accent="acc_green", weapon="carbine", nvg=True, glasses=False, pouches=3, extra="radio"),
-    "HeavyGunner": dict(accent="acc_red", weapon="lmg", nvg=False, glasses=False, pouches=2, extra="ammo"),
-    "Engineer": dict(accent="acc_orange", weapon="sbr", nvg=True, glasses=False, pouches=2, extra="tools"),
+    "Rifleman": dict(accent="acc_green", nvg="quad_down", mask=False, rolled=False, pouch_mat="coyote", n_mags=4, extra="radio"),
+    "HeavyGunner": dict(accent="acc_red", nvg=None, mask=True, rolled=True, pouch_mat="ranger", n_mags=3, extra="ammo"),
+    "Engineer": dict(accent="acc_orange", nvg="dual_up", mask=False, rolled=False, pouch_mat="ranger", n_mags=3, extra="tools"),
 }
 
 
-def recolor_clothes(rig, M):
+def seg_param(c, a, b):
+    ab = b - a
+    t = max(0.0, min(1.0, (c - a).dot(ab) / ab.length_squared))
+    return t, (c - (a + ab * t)).length
+
+
+def recolor_clothes(rig, M, cfg):
     suit = next(c for c in rig.children if "casualsuit" in c.name)
     shoes = next(c for c in rig.children if "shoes" in c.name)
     body = next(c for c in rig.children if c.name.endswith("_Body"))
+    W = rig.matrix_world
+    bh = lambda n: W @ rig.data.bones[n].head_local
+    bt = lambda n: W @ rig.data.bones[n].tail_local
+    z_pel = bh("pelvis").z
+    segs = {f"{b}_{s}": (bh(f"{b}_{s}"), bt(f"{b}_{s}")) for b in ("upperarm", "lowerarm") for s in ("l", "r")}
 
-    # orijinal kiyafet dokusu (kirisik/dikis detayi icin)
+    def classify(c):
+        best = None
+        for k, (a, b) in segs.items():
+            t, d = seg_param(c, a, b)
+            if best is None or d < best[2]:
+                best = (k, t, d)
+        k, t, d = best
+        if d < 0.085 and (k.startswith("lowerarm") or t > 0.08):
+            return k.split("_")[0], t
+        return ("torso" if c.z > z_pel + 0.12 else "legs"), 0.0
+
     detail = None
     for n in suit.material_slots[0].material.node_tree.nodes:
         if n.type == "TEX_IMAGE" and n.image and "normal" not in n.image.name.lower():
             detail = n.image
             break
     camo_cloth = mat_multicam("HD_Multicam_Cloth_" + rig.name, scale=1.0, detail_image=detail)
+    shirt = mat_plain("HD_CombatShirt_" + rig.name, (0.36, 0.36, 0.34), 0.9, tex="cotton_jersey", tex_scale=14.0,
+                      nstrength=0.6, tint_image=detail, tint_range=(0.7, 1.2))
 
-    # govde gomlegi (orta govde) gri-bej, kollar + pantolon multicam
-    bones = rig.data.bones
-    inv = rig.matrix_world
-    pelvis_z = (inv @ bones["pelvis"].head_local).z
-    sh_x = abs(bones["upperarm_l"].head_local.x)
-    me = suit.data
-    me.materials.clear()
-    me.materials.append(camo_cloth)
-    me.materials.append(M["shirt"])
-    for p in me.polygons:
-        c = p.center
-        p.material_index = 1 if (c.z > pelvis_z - rig.matrix_world.translation.z + 0.12 and abs(c.x) < sh_x * 0.78) else 0
+    # ---- kumas ayrimi: govde + ust kol yarisi gri, kollarin geri kalani + pantolon multicam
+    SW = suit.matrix_world
+    bm = bmesh.new()
+    bm.from_mesh(suit.data)
+    bm.faces.ensure_lookup_table()
+    kill = []
+    for f in bm.faces:
+        part, t = classify(SW @ f.calc_center_median())
+        if part == "torso" or (part == "upperarm" and t < 0.5):
+            f.material_index = 1
+        else:
+            f.material_index = 0
+        if cfg["rolled"] and part == "lowerarm" and t > 0.22:
+            kill.append(f)
+    if kill:  # sivali kollar: on kol kumasini kaldir, kol agzini kalinlastir
+        bmesh.ops.delete(bm, geom=kill, context="FACES")
+    # bol pantolon: uyluk/baldirda kumasi disa it
+    k_z = bh("calf_l").z
+    a_z = bh("foot_l").z
+    bm.normal_update()
+    for v in bm.verts:
+        p = SW @ v.co
+        if p.z < z_pel - 0.02 and p.z > a_z + 0.06:
+            w = 0.016 if p.z > k_z + 0.05 else 0.010
+            w *= min(1.0, (p.z - a_z - 0.06) / 0.12) * min(1.0, (z_pel - 0.02 - p.z) / 0.08)
+            v.co += v.normal * w
+        elif cfg["rolled"] and v.is_boundary:
+            part, t = classify(p)
+            if part == "lowerarm":
+                v.co += v.normal * 0.012
+    suit.data.materials.clear()  # dikkat: clear() yuz indekslerini sifirlar -> to_mesh'ten once
+    suit.data.materials.append(camo_cloth)
+    suit.data.materials.append(shirt)
+    bm.to_mesh(suit.data)
+    bm.free()
 
-    boot_img = None
-    for n in shoes.material_slots[0].material.node_tree.nodes:
-        if n.type == "TEX_IMAGE" and n.image:
-            boot_img = n.image
-            break
+    if cfg["rolled"]:  # govdenin on kol derisini goster (MPFB silme maskesinden cikar)
+        BW = body.matrix_world
+        co = [v.co.copy() for v in body.data.vertices]
+        sk = body.data.shape_keys
+        if sk:  # MPFB govde sekli shape key'lerde: gercek pozisyonu hesapla
+            basis = sk.reference_key
+            for kb in sk.key_blocks:
+                if kb != basis and kb.value:
+                    for i, (a, b) in enumerate(zip(kb.data, basis.data)):
+                        co[i] += (a.co - b.co) * kb.value
+        idx = []
+        for i, c in enumerate(co):
+            part, t = classify(BW @ c)
+            if part == "lowerarm" and t > 0.18:
+                idx.append(i)
+        for mod in body.modifiers:
+            if mod.type == "MASK" and "casualsuit" in mod.name:
+                vg = body.vertex_groups.get(mod.vertex_group)
+                if vg:
+                    if mod.invert_vertex_group:
+                        vg.remove(idx)
+                    else:
+                        vg.add(idx, 1.0, "REPLACE")
+
+    boot_img = next((n.image for n in shoes.material_slots[0].material.node_tree.nodes if n.type == "TEX_IMAGE" and n.image), None)
     shoes.data.materials.clear()
-    shoes.data.materials.append(mat_plain("HD_Boots_" + rig.name, (0.26, 0.20, 0.13), 0.75, tint_image=boot_img))
+    shoes.data.materials.append(mat_plain("HD_Boots_" + rig.name, (0.24, 0.19, 0.125), 0.8, tint_image=boot_img))
 
-    # eldivenler: el/parmak kemiklerine bagli yuzler
-    hand_groups = {g.index for g in body.vertex_groups if g.name.startswith(("hand_", "index_", "middle_", "ring_", "pinky_", "thumb_"))}
+    # eldiven: koyu, parmak eklemleri ten rengi
+    vgn = {g.index: g.name for g in body.vertex_groups}
     me = body.data
-    if M["glove"].name not in [m.name for m in me.materials if m]:
-        me.materials.append(M["glove"])
-    gi = [m.name for m in me.materials].index(M["glove"].name)
-    vhand = [sum(g.weight for g in v.groups if g.group in hand_groups) > 0.5 for v in me.vertices]
+    for m in (M["glove"], M["glove_tan"]):
+        if m.name not in [x.name for x in me.materials if x]:
+            me.materials.append(m)
+    names = [x.name for x in me.materials]
+    gi, ki = names.index(M["glove"].name), names.index(M["glove_tan"].name)
+    hand, knuck = [], []
+    for v in me.vertices:
+        h = k = 0.0
+        for g in v.groups:
+            n = vgn.get(g.group, "")
+            if n.startswith(("hand_", "index_", "middle_", "ring_", "pinky_", "thumb_")):
+                h += g.weight
+            if n.startswith(("index_01", "middle_01", "ring_01", "pinky_01")):
+                k += g.weight
+        hand.append(h > 0.5)
+        knuck.append(k > 0.45)
     for p in me.polygons:
-        if all(vhand[i] for i in p.vertices):
-            p.material_index = gi
-    return suit, shoes, body
+        if all(hand[i] for i in p.vertices):
+            p.material_index = ki if all(knuck[i] for i in p.vertices) else gi
+    return suit, shoes, body, camo_cloth
 
 
 def build_gear(rig, M):
@@ -468,7 +659,7 @@ def build_gear(rig, M):
     for ob in [o for o in coll.objects if o.name.startswith(rig.name + "_G_")]:
         bpy.data.objects.remove(ob, do_unlink=True)
 
-    suit, shoes, body = recolor_clothes(rig, M)
+    suit, shoes, body, camo_cloth = recolor_clothes(rig, M, cfg)
     hair = next((c for c in rig.children if c.name.split(".")[-1].startswith(("short", "afro"))), None)
     if hair is not None:  # kask altinda koyu, kisa sac (orijinal dokunun alfa kanali korunur)
         old = hair.material_slots[0].material
@@ -480,28 +671,16 @@ def build_gear(rig, M):
             it = hnt.nodes.new("ShaderNodeTexImage")
             it.image = img
             hnt.links.new(it.outputs["Alpha"], hb.inputs["Alpha"])
-            mr = hnt.nodes.new("ShaderNodeMapRange")
-            mr.inputs["To Min"].default_value = 0.4
-            mr.inputs["To Max"].default_value = 1.4
-            bw = hnt.nodes.new("ShaderNodeRGBToBW")
-            hnt.links.new(it.outputs["Color"], bw.inputs[0])
-            hnt.links.new(bw.outputs[0], mr.inputs[0])
-            mul = hnt.nodes.new("ShaderNodeMix")
-            mul.data_type = "RGBA"
-            mul.blend_type = "MULTIPLY"
-            mul.inputs["Factor"].default_value = 1.0
-            mul.inputs["A"].default_value = (0.018, 0.013, 0.009, 1)
-            hnt.links.new(mr.outputs[0], mul.inputs["B"])
-            hnt.links.new(mul.outputs["Result"], hb.inputs["Base Color"])
         try:
             hm.surface_render_method = "DITHERED"
         except AttributeError:
             hm.blend_method = "HASHED"
         hair.data.materials.clear()
         hair.data.materials.append(hm)
+    bpy.context.view_layer.update()
     bvh_torso = world_bvh([body, suit])
     bvh_head = world_bvh([body] + ([hair] if hair else []))
-    bpy.context.view_layer.update()
+    bvh_face = world_bvh([body])
 
     W = rig.matrix_world
     bh = lambda n: W @ rig.data.bones[n].head_local
@@ -510,6 +689,7 @@ def build_gear(rig, M):
     cx, cy = base.x, bh("spine_02").y
     z_pel, z_s1, z_s2, z_s3, z_neck = bh("pelvis").z, bh("spine_01").z, bh("spine_02").z, bh("spine_03").z, bh("neck_01").z
     acc = M[cfg["accent"]]
+    pm = M[cfg["pouch_mat"]]
 
     def ring(zs, angs, off, cxy=None):
         ccx, ccy = cxy or (cx, cy)
@@ -537,105 +717,138 @@ def build_gear(rig, M):
 
     hint = lambda p: Vector((cx, cy, p.z))
 
-    # ---------------- plaka tasiyici
+    # ---------------- plaka tasiyici (ranger green, MOLLE)
     vest = Mesh(rig.name + "_G_PlateCarrier", coll)
-    top = z_neck - 0.10
-    vest.grid(ring(lin(z_s1 + 0.02, top, 9), lin(-90 - 40, -90 + 40, 13), 0.018), M["camo_gear"], outward_hint=hint)
-    vest.grid(ring(lin(z_s1, top + 0.01, 9), lin(90 - 42, 90 + 42, 13), 0.018), M["camo_gear"], outward_hint=hint)
-    ob_vest = vest.done(rig, "spine_03", solidify=0.03)
+    top = z_neck - 0.085
+    vest.grid(ring(lin(z_s1 - 0.01, top, 9), lin(-90 - 46, -90 + 46, 15), 0.02), M["ranger"], outward_hint=hint)
+    vest.grid(ring(lin(z_s1 - 0.01, top + 0.01, 9), lin(90 - 46, 90 + 46, 15), 0.02), M["ranger"], outward_hint=hint)
+    vest.done(rig, "spine_03", solidify=0.04)
     cumm = Mesh(rig.name + "_G_Cummerbund", coll)
-    cumm.grid(ring(lin(z_s1 - 0.01, z_s1 + 0.15, 4), lin(-180, 180, 37)[:-1], 0.014), M["camo_gear"], closed=True, outward_hint=hint)
-    cumm.done(rig, "spine_02", solidify=0.012)
+    cumm.grid(ring(lin(z_s1 - 0.03, z_s1 + 0.16, 4), lin(-180, 180, 37)[:-1], 0.016), M["ranger"], closed=True, outward_hint=hint)
+    cumm.done(rig, "spine_02", solidify=0.015)
 
-    # omuz askilari: on plakadan arkaya omuz ustunden
+    # dolgulu omuz askilari
     straps = Mesh(rig.name + "_G_Straps", coll)
     for sx in (-1, 1):
         rows = []
         for t in lin(0.0, 1.0, 9):
-            y = -0.11 + 0.24 * t
+            y = -0.12 + 0.26 * t
             row = []
-            for dx in (-0.025, 0.025):
-                x = cx + sx * 0.115 + dx
+            for dx in (-0.035, 0.0, 0.035):
+                x = cx + sx * 0.11 + dx
                 hit, n, i, dist = bvh_torso.ray_cast(Vector((x, cy + y, z_neck + 0.03)), Vector((0, 0, -1)), 0.5)
-                row.append((hit or Vector((x, cy + y, top))) + Vector((0, 0, 0.012)))
+                row.append((hit or Vector((x, cy + y, top))) + Vector((0, 0, 0.012 + (0.006 if dx == 0 else 0))))
             rows.append(row)
-        straps.grid(rows, M["camo_gear"], outward_hint=lambda p: p - Vector((0, 0, 0.1)))
-    straps.done(rig, "spine_03", solidify=0.012)
+        straps.grid(rows, M["ranger"], outward_hint=lambda p: p - Vector((0, 0, 0.1)))
+    straps.done(rig, "spine_03", solidify=0.02)
 
-    # cepler
+    # ---------------- on panel: sarjor cepleri (sarjorler gorunur), idari cep, armalar
     pouch = Mesh(rig.name + "_G_Pouches", coll)
-    pz = z_s1 + 0.09
-    n_p = cfg["pouches"]
-    for i in range(n_p):
-        a = -90 + (i - (n_p - 1) / 2) * 13
-        p, d = surf(pz, a, 0.018 + 0.03)
+    n_m = cfg["n_mags"]
+    pz = z_s1 + 0.11
+    for i in range(n_m):
+        a = -90 + (i - (n_m - 1) / 2) * 12.5
+        p, d = surf(pz, a, 0.02 + 0.04)
         F = frame(p, d)
-        pouch.box(offset_frame(F, dy=0.025), (0.072, 0.05, 0.13), M["camo_plain"])
-        pouch.box(offset_frame(F, dy=0.03, dz=0.06), (0.076, 0.058, 0.03), M["camo_plain"])   # kapak
-        pouch.box(offset_frame(F, dy=0.056, dz=0.0), (0.012, 0.006, 0.11), M["rubber"])      # lastik
-    p, d = surf(z_s3 + 0.06, -90, 0.048)
+        pouch.box(offset_frame(F, dy=0.026), (0.078, 0.054, 0.13), pm)
+        pouch.box(offset_frame(F, dy=0.026, dz=0.08), (0.056, 0.026, 0.045), M["polymer"])      # sarjor ustu
+        pouch.box(offset_frame(F, dy=0.026, dz=0.103), (0.05, 0.022, 0.006), M["polymer"])      # besleme dudagi
+        pouch.box(offset_frame(F, dy=0.055, dz=0.03), (0.07, 0.004, 0.014), M["rubber"])        # lastik
+        pouch.box(offset_frame(F, dy=0.054, dz=-0.03), (0.07, 0.004, 0.02), M["ranger_plain"])  # MOLLE kayisi
+    for sgn in (-1, 1):  # yelek yanlarinda ilk yardim / el bombasi cepleri
+        p, d = surf(z_s1 + 0.12, -90 + sgn * 52, 0.06)
+        F = frame(p, d)
+        pouch.box(offset_frame(F, dy=0.03), (0.07, 0.06, 0.10), M["ranger"] if pm is M["coyote"] else M["coyote"])
+        pouch.box(offset_frame(F, dy=0.032, dz=0.055), (0.072, 0.062, 0.02), M["ranger_plain"])
+    p, d = surf(z_s3 + 0.02, -90, 0.06)
     F = frame(p, d)
-    pouch.box(offset_frame(F, dy=0.018), (0.16, 0.03, 0.10), M["camo_plain"])                   # idari cep
-    pouch.box(offset_frame(F, dy=0.035, dz=0.02), (0.07, 0.005, 0.045), acc)                     # kimlik paneli
+    pouch.box(offset_frame(F, dy=0.015), (0.17, 0.03, 0.09), pm)                                 # idari cep
+    pouch.box(offset_frame(F, dy=0.032, dz=0.005), (0.15, 0.004, 0.06), M["ranger_plain"])       # cirt panel
+    pouch.box(offset_frame(F, dy=0.035, dx=0.035, dz=0.008), (0.055, 0.004, 0.034), M["flag"])   # bayrak armasi
+    pouch.box(offset_frame(F, dy=0.035, dx=-0.04, dz=0.008), (0.045, 0.004, 0.03), acc)          # sinif armasi
+    pouch.box(offset_frame(F, dy=0.03, dz=-0.04), (0.16, 0.012, 0.012), M["polymer"])            # fermuar/kenar
+    # yan cepler
     if cfg["extra"] == "radio":
-        p, d = surf(z_s2, 140, 0.048)
+        p, d = surf(z_s2, 150, 0.05)
         F = frame(p, d)
-        pouch.box(offset_frame(F, dy=0.03), (0.07, 0.05, 0.16), M["camo_plain"])
-        pouch.cyl(F @ Vector((0, 0.03, 0.08)), F @ Vector((0, 0.03, 0.42)), 0.004, 0.003, M["rubber"], segs=6)
+        pouch.box(offset_frame(F, dy=0.03), (0.075, 0.055, 0.16), pm)
+        pouch.box(offset_frame(F, dy=0.03, dz=0.09), (0.06, 0.045, 0.03), M["polymer"])
+        pouch.cyl(F @ Vector((0.02, 0.03, 0.1)), F @ Vector((0.02, 0.03, 0.45)), 0.004, 0.003, M["rubber"], segs=6)
+        p, d = surf(z_s3, -60, 0.06)
+        pouch.box(offset_frame(frame(p, d), dy=0.015), (0.035, 0.03, 0.07), M["polymer"])        # PTT / telsiz tusu
     if cfg["extra"] == "ammo":
-        for a in (-150, -30):
-            p, d = surf(z_s1 + 0.04, a, 0.03)
+        for a in (-155, -25):
+            p, d = surf(z_s1 + 0.03, a, 0.03)
             F = frame(p, d)
-            pouch.box(offset_frame(F, dy=0.04), (0.13, 0.08, 0.13), M["camo_plain"])
+            pouch.box(offset_frame(F, dy=0.045), (0.14, 0.09, 0.14), M["ranger"])
+            pouch.box(offset_frame(F, dy=0.05, dz=0.075), (0.145, 0.095, 0.02), M["ranger_plain"])
     if cfg["extra"] == "tools":
-        for a in (-150, -30):
+        for a in (-155, -25):
             p, d = surf(z_s1 + 0.05, a, 0.03)
             F = frame(p, d)
             pouch.box(offset_frame(F, dy=0.035), (0.10, 0.06, 0.12), M["coyote"])
-        p, d = surf(z_s2, -60, 0.05)
-        pouch.cyl(p + d * 0.03 + Vector((0, 0, -0.06)), p + d * 0.03 + Vector((0, 0, 0.08)), 0.008, 0.008, M["steel"], segs=6)  # tornavida/kesici
-    p, d = surf(z_s2 + 0.04, 90, 0.05)
+        p, d = surf(z_s2, -62, 0.06)
+        pouch.cyl(p + d * 0.03 + Vector((0, 0, -0.06)), p + d * 0.03 + Vector((0, 0, 0.08)), 0.008, 0.008, M["steel"], segs=6)
+    p, d = surf(z_s2 + 0.04, 90, 0.06)
     F = frame(p, d)
-    pouch.box(offset_frame(F, dy=0.03), (0.24, 0.05, 0.30), M["camo_gear"])                     # sirt hidrasyon paneli
+    pouch.box(offset_frame(F, dy=0.035), (0.24, 0.06, 0.30), M["ranger"])                        # sirt paneli
+    pouch.box(offset_frame(F, dy=0.07, dz=0.05), (0.18, 0.02, 0.14), pm)
     pouch.done(rig, "spine_03", bevel=0.006)
 
-    # ---------------- palaska
+    # ---------------- palaska (koyu, MOLLE)
     belt = Mesh(rig.name + "_G_Belt", coll)
-    zb = z_pel + 0.015
-    belt.grid(ring(lin(zb - 0.028, zb + 0.028, 3), lin(-180, 180, 37)[:-1], 0.01), M["ranger"], closed=True, outward_hint=hint)
-    ob_belt = belt.done(rig, "pelvis", solidify=0.012)
+    zb = z_pel + 0.02
+    belt.grid(ring(lin(zb - 0.03, zb + 0.03, 3), lin(-180, 180, 37)[:-1], 0.012), M["ranger"], closed=True, outward_hint=hint)
+    belt.done(rig, "pelvis", solidify=0.016)
     bp = Mesh(rig.name + "_G_BeltPouches", coll)
-    for a in (-60, -45):
-        p, d = surf(zb, a, 0.04)
-        bp.box(offset_frame(frame(p, d), dy=0.02, dz=-0.01), (0.04, 0.03, 0.09), M["camo_plain"])
-    p, d = surf(zb, -150, 0.04)
-    bp.box(offset_frame(frame(p, d), dy=0.03, dz=-0.04), (0.13, 0.06, 0.12), M["camo_plain"])   # bosaltma cebi
-    p, d = surf(zb, 0, 0.04)
-    bp.box(offset_frame(frame(p, d), dy=0.02), (0.11, 0.04, 0.03), M["polymer"])               # toka
+    for a in (-55, -40, -140, -125):
+        p, d = surf(zb, a, 0.05)
+        F = frame(p, d)
+        bp.box(offset_frame(F, dy=0.02, dz=-0.01), (0.04, 0.032, 0.09), pm)
+        bp.box(offset_frame(F, dy=0.02, dz=0.045), (0.042, 0.034, 0.02), pm)
+    p, d = surf(zb, 115, 0.05)
+    bp.box(offset_frame(frame(p, d), dy=0.03, dz=-0.04), (0.13, 0.06, 0.12), M["ranger"])     # bosaltma cebi
+    p, d = surf(zb, -90, 0.05)
+    bp.box(offset_frame(frame(p, d), dy=0.012), (0.07, 0.02, 0.045), M["polymer"])           # toka
     bp.done(rig, "pelvis", bevel=0.005)
 
-    # bacak tabanca kilifi (sag uyluk)
+    # ---------------- bacaklar: kargo cepleri, sag uylukta kilif, sol uylukta sarjor cebi
+    legs = Mesh(rig.name + "_G_LegGear", coll)
+    for s, sgn in (("l", 1), ("r", -1)):
+        th, kn = bh("thigh_" + s), bh("calf_" + s)
+        zc = kn.z + (th.z - kn.z) * 0.45
+        a_out = 0 if sgn > 0 else 180
+        p, d = surf(zc, a_out - sgn * 30, 0.004, cxy=(th.x, kn.y + (th.y - kn.y) * 0.5))
+        F = frame(p, d)
+        legs.box(offset_frame(F, dy=0.012), (0.12, 0.025, 0.16), camo_cloth)                    # kargo cebi
+        legs.box(offset_frame(F, dy=0.016, dz=0.07), (0.125, 0.03, 0.035), camo_cloth)          # kapak
     th = bh("thigh_r")
-    p, d = surf(th.z - 0.12, 180 + 10, 0.02, cxy=(th.x, th.y))
+    p, d = surf(th.z - 0.15, 180 + 8, 0.03, cxy=(th.x, th.y))
     F = frame(p, d)
-    leg = Mesh(rig.name + "_G_Holster", coll)
-    leg.box(offset_frame(F, dy=0.025), (0.06, 0.05, 0.20), M["polymer"])
-    leg.box(offset_frame(F, dy=0.03, dz=0.13) @ Matrix.Rotation(math.radians(-15), 4, "X"), (0.035, 0.03, 0.09), M["polymer"])
-    leg.box(offset_frame(F, dy=0.003, dz=0.05), (0.05, 0.01, 0.015), M["rubber"])
-    leg.box(offset_frame(F, dy=0.003, dz=-0.04), (0.05, 0.01, 0.015), M["rubber"])
-    leg.done(rig, "thigh_r", bevel=0.004)
+    legs.box(offset_frame(F, dy=0.03), (0.06, 0.05, 0.20), M["polymer"])                        # kilif
+    legs.box(offset_frame(F, dy=0.034, dz=0.13) @ Matrix.Rotation(math.radians(-15), 4, "X"), (0.035, 0.03, 0.09), M["polymer"])
+    for dz in (0.05, -0.05):
+        legs.box(offset_frame(F, dy=0.002, dz=dz), (0.07, 0.012, 0.03), M["ranger_plain"])
+    th = bh("thigh_l")
+    p, d = surf(th.z - 0.17, -8, 0.03, cxy=(th.x, th.y))
+    F = frame(p, d)
+    legs.box(offset_frame(F, dy=0.03), (0.095, 0.05, 0.14), M["ranger"])                        # bacak sarjor cebi
+    for dx in (-0.025, 0.025):
+        legs.box(offset_frame(F, dy=0.03, dx=dx, dz=0.085), (0.04, 0.03, 0.03), M["polymer"])
+    for dz in (0.03, -0.05):
+        legs.box(offset_frame(F, dy=0.003, dz=dz), (0.10, 0.012, 0.03), M["ranger_plain"])
+    legs.done(rig, "pelvis", bevel=0.004)
 
-    # ---------------- dizlikler
     for s in ("l", "r"):
         k = bh("calf_" + s)
         kp = Mesh(rig.name + f"_G_KneePad_{s}", coll)
-        kp.grid(ring(lin(k.z - 0.07, k.z + 0.06, 5), lin(-90 - 60, -90 + 60, 9), 0.008, cxy=(k.x, k.y)), M["kneepad"],
+        kp.grid(ring(lin(k.z - 0.06, k.z + 0.06, 5), lin(-90 - 55, -90 + 55, 9), 0.004, cxy=(k.x, k.y)), M["kneepad"],
                 outward_hint=lambda p, k=k: Vector((k.x, k.y, p.z)))
-        kp.done(rig, "calf_" + s, solidify=0.02)
+        kp.done(rig, "calf_" + s, solidify=0.014)
 
     # ---------------- omuz armasi (sol kol)
     a0, a1 = bh("upperarm_l"), bt("upperarm_l")
-    mid = a0.lerp(a1, 0.35)
+    mid = a0.lerp(a1, 0.3)
     axis = (a1 - a0).normalized()
     out = Vector((1, 0, 0.6))
     out = (out - axis * out.dot(axis)).normalized()
@@ -644,9 +857,13 @@ def build_gear(rig, M):
     patch.box(frame(mid + out * (r + 0.004), out, up=axis), (0.07, 0.006, 0.05), acc)
     patch.done(rig, "upperarm_l", bevel=0.002)
 
-    # ---------------- kask (high-cut) + kulaklik + NVG
+    # ---------------- kask (kamuflaj kilifli high-cut) + kulaklik + NVG / maske
     hd = bh("head")
     hc = Vector((hd.x, hd.y + 0.012, hd.z + 0.072))
+    eyes = next((c for c in rig.children if c.name.endswith(("high-poly", "low-poly"))), None)
+    ebb = [eyes.matrix_world @ Vector(v) for v in eyes.bound_box]
+    ec = sum(ebb, Vector()) / 8
+    eye_front = min(v.y for v in ebb)
 
     def ray_r(d, default):
         return outer_hit(bvh_head, hc, Vector(d).normalized(), maxd=0.3, gap=0.06) or default
@@ -669,70 +886,84 @@ def build_gear(rig, M):
         return 70 + 9 * front + 26 * back
 
     rows = []
-    for u in lin(0.0, 1.0, 14):
-        rows.append([head_pt(max(u, 0.02) * theta_max(phi), phi, 0.016)[0] for phi in lin(-180, 180, 49)[:-1]])
+    for u in lin(0.0, 1.0, 12):
+        rows.append([head_pt(max(u, 0.02) * theta_max(phi), phi, 0.018)[0] for phi in lin(-180, 180, 41)[:-1]])
     hel = Mesh(rig.name + "_G_Helmet", coll)
     hel.grid(rows, M["helmet"], closed=True, outward_hint=lambda p: hc)
-    hel.done(rig, "head", solidify=0.012)
+    hel.done(rig, "head", solidify=0.014)
 
     hx = Mesh(rig.name + "_G_HelmetKit", coll)
     for phi in (0, 180):  # yan raylar
-        p, d = head_pt(62, phi, 0.031)
-        hx.box(frame(p, d), (0.10, 0.012, 0.022), M["polymer"])
-    p, d = head_pt(62, -90, 0.028)
-    hx.box(frame(p, d), (0.05, 0.012, 0.04), M["polymer"])           # NVG yuvasi
-    p_cw, d_cw = head_pt(70, 90, 0.03)
-    hx.box(frame(p_cw, d_cw), (0.11, 0.035, 0.06), M["camo_plain"])  # denge agirligi cebi
-    p, d = head_pt(28, 110, 0.03)
-    hx.box(frame(p, d), (0.03, 0.02, 0.025), M["polymer"])           # IR flasor
-    p, d = head_pt(40, 30, 0.031)
-    hx.box(frame(p, d), (0.05, 0.004, 0.035), acc)                   # sinif bandi / cirt
-    if cfg["nvg"]:  # yukari kaldirilmis cift tup gece gorus
-        p, d = head_pt(55, -90, 0.05)
-        up = Vector((0, -0.55, 1)).normalized()
-        for sx in (-0.032, 0.032):
-            a = p + Vector((sx, -0.02, 0.0))
-            hx.cyl(a, a + up * 0.10, 0.018, 0.017, M["polymer"], segs=14)
-            hx.cyl(a + up * 0.10, a + up * 0.106, 0.016, 0.016, M["glass"], segs=14)
-        hx.box(frame(p + Vector((0, -0.03, 0.01)), Vector((0, -1, 0))), (0.09, 0.02, 0.03), M["polymer"])
-    # kulaklik kupalari
-    ez = hd.z + 0.07
+        p, d = head_pt(64, phi, 0.034)
+        hx.box(frame(p, d), (0.11, 0.012, 0.022), M["polymer"])
+    for th_, ph_, sz in ((10, 0, (0.055, 0.004, 0.04)), (40, 30, (0.05, 0.004, 0.035)), (40, 150, (0.05, 0.004, 0.035))):
+        p, d = head_pt(th_, ph_, 0.031)
+        hx.box(frame(p, d, up=Vector((0, -1, 0)) if th_ < 20 else Vector((0, 0, 1))), sz, M["coyote_plain"])  # cirt paneller
+    p, d = head_pt(40, 30, 0.037)
+    hx.box(frame(p, d), (0.035, 0.004, 0.022), acc)                    # sinif bandi
+    p_m, d_m = head_pt(63, -90, 0.03)
+    hx.box(frame(p_m, d_m), (0.055, 0.014, 0.045), M["polymer"])      # NVG yuvasi (shroud)
+    p_cw, d_cw = head_pt(72, 90, 0.034)
+    hx.box(frame(p_cw, d_cw), (0.11, 0.035, 0.06), M["ranger"])        # denge agirligi cebi
+    p, d = head_pt(26, 110, 0.034)
+    hx.box(frame(p, d), (0.03, 0.02, 0.025), M["polymer"])             # IR flasor
+    if cfg["nvg"] == "quad_down":  # gozlerin onune indirilmis dortlu tup
+        zc = ec.z + 0.004
+        yb = eye_front - 0.03
+        hx.box(Matrix.Translation((ec.x, yb, zc + 0.012)), (0.12, 0.03, 0.04), M["polymer"])       # govde
+        hx.cyl(p_m + d_m * 0.01, Vector((ec.x, yb - 0.005, zc + 0.03)), 0.012, 0.012, M["polymer"], segs=8)  # kol
+        for sx, yaw in ((-0.046, -10), (-0.016, 0), (0.016, 0), (0.046, 10)):
+            dirv = Vector((math.sin(math.radians(yaw)), -1, 0)).normalized()
+            a = Vector((ec.x + sx, yb - 0.012, zc))
+            hx.cyl(a, a + dirv * 0.065, 0.0135, 0.0145, M["polymer"], segs=12)
+            hx.cyl(a + dirv * 0.065, a + dirv * 0.068, 0.012, 0.012, M["glass"], segs=12)
+    elif cfg["nvg"] == "dual_up":  # yukari kaldirilmis cift tup
+        p, d = head_pt(52, -90, 0.06)
+        fwd = Vector((0, -1, 0.5)).normalized()
+        hx.box(frame(p, Vector((0, -1, 0))), (0.09, 0.03, 0.035), M["polymer"])
+        for sx in (-0.03, 0.03):
+            a = p + Vector((sx, -0.01, 0.0))
+            hx.cyl(a, a + fwd * 0.085, 0.016, 0.017, M["polymer"], segs=12)
+            hx.cyl(a + fwd * 0.085, a + fwd * 0.089, 0.0145, 0.0145, M["glass"], segs=12)
+    # kulaklik kupalari + kafa bandi
+    ez = hd.z + 0.065
     for sx in (-1, 1):
         d = Vector((sx, 0.05, 0)).normalized()
         c = Vector((hd.x, hd.y + 0.01, ez))
         r = outer_hit(bvh_head, c, d, maxd=0.3, gap=0.06) or 0.08
         pc = c + d * (r + 0.005)
-        hx.cyl(pc, pc + d * 0.035, 0.045, 0.04, M["rubber"], segs=16)
-        hx.cyl(pc + d * 0.035, pc + d * 0.04, 0.03, 0.028, M["ranger"], segs=16)
+        hx.cyl(pc, pc + d * 0.035, 0.046, 0.041, M["rubber"], segs=14)
+        hx.cyl(pc + d * 0.035, pc + d * 0.04, 0.03, 0.028, M["ranger_plain"], segs=14)
+        if sx < 0:  # mikrofon
+            hx.cyl(pc + Vector((0, -0.02, -0.02)), Vector((ec.x - 0.03, eye_front - 0.01, ec.z - 0.085)), 0.003, 0.003, M["polymer"], segs=6)
     hx.done(rig, "head", bevel=0.003)
 
-    if cfg["glasses"]:  # balistik gozluk
-        eyes = next((c for c in rig.children if c.name.endswith(("high-poly", "low-poly"))), None)
-        if eyes:
-            bb = [eyes.matrix_world @ Vector(v) for v in eyes.bound_box]
-            ec = sum(bb, Vector()) / 8
-            ymin = min(v.y for v in bb)
-            gl = Mesh(rig.name + "_G_Glasses", coll)
-            F = frame(Vector((ec.x, ymin - 0.006, ec.z - 0.002)), Vector((0, -1, 0)))
-            gl.box(F, (0.125, 0.003, 0.03), M["glass"])
-            gl.box(offset_frame(F, dz=0.016), (0.128, 0.005, 0.004), M["polymer"])
-            for sx in (-1, 1):
-                gl.box(offset_frame(F, dx=sx * 0.067, dy=0.05), (0.005, 0.10, 0.006), M["polymer"])
-            gl.done(rig, "head")
+    if cfg["mask"]:  # yarim yuz solunum maskesi (filtreli)
+        rows = []
+        for z in lin(ec.z - 0.125, ec.z - 0.025, 6):
+            row = []
+            for a in lin(-90 - 62, -90 + 62, 11):
+                dv = Vector((math.cos(math.radians(a)), math.sin(math.radians(a)), 0))
+                c = Vector((hd.x, hd.y + 0.02, z))
+                hit, n, i, dist = bvh_face.ray_cast(c + dv * 0.3, -dv, 0.3)  # disaridan iceri: yuzun en on noktasi
+                row.append((hit if hit is not None else c + dv * 0.09) + dv * 0.014)
+            rows.append(row)
+        mk = Mesh(rig.name + "_G_Respirator", coll)
+        mk.grid(rows, M["rubber"], outward_hint=lambda p: Vector((hd.x, hd.y + 0.02, p.z)))
+        for a in (-90 - 48, -90 + 48):
+            dv = Vector((math.cos(math.radians(a)), math.sin(math.radians(a)) , 0)).normalized()
+            q = Vector((hd.x, hd.y + 0.02, ec.z - 0.085))
+            hit, n, i, dist = bvh_face.ray_cast(q + dv * 0.3, -dv, 0.3)
+            b0 = (hit or q + dv * 0.08) + dv * 0.02
+            dd = (dv + Vector((0, -0.6, -0.2))).normalized()
+            mk.cyl(b0, b0 + dd * 0.035, 0.034, 0.034, M["polymer"], segs=14)
+            mk.cyl(b0 + dd * 0.035, b0 + dd * 0.04, 0.028, 0.028, M["coyote_plain"], segs=14)
+        p = Vector((hd.x, eye_front - 0.04, ec.z - 0.095))
+        mk.cyl(p, p + Vector((0, -0.025, -0.01)), 0.018, 0.016, M["polymer"], segs=12)   # nefes valfi
+        mk.done(rig, "head", solidify=0.008)
 
-    # ---------------- silah: tek noktali kayisla govde onunde
-    vest_front, dfront = surf(z_s1 + 0.04, -90, 0.06)
-    origin = Vector((cx - 0.16, vest_front.y - 0.05, z_s1 + 0.02))
-    W8 = weapon_matrix(origin, Vector((0.78, -0.12, -0.62)), Vector((0, -1, 0)))
-    wpn = Mesh(rig.name + "_G_Weapon_" + cfg["weapon"], coll)
-    add_weapon(wpn, cfg["weapon"], W8, M)
-    wpn.done(rig, "spine_02", bevel=0.0035)
-    sling = Mesh(rig.name + "_G_Sling", coll)
-    sp, sd = surf(z_s3 + 0.08, -60, 0.05)
-    sling.cyl(W8 @ Vector((-0.08, 0, 0.04)), sp, 0.006, 0.006, M["ranger"], segs=6)
-    sling.done(rig, "spine_03")
     if cfg["extra"] == "tools":  # sirtta kirici bar
-        p, d = surf(z_s2 + 0.05, 90, 0.10)
+        p, d = surf(z_s2 + 0.05, 90, 0.13)
         Wb = weapon_matrix(p, Vector((0.55, 0, 0.8)), Vector((0, 1, 0)))
         tool = Mesh(rig.name + "_G_Halligan", coll)
         add_weapon(tool, "halligan", Wb, M)

@@ -14,13 +14,13 @@ Kullanıcıyla Türkçe konuş.
 
 ## Asset kuralları
 - Görsel stil: yarı-gerçekçi modern özel kuvvet (GDD §9). Özgün tasarım, başka oyunların karakterleri kopyalanmaz. 1 birim = 1 m.
-- Her asset'te optimizasyon zorunlu: GDD §9.2 bütçesi (asker LOD0 ≤ 15k üçgen, 2 materyal, tek SkinnedMesh).
+- Her asset'te optimizasyon zorunlu: GDD §9.2 bütçesi (asker LOD0 ≤ 25k, LOD1 ≤ 8k üçgen, 2 materyal, tek SkinnedMesh).
 - Dış assetlerin kaynak ve lisansı `docs/ASSET_LICENSES.md`'ye yazılır (sadece CC0 / CC-BY / ticari serbest).
 - İnsansı karakterler ortak iskelet: MPFB `game_engine` rig'i (pelvis, spine_01-03, neck_01, head, clavicle/upperarm/lowerarm/hand_l|r, thigh/calf/foot/ball_l|r, parmaklar) → Unity Humanoid avatarına eşlenir. Ekipman ilgili kemiğe bağlı.
 - Sınıf renkleri: Piyade = yeşil, Ağır Silahçı = kırmızı, Mühendis = turuncu (omuz arması, kask bandı, yelek paneli).
 - Poligon bütçesi ve araç listesi: GDD §9–10.
 - Operatör üretimi (Blender 5.3 + MPFB 2.0.18 eklentisi + MakeHuman CC0 sistem paketi gerekir):
-  `Tools/Blender/build_operators.py` (vücut) → `Tools/Blender/build_operator_gear.py` (ekipman) → `Tools/Blender/preview_render.py` (render).
+  `Tools/Blender/build_operators.py` (vücut) → `Tools/Blender/build_operator_gear.py` (ekipman) → `Tools/Blender/optimize_operators.py` (decimate + üçgen raporu) → `Tools/Blender/preview_render.py` (render).
   Kaynak: `ArtSource/Blender/Characters/Operators.blend`. Eski v0.1 low-poly: `build_soldiers.py` / `Soldiers.blend` (referans).
 - İkinci PC'de MPFB kurulumu: Blender > Extensions'tan "MPFB" kur, MPFB panelinden MakeHuman system assets (CC0) paketini yükle.
 
