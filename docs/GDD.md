@@ -47,6 +47,13 @@ Bir şehrin ortasındaki tek bir sokakta, barikat duvarının önünde durmadan 
 
 Duvar tek parça değil, **segmentli** (sol–kapı–sağ); her segmentin ayrı canı var, mühendisler onarır.
 
+**Test sokağı (TestArena, prototip ölçüleri):** sokak 28 m genişlik (4 şeritli 20 m yol + 2×4 m kaldırım).
+Duvar 3 m yüksek, 3 m derin bir beton sur. Üstünde 2,6 m genişlikte bir yürüyüş yolu var, kapının üstünden köprüyle geçiyor.
+Yolun önünde 1 m'lik göğüs hizası parapet ve her 3 m'de bir mazgal dişi bulunuyor. İki yanda 24°'lik rampalar yukarı çıkarıyor.
+Siper noktaları (`CoverPoint`) duvar üstünde 19 tane: mazgal aralarında alçak, dişlerin arkasında yüksek siper.
+Üssün içinde ikinci hat da var: iki kum torbası mevzisi ve kapının arkasında bir kum torbası hattı. Toplam 29 nokta.
+Siper sistemi (Men of War tarzı) bu noktaları kullanacak.
+
 ## 4. Kamera ve Kontrol **[KARAR: A, Men of War tarzı]**
 
 | Seçenek | Açıklama | Artı / Eksi |
@@ -258,5 +265,6 @@ LOD Group ve uzak birimlerde düşük güncelleme sıklığı.
 | 2026-12-14 | Stil: modern özel kuvvet operatörleri (özgün tasarım). MPFB2 + MakeHuman CC0 paketi + Poly Haven dokuları kuruldu; 3 operatör v0.2 üretildi. Optimizasyon bütçesi §9.2 |
 | 2026-12-14 | Operatörler v0.4: combat shirt referansı (haki gövde + raglan multicam kollar, yaka), yeni plaka taşıyıcı tasarımı, tüm askerler beyaz tenli, Ağır Silahçı'da kar maskesi |
 | 2026-12-14 | Operatörler v0.3 (referans görsele göre): gri combat shirt, ranger green MOLLE yelek, dörtlü NVG / maske, kir; LOD0 bütçesi 25k'ya güncellendi, LOD1 8k |
+| 2026-12-14 | Harita genişletildi (28 m sokak). Duvar üstüne yürüyüş yolu, parapet, mazgallar ve rampalar eklendi; siper noktaları (CoverPoint) yerleştirildi. Siper sistemi bir sonraki özellik |
 | 2026-12-14 | Kontrol: Men of War tarzı RTS (sol tık seç, sağ tık yürü, çift sağ tık koş). Hareket: NavMesh + Humanoid Animator; DOTween/PrimeTween sadece UI/efekt. Feature branch'ler PR'sız doğrudan `develop`'a merge |
 | 2026-12-14 | Git Flow'a geçildi: `develop` açıldı, her özellik `feature/*` branch'inde, `main` sadece sürümler |

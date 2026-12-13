@@ -1,0 +1,58 @@
+using System.Collections.Generic;
+using HordeDefence.Units;
+using UnityEngine;
+
+namespace HordeDefence.Combat
+{
+    public enum CoverHeight
+    {
+        /// <summary>Alcak siper (parapet, kum torbasi): comelince korunur, ayaga kalkip uzerinden ates eder.</summary>
+        Low,
+        /// <summary>Yuksek siper (mazgal disi, beton): ayakta korunur, yandan egilip ates eder.</summary>
+        High
+    }
+
+    /// <summary>
+    /// Askerin siper alabilecegi nokta. Ileri yonu (transform.forward) tehdit yonudur.
+    /// Siper sistemi (Men of War tarzi) bu noktalari kullanacak: sag tikla siperin yanina gonderilen asker
+    /// en yakin bos noktaya oturur, yonunu tehdide cevirir ve siper yuksekligine gore durus secer.
+    /// </summary>
+    public class CoverPoint : MonoBehaviour
+    {
+        public static readonly List<CoverPoint> All = new List<CoverPoint>();
+
+        public CoverHeight height = CoverHeight.Low;
+        [Tooltip("Su an bu noktayi tutan asker (bos ise null)")]
+        public UnitController occupant;
+
+        public bool IsFree => occupant == null;
+        public Vector3 Facing => transform.forward;
+
+        void OnEnable() => All.Add(this);
+        void OnDisable() => All.Remove(this);
+
+        /// <summary>Konuma en yakin bos siper noktasi (maxDistance icinde), yoksa null.</summary>
+        public static CoverPoint FindNearestFree(Vector3 position, float maxDistance)
+        {
+            CoverPoint best = null;
+            float bestD = maxDistance * maxDistance;
+            foreach (var c in All)
+            {
+                if (!c.IsFree) continue;
+                float d = (c.transform.position - position).sqrMagnitude;
+                if (d < bestD) { bestD = d; best = c; }
+            }
+            return best;
+        }
+
+        void OnDrawGizmos()
+        {
+            Gizmos.color = height == CoverHeight.Low ? new Color(0.3f, 0.8f, 1f) : new Color(1f, 0.6f, 0.2f);
+            if (!IsFree) Gizmos.color = Color.red;
+            var p = transform.position + Vector3.up * 0.05f;
+            Gizmos.DrawWireSphere(p, 0.3f);
+            Gizmos.DrawLine(p, p + Facing * 0.7f);
+            Gizmos.DrawLine(p + Vector3.up * (height == CoverHeight.Low ? 0.9f : 1.7f), p);
+        }
+    }
+}

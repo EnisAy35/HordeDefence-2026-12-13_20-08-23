@@ -4,6 +4,7 @@
 // Tekrar calistirilabilir: sahneyi ve prefab'lari bastan uretir.
 // Hareket: Animator controller (Quaternius UAL klipleri), NavMeshAgent, UnitController, NavMesh bake, RTS kontrol.
 using System.Collections.Generic;
+using HordeDefence.Combat;
 using HordeDefence.RTS;
 using HordeDefence.Units;
 using Unity.AI.Navigation;
@@ -30,6 +31,11 @@ public static class BuildTestArena
     // Blend tree: ajan hizi (m/s) -> klip. Klipler yerinde (in-place).
     static readonly (string clip, float speed)[] Locomotion =
         { ("Idle_Loop", 0f), ("Walk_Loop", 1.6f), ("Jog_Fwd_Loop", 3.6f), ("Sprint_Loop", 6.0f) };
+
+    // Harita olculeri (m). Sokak X ekseninde genis, Z boyunca uzanir.
+    const float RoadHalf = 10f, SidewalkW = 4f, BuildX = RoadHalf + SidewalkW;
+    const float WallFront = -0.6f, WallBack = 2.4f, WallTop = 3.0f, ParapetH = 1.0f, ParapetT = 0.4f;
+    const float GateHalf = 3f, GateH = 2.8f, RampX = BuildX - 2.4f;
 
     static readonly Dictionary<string, Material> Mats = new Dictionary<string, Material>();
     static System.Random rng;
@@ -132,16 +138,22 @@ public static class BuildTestArena
                              M("Facade_Gray", 0.36f, 0.36f, 0.37f, 0.08f), M("Facade_Dark", 0.2f, 0.2f, 0.21f, 0.1f) };
         Material hq = M("ControlCenter", 0.24f, 0.27f, 0.3f, 0.35f, 0.3f);
 
-        // Yol (Z ekseni boyunca): z -60 (zombi tarafi) ... +55 (kontrol merkezi)
-        Box("Road", street, new Vector3(0, -0.05f, -2.5f), new Vector3(12, 0.1f, 125), asphalt);
+        // Yol (Z ekseni boyunca): z -60 (zombi tarafi) ... +55 (kontrol merkezi). 4 serit, genis kaldirimlar.
+        Box("Road", street, new Vector3(0, -0.05f, -2.5f), new Vector3(RoadHalf * 2, 0.1f, 125), asphalt);
         foreach (int s in new[] { -1, 1 })
         {
-            Box($"Sidewalk_{(s < 0 ? "L" : "R")}", street, new Vector3(s * 7.5f, 0.075f, -2.5f), new Vector3(3, 0.25f, 125), concrete);
-            Box($"Curb_{(s < 0 ? "L" : "R")}", street, new Vector3(s * 6.05f, 0.08f, -2.5f), new Vector3(0.12f, 0.26f, 125), curb);
-            Box($"EdgeLine_{(s < 0 ? "L" : "R")}", street, new Vector3(s * 5.6f, 0.005f, -2.5f), new Vector3(0.12f, 0.01f, 125), paint);
+            string side = s < 0 ? "L" : "R";
+            Box($"Sidewalk_{side}", street, new Vector3(s * (RoadHalf + SidewalkW / 2), 0.075f, -2.5f), new Vector3(SidewalkW, 0.25f, 125), concrete);
+            Box($"Curb_{side}", street, new Vector3(s * (RoadHalf + 0.05f), 0.08f, -2.5f), new Vector3(0.12f, 0.26f, 125), curb);
+            Box($"EdgeLine_{side}", street, new Vector3(s * (RoadHalf - 0.4f), 0.005f, -2.5f), new Vector3(0.12f, 0.01f, 125), paint);
         }
         for (float z = -60; z < 55; z += 5f)
-            if (Mathf.Abs(z) > 3) Box("CenterDash", street, new Vector3(0, 0.005f, z), new Vector3(0.15f, 0.01f, 2.2f), paint);
+        {
+            if (z > -4 && z < 10) continue;   // duvar + rampalar bolgesi
+            Box("CenterDash", street, new Vector3(0, 0.005f, z), new Vector3(0.15f, 0.01f, 2.2f), paint);
+            foreach (int s in new[] { -1, 1 })
+                Box("LaneDash", street, new Vector3(s * RoadHalf * 0.5f, 0.005f, z), new Vector3(0.12f, 0.01f, 1.6f), paint);
+        }
 
         // Binalar: iki taraf, pencere bantlari sokaga bakar
         foreach (int s in new[] { -1, 1 })
@@ -152,9 +164,9 @@ public static class BuildTestArena
                 float w = R(8, 14), d = R(10, 16), h = R(9, 26);
                 if (z + w > 46) w = 46 - z;
                 var mat = facade[rng.Next(facade.Length)];
-                float x = s * (9 + d / 2);
+                float x = s * (BuildX + d / 2);
                 var b = Box($"Building_{(s < 0 ? "L" : "R")}", blocks, new Vector3(x, h / 2, z + w / 2), new Vector3(d, h, w), mat).transform;
-                float face = s * 9 - s * 0.03f;
+                float face = s * BuildX - s * 0.03f;
                 for (float y = 3.4f; y < h - 1.5f; y += 3.2f)
                     Box("WindowBand", b.parent, new Vector3(face, y, z + w / 2), new Vector3(0.08f, 1.4f, w - 1.2f), glass);
                 Box("Cornice", b.parent, new Vector3(x - s * 0.15f, h + 0.15f, z + w / 2), new Vector3(d + 0.3f, 0.3f, w + 0.1f), concrete);
@@ -163,67 +175,86 @@ public static class BuildTestArena
         }
 
         // Kontrol merkezi: sokagin sonunda
-        var hqT = Box("ControlCenter", baseG, new Vector3(0, 8, 54), new Vector3(36, 16, 14), hq).transform;
+        var hqT = Box("ControlCenter", baseG, new Vector3(0, 8, 54), new Vector3(BuildX * 2 + 8, 16, 14), hq).transform;
         Box("CC_Entrance", baseG, new Vector3(0, 2.2f, 46.9f), new Vector3(6, 4.4f, 0.3f), glass);
         for (float y = 6; y < 15; y += 3.5f)
-            Box("CC_Windows", baseG, new Vector3(0, y, 46.95f), new Vector3(32, 1.6f, 0.1f), glass);
-        Cyl("CC_AntennaMast", baseG, new Vector3(12, 20, 54), new Vector3(0.3f, 4, 0.3f), steel);
-        var dish = Prim(PrimitiveType.Sphere, "CC_Dish", baseG, new Vector3(-10, 17.2f, 52), new Vector3(3.2f, 0.8f, 3.2f), steel);
+            Box("CC_Windows", baseG, new Vector3(0, y, 46.95f), new Vector3(BuildX * 2 + 4, 1.6f, 0.1f), glass);
+        Cyl("CC_AntennaMast", baseG, new Vector3(14, 20, 54), new Vector3(0.3f, 4, 0.3f), steel);
+        var dish = Prim(PrimitiveType.Sphere, "CC_Dish", baseG, new Vector3(-12, 17.2f, 52), new Vector3(3.2f, 0.8f, 3.2f), steel);
         dish.transform.rotation = Quaternion.Euler(-35, 0, 0);
 
-        // Savunma duvari (z=0): iki beton blok + celik kapi, ustte tel, onunde jersey bariyerler
+        // ---- Savunma duvari (z=0): ici dolu beton sur + ustte yuruyus yolu, parapet ve mazgallar, rampalar
+        var covers = Group("CoverPoints", wall);
+        float walkD = WallBack - WallFront;
         foreach (int s in new[] { -1, 1 })
         {
-            Box("Wall", wall, new Vector3(s * 6.25f, 1.75f, 0), new Vector3(7.5f, 3.5f, 1.0f), concrete);
-            Box("WallCap", wall, new Vector3(s * 6.25f, 3.6f, 0), new Vector3(7.7f, 0.2f, 1.2f), curb);
-            Cyl("RazorWire", wall, new Vector3(s * 6.25f, 3.95f, 0), new Vector3(0.35f, 3.75f, 0.35f), steel).transform.rotation = Quaternion.Euler(0, 0, 90);
-            Box("Wall_Sidewalk", wall, new Vector3(s * 9.5f, 1.75f, 0), new Vector3(1.0f, 3.5f, 1.0f), concrete);
+            float half = (GateHalf + BuildX) / 2;
+            Box("Rampart", wall, new Vector3(s * half, WallTop / 2, (WallFront + WallBack) / 2), new Vector3(BuildX - GateHalf, WallTop, walkD), concrete);
+            Ramp(wall, new Vector3(s * RampX, 0, WallBack), 2.6f, WallTop, 24f, concrete);
         }
-        Box("Gate", wall, new Vector3(0, 1.6f, 0.25f), new Vector3(5.0f, 3.2f, 0.25f), steel);
-        for (float x = -7; x <= 7; x += 2.2f)
+        // kapi ustu kopru: yuruyus yolu kesintisiz
+        Box("GateBridge", wall, new Vector3(0, GateH + (WallTop - GateH) / 2, (WallFront + WallBack) / 2), new Vector3(GateHalf * 2, WallTop - GateH, walkD), concrete);
+        Box("Gate", wall, new Vector3(0, GateH / 2, 0), new Vector3(GateHalf * 2, GateH, 0.25f), steel);
+        // parapet (gogus hizasi) + mazgal disleri; aralar ates mevzisi
+        float pz = WallFront + ParapetT / 2;
+        Box("Parapet", wall, new Vector3(0, WallTop + ParapetH / 2, pz), new Vector3(BuildX * 2, ParapetH, ParapetT), concrete);
+        Box("ParapetCap", wall, new Vector3(0, WallTop + ParapetH + 0.04f, pz), new Vector3(BuildX * 2, 0.08f, ParapetT + 0.1f), curb);
+        float coverZ = WallFront + ParapetT + 0.55f;
+        for (float x = -BuildX + 0.5f; x <= BuildX - 0.4f; x += 3f)
+        {
+            Box("Merlon", wall, new Vector3(x, WallTop + ParapetH + 0.38f, pz), new Vector3(1.0f, 0.68f, ParapetT), concrete);
+            Cover(covers, new Vector3(x, WallTop, coverZ), CoverHeight.High);
+            if (x + 1.5f < BuildX - 0.5f) Cover(covers, new Vector3(x + 1.5f, WallTop, coverZ), CoverHeight.Low);
+        }
+        // duvar ustu projektorler (koselerde)
+        foreach (int s in new[] { -1, 1 })
+        {
+            Cyl("FloodPole", wall, new Vector3(s * (BuildX - 0.6f), WallTop + 2, WallBack - 0.4f), new Vector3(0.18f, 2, 0.18f), steel);
+            var fl = Box("FloodLight", wall, new Vector3(s * (BuildX - 0.6f), WallTop + 4.1f, WallBack - 0.6f), new Vector3(0.8f, 0.5f, 0.4f), lamp);
+            fl.transform.rotation = Quaternion.Euler(-25, 0, 0);
+        }
+        // zombi tarafi: tel orgu + jersey bariyerler
+        var wire = Cyl("ConcertinaWire", wall, new Vector3(0, 0.35f, -6.5f), new Vector3(0.6f, BuildX - 0.5f, 0.6f), steel);
+        wire.transform.rotation = Quaternion.Euler(0, 0, 90);
+        for (float x = -RoadHalf + 1; x <= RoadHalf - 1; x += 2.2f)
         {
             var j = Box("JerseyBarrier", wall, new Vector3(x + R(-0.3f, 0.3f), 0.45f, -3.5f + R(-0.4f, 0.4f)), new Vector3(1.9f, 0.9f, 0.6f), curb);
             j.transform.rotation = Quaternion.Euler(0, R(-12, 12), 0);
         }
-        // kum torbalari (ussun icinden siper)
-        for (int row = 0; row < 3; row++)
-            for (float x = -8.5f; x <= 8.5f; x += 0.62f)
-                if (Mathf.Abs(x) > 2.8f)
-                    Box("Sandbag", wall, new Vector3(x + (row % 2) * 0.31f, 0.14f + row * 0.26f, 2.2f), new Vector3(0.58f, 0.26f, 0.38f), sand);
+        // ussun icinde ikinci hat: kum torbasi mevzileri + kapi arkasi siper
+        SandbagNest(wall, covers, new Vector3(-7, 0, 13), 1.7f, sand);
+        SandbagNest(wall, covers, new Vector3(7, 0, 13), 1.7f, sand);
+        SandbagLine(wall, covers, new Vector3(0, 0, 6.5f), 5.5f, sand);
 
-        // Us: kamyon, sandiklar, helipad, projektorler
-        Truck(baseG, new Vector3(-3.5f, 0, 20), olive, steel);
+        // Us: kamyon, sandiklar, helipad
+        Truck(baseG, new Vector3(-7f, 0, 23), olive, steel);
         for (int i = 0; i < 9; i++)
-            Box("Crate", baseG, new Vector3(4 + (i % 3) * 1.1f, 0.5f + (i / 3) * 1.0f * (i % 2 == 0 ? 1 : 0), 14 + (i / 3) * 1.1f), Vector3.one * 1.0f, wood);
+            Box("Crate", baseG, new Vector3(6 + (i % 3) * 1.1f, 0.5f + (i / 3) * 1.0f * (i % 2 == 0 ? 1 : 0), 19 + (i / 3) * 1.1f), Vector3.one * 1.0f, wood);
         var pad = Cyl("Helipad", baseG, new Vector3(0, 0.02f, 34), new Vector3(9, 0.02f, 9), M("HelipadDark", 0.12f, 0.12f, 0.12f, 0.2f));
         Box("H_L", baseG, new Vector3(-1.2f, 0.05f, 34), new Vector3(0.6f, 0.01f, 4), paint);
         Box("H_R", baseG, new Vector3(1.2f, 0.05f, 34), new Vector3(0.6f, 0.01f, 4), paint);
         Box("H_M", baseG, new Vector3(0, 0.05f, 34), new Vector3(1.8f, 0.01f, 0.6f), paint);
-        foreach (int s in new[] { -1, 1 })
-        {
-            Cyl("FloodPole", baseG, new Vector3(s * 5.2f, 3, 4), new Vector3(0.18f, 3, 0.18f), steel);
-            var fl = Box("FloodLight", baseG, new Vector3(s * 5.2f, 6.1f, 3.8f), new Vector3(0.8f, 0.5f, 0.4f), lamp);
-            fl.transform.rotation = Quaternion.Euler(25, 0, 0);
-        }
 
         // Sokak lambalari (iki kaldirim)
         foreach (int s in new[] { -1, 1 })
             for (float z = -56; z < 44; z += 14)
             {
-                Cyl("LampPost", props, new Vector3(s * 6.6f, 3, z), new Vector3(0.12f, 3, 0.12f), steel);
-                Box("LampArm", props, new Vector3(s * 5.9f, 5.9f, z), new Vector3(1.4f, 0.08f, 0.08f), steel);
-                Box("LampHead", props, new Vector3(s * 5.25f, 5.8f, z), new Vector3(0.5f, 0.12f, 0.25f), lamp);
+                if (z > -2 && z < 10) continue;
+                float lx = s * (RoadHalf + 0.6f);
+                Cyl("LampPost", props, new Vector3(lx, 3, z), new Vector3(0.12f, 3, 0.12f), steel);
+                Box("LampArm", props, new Vector3(lx - s * 0.7f, 5.9f, z), new Vector3(1.4f, 0.08f, 0.08f), steel);
+                Box("LampHead", props, new Vector3(lx - s * 1.35f, 5.8f, z), new Vector3(0.5f, 0.12f, 0.25f), lamp);
             }
 
         // Zombi tarafi: terk edilmis arabalar ve enkaz
-        for (int i = 0; i < 9; i++)
+        for (int i = 0; i < 14; i++)
         {
-            var p = new Vector3(R(-4.5f, 4.5f), 0, R(-55, -10));
+            var p = new Vector3(R(-RoadHalf + 2, RoadHalf - 2), 0, R(-55, -11));
             Car(zombie, p, R(-60, 60), rng.Next(2) == 0 ? rust : facade[rng.Next(facade.Length)], glass);
         }
-        for (int i = 0; i < 25; i++)
+        for (int i = 0; i < 40; i++)
         {
-            var d = Box("Debris", zombie, new Vector3(R(-6, 6), 0.1f, R(-58, -6)), new Vector3(R(0.3f, 1.2f), R(0.1f, 0.4f), R(0.3f, 1.2f)), rng.Next(2) == 0 ? concrete : rust);
+            var d = Box("Debris", zombie, new Vector3(R(-BuildX + 1, BuildX - 1), 0.1f, R(-58, -8)), new Vector3(R(0.3f, 1.2f), R(0.1f, 0.4f), R(0.3f, 1.2f)), rng.Next(2) == 0 ? concrete : rust);
             d.transform.rotation = Quaternion.Euler(R(-10, 10), R(0, 180), R(-10, 10));
         }
 
@@ -271,7 +302,7 @@ public static class BuildTestArena
             var pf = AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabDir}/Operator_{Classes[i]}.prefab");
             if (pf == null) continue;
             var u = (GameObject)PrefabUtility.InstantiatePrefab(pf, units);
-            u.transform.position = new Vector3(xs[i], 0, 6);
+            u.transform.position = new Vector3(xs[i], 0, 9);
             u.transform.rotation = Quaternion.Euler(0, 180, 0);   // zombi tarafina (-Z) bakar
         }
 
@@ -279,7 +310,8 @@ public static class BuildTestArena
         var cam = new GameObject("RTS_Camera", typeof(Camera), typeof(AudioListener)).GetComponent<Camera>();
         cam.tag = "MainCamera";
         var rtsCam = cam.gameObject.AddComponent<RTSCameraController>();
-        rtsCam.pivot = new Vector3(0, 0, 5); rtsCam.yaw = 180f; rtsCam.pitch = 52f; rtsCam.distance = 24f;
+        rtsCam.pivot = new Vector3(0, 0, 4); rtsCam.yaw = 180f; rtsCam.pitch = 52f; rtsCam.distance = 32f;
+        rtsCam.boundsX = new Vector2(-BuildX, BuildX);
         var camRot = Quaternion.Euler(rtsCam.pitch, rtsCam.yaw, 0);
         cam.transform.SetPositionAndRotation(rtsCam.pivot - camRot * Vector3.forward * rtsCam.distance, camRot);
         cam.GetUniversalAdditionalCameraData().renderPostProcessing = true;
@@ -320,8 +352,15 @@ public static class BuildTestArena
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene, ScenePath);
         var tri = NavMesh.CalculateTriangulation();
+        // duvar ustune ulasilabilirlik testi: kapi arkasindan en uzak mazgala
+        var path = new NavMeshPath();
+        NavMesh.SamplePosition(new Vector3(0, 0, 9), out var from, 2f, NavMesh.AllAreas);
+        int reach = 0;
+        foreach (var c in covers.GetComponentsInChildren<CoverPoint>())
+            if (NavMesh.SamplePosition(c.transform.position, out var to, 1f, NavMesh.AllAreas) &&
+                NavMesh.CalculatePath(from.position, to.position, NavMesh.AllAreas, path) && path.status == NavMeshPathStatus.PathComplete) reach++;
         int n = env.GetComponentsInChildren<MeshRenderer>().Length;
-        return $"scene={ScenePath} renderers={n} materials={Mats.Count} navmeshVerts={tri.vertices.Length} navmeshTris={tri.indices.Length / 3}";
+        return $"scene={ScenePath} renderers={n} materials={Mats.Count} navmeshVerts={tri.vertices.Length} navmeshTris={tri.indices.Length / 3} cover={covers.childCount} reachable={reach}";
     }
 
     // ------------------------------------------------------------------ hareket yardimcilari
@@ -389,6 +428,57 @@ public static class BuildTestArena
         }
         lr.enabled = false;
         return lr;
+    }
+
+    /// <summary>Yuruyus yoluna cikan rampa: ust kenari (top.z, height) noktasinda, +Z yonunde yere iner.</summary>
+    static void Ramp(Transform p, Vector3 top, float width, float height, float slopeDeg, Material m)
+    {
+        float a = slopeDeg * Mathf.Deg2Rad, run = height / Mathf.Tan(a), t = 0.8f;
+        var rot = Quaternion.Euler(slopeDeg, 0, 0);
+        var topMid = new Vector3(top.x, height / 2, top.z + run / 2);
+        var normal = rot * Vector3.up;
+        var r = Box("Ramp", p, topMid - normal * (t / 2), new Vector3(width, t, height / Mathf.Sin(a)), m);
+        r.transform.rotation = rot;
+        // yan korkuluklar
+        foreach (int s in new[] { -1, 1 })
+        {
+            var rail = Box("RampRail", p, topMid + rot * new Vector3(s * (width / 2 - 0.04f), 0.5f, 0), new Vector3(0.06f, 0.06f, height / Mathf.Sin(a)), M("Steel", 0.22f, 0.23f, 0.24f, 0.5f, 0.8f));
+            rail.transform.rotation = rot;
+        }
+    }
+
+    static void Cover(Transform parent, Vector3 pos, CoverHeight h)
+    {
+        var go = new GameObject(h == CoverHeight.Low ? "Cover_Low" : "Cover_High");
+        go.transform.SetParent(parent, false);
+        go.transform.SetPositionAndRotation(pos, Quaternion.Euler(0, 180, 0));   // tehdit -Z (zombi tarafi)
+        go.AddComponent<CoverPoint>().height = h;
+    }
+
+    /// <summary>Tehdide (-Z) bakan yay seklinde kum torbasi mevzisi, arkasinda 3 siper noktasi.</summary>
+    static void SandbagNest(Transform p, Transform covers, Vector3 c, float r, Material sand)
+    {
+        var nest = Group("SandbagNest", p);
+        for (int row = 0; row < 3; row++)
+            for (float deg = -75; deg <= 75.1f; deg += 19f)
+            {
+                float a = (deg + (row % 2) * 9.5f) * Mathf.Deg2Rad;
+                var dir = new Vector3(Mathf.Sin(a), 0, -Mathf.Cos(a));
+                var b = Box("Sandbag", nest, c + dir * r + Vector3.up * (0.14f + row * 0.26f), new Vector3(0.58f, 0.26f, 0.38f), sand);
+                b.transform.rotation = Quaternion.LookRotation(dir);
+            }
+        for (int i = -1; i <= 1; i++)
+            Cover(covers, c + new Vector3(i * 0.85f, 0, -(r - 0.6f) + Mathf.Abs(i) * 0.25f), CoverHeight.Low);
+    }
+
+    static void SandbagLine(Transform p, Transform covers, Vector3 c, float length, Material sand)
+    {
+        var line = Group("SandbagLine", p);
+        for (int row = 0; row < 3; row++)
+            for (float x = -length / 2; x <= length / 2; x += 0.62f)
+                Box("Sandbag", line, c + new Vector3(x + (row % 2) * 0.31f, 0.14f + row * 0.26f, 0), new Vector3(0.58f, 0.26f, 0.38f), sand);
+        for (float x = -length / 2 + 0.6f; x <= length / 2 - 0.5f; x += 1.2f)
+            Cover(covers, c + new Vector3(x, 0, 0.6f), CoverHeight.Low);
     }
 
     static void NotWalkable(Transform t)
