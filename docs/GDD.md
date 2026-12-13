@@ -1,0 +1,197 @@
+# HordeDefence — Game Design Document (v0.2, taslak)
+
+> Çalışma adı. Sürüm v0.2 — 2026-12-13. Bu belge yaşayan bir belgedir; her karar değiştikçe güncellenir.
+> **[KARAR?]** ile işaretli maddeler henüz netleşmedi.
+
+---
+
+## 1. Tek cümlelik fikir
+
+Bir şehrin ortasındaki tek bir sokakta, barikat duvarının önünde durmadan gelen zombi sürülerine karşı
+**kontrol merkezini** savunurken, duvarın arkasındaki **üste** asker yetiştirip araç üretip bakımını yaptığın
+3D savunma + üs yönetimi oyunu. Platform: **PC (Windows)**.
+
+## 2. Ana Döngü
+
+```
+  ┌────────────── ÜS (duvarın arkası) ──────────────┐
+  │ Asker yetiştir → Araç üret → Bakım/onarım → Yükselt │
+  └───────────────┬────────────────────────────────┘
+                  │ kaynak harca
+                  ▼
+  ┌────────────── CEPHE (duvarın önü) ──────────────┐
+  │ Askerleri mevzilere yerleştir → Sürüyü durdur    │
+  │ → Duvarı onar → Araçla karşı saldırı/keşif       │
+  └───────────────┬────────────────────────────────┘
+                  │ ölü zombi = hurda, keşif = erzak/yakıt
+                  ▼
+             kaynak kazan → tekrar üsse
+```
+
+- **Sürekli baskı:** Zombiler hiç durmaz; arada düşük yoğunluklu "akış", belirli aralıklarla büyük **Sürü Dalgası** (Horde Wave) gelir.
+- **Kaybetme:** Kontrol Merkezi yok olursa oyun biter. Duvar yıkılırsa zombiler üsse girer (binalar ve araçlar hasar alır).
+- **Kazanma** **[KARAR?]**: (a) Sonsuz hayatta kalma + skor (kaç gece dayandın) **ya da** (b) Kurtarma helikopteri gelene kadar N gün dayan (kampanya bölümleri). Öneri: önce (a), sonra (b) senaryoları.
+
+## 3. Harita Düzeni (tek sokak)
+
+```
+ [ZOMBİ GİRİŞİ]  ← sokağın ucu, terk edilmiş arabalar, yıkık binalar
+      │  ÖN SAHA (100–150 m): zombi yolu, tuzaklar, mayınlar, keşif hedefleri
+      │
+ ═════╪═════  BARİKAT DUVARI  (kapı + 4–6 asker mevzisi + kule yuvaları)
+      │
+      │  ÜS (60–80 m): Kışla · Garaj/Atölye · Depo · Cephanelik · Revir · Jeneratör
+      │
+ [KONTROL MERKEZİ]  ← sokağın arka ucu, korunacak ana yapı
+```
+
+Duvar tek parça değil, **segmentli** (sol–kapı–sağ); her segmentin ayrı canı var, mühendisler onarır.
+
+## 4. Kamera ve Kontrol **[KARAR?]**
+
+| Seçenek | Açıklama | Artı / Eksi |
+|---|---|---|
+| **A. RTS kamera (öneri)** | Eğik üstten bakış, kaydır/zoom/döndür, birimleri seç & emir ver | Üs yönetimi + savunma için doğal; sürü kalabalığını iyi gösterir |
+| B. TPS/FPS komutan | Tek karaktersin, askerlere emir verirsin | Daha aksiyon; üs yönetimi zorlaşır |
+| C. Hibrit | RTS + istediğin bir askerin/taretin kontrolünü alma | En eğlenceli ama en pahalı; A bittikten sonra eklenebilir |
+
+Kontroller (A): WASD/kenar kaydırma, Q/E döndür, tekerlek zoom, sol tık seç, sağ tık emir, 1–9 grup kısayolları, Space = duvara odaklan.
+
+## 5. Birimler
+
+### 5.1 Askerler (Kışla'da yetişir)
+| Sınıf | Rol | Maliyet (taslak) | Not |
+|---|---|---|---|
+| **Piyade** (Rifleman) | Standart atıcı | 50 Erzak, 20 Mühimmat | İlk birim |
+| **Ağır Silahçı** (Heavy Gunner) | Kalabalığa karşı yüksek DPS, yavaş | 90 Erzak, 60 Mühimmat | Mevzide sabit en iyisi |
+| **Mühendis** (Engineer) | Duvar/araç onarımı, tuzak kurma | 70 Erzak, 30 Hurda | Araç bakımının anahtarı |
+| Keskin Nişancı | Uzak menzil, özel zombilere | sonra | M4 |
+| Sıhhiyeci | Askerleri iyileştirir | sonra | M4 |
+
+Askerlerin **deneyim (rütbe)**, **yorgunluk** ve **can** değeri var; ölürse kalıcı kaybedilir.
+
+### 5.2 Zombiler
+| Tür | Davranış |
+|---|---|
+| **Yürüyen** (Walker) | Yavaş, kalabalık, temel |
+| **Koşucu** (Runner) | Hızlı, düşük can |
+| **Kaba** (Brute) | Çok canlı, duvara ağır hasar |
+| Tükürücü (Spitter) | Uzaktan asit, mevzideki askerlere |
+| Tırmanıcı (Crawler/Climber) | Duvarı aşmaya çalışır |
+| **Sürü Lideri** (boss) | Büyük dalgalarda, diğerlerini hızlandırır |
+
+### 5.3 Araçlar (Garaj/Atölye'de üretilir)
+| Araç | Rol |
+|---|---|
+| **Keşif Aracı** (hafif zırhlı 4x4) | Sokağın dışına keşif → erzak/yakıt getirir |
+| **Zırhlı Personel Taşıyıcı (ZPT)** | Kapıdan çıkıp karşı saldırı, asker taşır |
+| **İkmal Kamyonu** | Büyük keşif seferleri, çok kaynak |
+| Taretli Araç / Tank | Geç oyun, duvarın önünde sabit savunma |
+
+**Araç bakımı:** Her aracın *Yakıt*, *Gövde Hasarı* ve *Parça Aşınması* değeri var. Kullandıkça aşınır;
+Garaj'da mühendis atanırsa hurda harcayarak onarılır. Bakımı ihmal edilen araç seferde arıza yapabilir.
+
+## 6. Üs Binaları
+| Bina | İşlev |
+|---|---|
+| **Kontrol Merkezi** | Ana yapı (kaybetme koşulu), yükseltmeler, radar (sonraki dalgayı gösterir) |
+| Kışla | Asker yetiştirme kuyruğu, kapasite |
+| Garaj / Atölye | Araç üretimi, bakım yuvaları |
+| Depo | Kaynak kapasitesi |
+| Cephanelik | Mühimmat üretimi, silah yükseltmeleri |
+| Revir | Yaralı asker iyileştirme |
+| Jeneratör | Elektrik → projektörler, elektrikli tel, taretler (gece önemli) |
+
+## 7. Kaynaklar
+| Kaynak | Nereden | Nereye |
+|---|---|---|
+| **Erzak** | Keşif seferleri, ikmal düşüşleri | Asker yetiştirme, bakım |
+| **Mühimmat** | Cephanelik üretimi, keşif | Ateş eden her birim harcar |
+| **Hurda** | Ölü zombiler/enkaz, keşif | Onarım, inşaat, araç üretimi |
+| **Yakıt** | Keşif | Araçlar, jeneratör |
+
+## 8. Gün/Gece ve İlerleme
+- **Gündüz:** akış zayıf → keşif seferi gönder, inşa et, onar.
+- **Gece:** Sürü Dalgası; projektör/jeneratör kritik.
+- Her gece zorluk artar (sayı, tür karışımı, boss).
+
+## 9. Görsel Stil (Art Direction) **[KARAR?]**
+
+v0.1'deki kutu-kutu low-poly askerler "fazla yapay" bulundu. Yeni hedef: **yarı-gerçekçi (semi-realistic)** —
+gerçek insan oranları, PBR dokular (kumaş, metal, deri, kir), ama oyun performansı için kontrollü poligon.
+
+| Seçenek | Görünüm | Nasıl üretilir | Not |
+|---|---|---|---|
+| **A. Yarı-gerçekçi (öneri)** | Gerçek oranlı insanlar, PBR dokular, hafif stilize renk | MPFB2 temel vücut + Blender'da modellenen ekipman + Poly Haven/ambientCG dokuları | Asset başına daha çok emek, en iyi sonuç |
+| B. AI ile görselden 3D | Değişken; bazen çok iyi, bazen "AI kokan" | TRELLIS.2 / Hunyuan3D / AssetFurnace (yerel GPU) | 12 GB VRAM sınırlı; çıktı temizlik (retopoloji) ister |
+| C. Stilize low-poly (v0.1) | Oyuncak gibi, temiz | Mevcut script | Hızlı ama istenmedi |
+
+Kurallar (A seçilirse):
+
+- **Ölçek:** 1 birim = 1 metre, asker ≈ 1.78 m, gerçek insan oranları.
+- **Sınıf okunabilirliği:** RTS kamerasından ayırt etmek için ekipman silüeti + renk vurgusu
+  (Piyade = yeşil kol bandı/kask kılıfı, Ağır Silahçı = kırmızı, Mühendis = turuncu reflektörlü yelek).
+- **Dokular:** PBR (Base Color, Normal, Mask). Ortak kumaş/metal/deri materyalleri; karakter başına 1–2 doku seti (2048², oyunda 1024²'ye düşürülebilir).
+- **Poligon bütçesi (LOD0 / LOD1 / LOD2):** asker 12k / 5k / 1.5k · zombi 8k / 3k / 1k (MPFB "proxy" düşük poli ağlarıyla) · araç 25k / 10k / 3k · bina 20k.
+- **Kalabalık:** 300+ zombi için LOD + GPU instancing; uzak zombilerde VAT (Vertex Animation Texture).
+
+## 10. Asset Pipeline (Blender → Unity)
+
+- **Kaynak dosyalar:** `ArtSource/Blender/**.blend` (Git LFS, kilitlenebilir). Unity'ye **FBX** olarak export edilir → `Assets/Art/Models/<Kategori>/<Ad>.fbx`
+  (Forward −Z, Up Y, Apply Transform, ölçek 1.0). Export script'i `Tools/Blender/` altında.
+- **İnsan karakterler:** **MPFB2** (MakeHuman Plugin for Blender) ile temel vücut üretilir — açık kaynak, ürettiği içerik **CC0** (ticari oyunda serbest).
+  MPFB'nin **"game engine" rig'i** kullanılır → Unity **Humanoid** avatarına eşlenir. Zombiler de aynı temelden (deforme vücut, yırtık kıyafet, çürük ten dokusu).
+- **Ekipman:** Kask, yelek, çanta, silahlar Blender'da Python ile modellenir; PBR dokular Poly Haven / ambientCG'den (CC0).
+- **Animasyon:** Ortak Humanoid iskelet sayesinde retarget edilebilir hazır setler:
+  **Quaternius Universal Animation Library 1 & 2** (CC0, 250+ klip) ve **Mixamo** (Adobe, ücretsiz hesap). Oyuna özel klipler (duvara vurma, tırmanma, onarım) Blender'da yapılır.
+    - Asker: Idle, Walk, Run, Aim, Fire, Reload, Hit, Death, Repair, Crouch-Fire
+    - Zombi: Idle, Shamble, Run, Attack, Hit, Death, Climb, Bang-Wall
+    - Araç: tekerlek/taret dönüşü kodla; kapı/kaput ayrı klip.
+- **Lisans kuralı:** Her dış asset `docs/ASSET_LICENSES.md`'ye kaynak + lisansla yazılır. Sadece CC0 / CC-BY / ticari kullanıma açık lisanslar.
+
+### 10.1 Araştırılan Araçlar (2026-12)
+| Araç | Ne işe yarar | Lisans | Bu PC'de (RTX 5070 12 GB, 31 GB RAM) |
+|---|---|---|---|
+| **MPFB2** — github.com/makehumancommunity/mpfb2 | Blender içinde gerçekçi insan üretici, game-engine rig, düşük poli proxy | Eklenti GPL-3; üretilen içerik CC0 | ✅ GPU gerekmez — **ana öneri** |
+| **Quaternius UAL 1 & 2** — quaternius.com | 250+ hazır humanoid animasyon | CC0 | ✅ |
+| **Mixamo** — mixamo.com | Otomatik rig + binlerce animasyon | Ücretsiz (Adobe hesabı) | ✅ (sen indirirsin) |
+| **Poly Haven / ambientCG** | CC0 PBR dokular, HDRI, sahne objeleri | CC0 | ✅ |
+| **mcp-for-blender** (ahujasid) — github.com/ahujasid/blender-mcp | Blender MCP'ye Poly Haven, Sketchfab, Hyper3D Rodin, Hunyuan3D entegrasyonu | GPL-3 | ✅ (kurulum + bazı API anahtarları gerekir) |
+| **TRELLIS.2** — github.com/microsoft/TRELLIS.2 | Görselden PBR dokulu 3D | MIT | ⚠️ 4B model; 12 GB'ta zorlanır |
+| **Hunyuan3D 2.1** — github.com/Tencent-Hunyuan/Hunyuan3D-2.1 | Görselden 3D + PBR doku | Tencent Community (AB/UK/G.Kore hariç) | ⚠️ Şekil ~10 GB ✅, doku ~21 GB ❌ |
+| **AssetFurnace** — github.com/Bingeljell/image-to-3dlab | Görsel → dokulu + rig'li + animasyonlu karakter (yukarıdakileri birleştirir) | Apache-2.0 | ⚠️ 16–24 GB VRAM önerilir. **Sadece bu orijinal repo**; aynı açıklamalı çok sayıda kopya/fork var |
+
+## 11. Teknik Altyapı
+- **Unity 6000.6** (bu PC'de kurulu: 6000.6.7f1), **URP**, 3D şablon.
+- Paketler: Input System, Cinemachine (RTS kamera), AI Navigation (NavMesh), TextMeshPro / UI Toolkit.
+- Mimari: ScriptableObject tabanlı veri (birim/araç/bina istatistikleri), basit state machine'li AI, object pooling (zombi + mermi).
+- Kayıt: JSON save (M4).
+
+## 12. Versiyon Kontrolü ve 2 PC ile Çalışma
+- GitHub + **Git LFS**. Repo kökü = Unity proje kökü (`C:\Users\enisa\HordeDefence`, Unity 6000.6.7f1, branch `main`); Blender kaynakları `ArtSource/` altında (Unity bunları import etmez).
+- Kural: **PC değiştirmeden önce commit + push, yeni PC'de ilk iş pull.** Aynı `.blend`'i iki yerde değiştirmemek için gerekirse `git lfs lock`.
+- Unity sahne/prefab çakışmaları için UnityYAMLMerge (`.gitattributes` hazır).
+- **Claude bağlamı:** Claude Code'un hafızası PC'ye özel; bu yüzden ortak hafıza **repo içinde**: `CLAUDE.md` + `docs/` (GDD, kararlar günlüğü). İki PC'de de Claude aynı bağlamla başlar.
+
+## 13. Yol Haritası
+| Kilometre taşı | İçerik | Bitti sayılır |
+|---|---|---|
+| **M0 – Plan & Pipeline** | GDD, repo, Unity projesi, 1 askerin Blender→Unity testi | Asker Unity'de animasyonla duruyor |
+| **M1 – Savunma prototipi** | Gri-kutu sokak, duvar, zombi yürür/vurur, asker ateş eder, kaybetme | 5 dk oynanabilir |
+| **M2 – Üs** | Kışla, kaynaklar, Kontrol Merkezi, UI | Asker yetiştirip duvara gönderebiliyorum |
+| **M3 – Araçlar** | Garaj, üretim, bakım, keşif seferi | Araç döngüsü çalışıyor |
+| **M4 – İçerik & Cila** | Gün/gece, yeni türler, ses, kayıt, performans (VAT) | Dikey dilim |
+| **M5 – Demo** | Menü, ayarlar, build | Steam'e konabilir kalitede demo |
+
+## 14. Açık Sorular
+1. Kamera: A (RTS) mi, B mi, C mi? (Öneri: A)
+1b. Görsel stil: A (yarı-gerçekçi, MPFB2) mi, B (AI görselden 3D) mi? (Öneri: A, B sadece destek)
+2. Mod: Sonsuz hayatta kalma mı, N gün kampanya mı? (Öneri: önce sonsuz)
+3. Ton: ciddi/askerî mi, hafif mizahi mi? (Öneri: ciddi ama renkli, stilize)
+4. İsim: "HordeDefence" kalacak mı?
+
+## 15. Karar Günlüğü
+| Tarih | Karar |
+|---|---|
+| 2026-12-13 | Unity 6 + URP, Blender, GitHub + LFS; PC; ortak Humanoid rig; proje `C:\Users\enisa\HordeDefence` (OneDrive dışı) |
+| 2026-12-13 | v0.1 low-poly askerler "fazla yapay" bulundu → yarı-gerçekçi stile geçiş önerildi (MPFB2 + PBR), karar bekliyor |

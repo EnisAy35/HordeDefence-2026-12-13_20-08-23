@@ -112,3 +112,11 @@ InitTestScene*.unity*
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+# ---- HordeDefence ekleri ----
+# Blender yedekleri
+*.blend2
+*.blend@
+# Isletim sistemi
+Thumbs.db
+Desktop.ini
