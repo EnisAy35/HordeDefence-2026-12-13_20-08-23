@@ -100,18 +100,10 @@ namespace HordeDefence.Units
         void ShowGhost()
         {
             DestroyGhost();
-            if (ghostPrefab == null || cover == null) return;
-            ghost = Instantiate(ghostPrefab, cover.transform.position, Quaternion.LookRotation(cover.Facing, Vector3.up));
-            ghost.name = $"{name}_CoverGhost";
-            var ga = ghost.GetComponent<Animator>();
-            if (ga != null)
-            {
-                bool low = cover.height == CoverHeight.Low;
-                ga.SetBool(CrouchHash, low);
-                ga.Play(low ? "Crouch" : "Locomotion", 0, Random.value);
-                ga.Update(0f);
-            }
-            ghost.SetActive(IsSelected);
+            if (cover == null) return;
+            ghost = CoverGhost.Create(ghostPrefab, $"{name}_CoverGhost");
+            CoverGhost.Place(ghost, cover, 0.38f);
+            if (ghost != null) ghost.SetActive(IsSelected);
         }
 
         void DestroyGhost()
