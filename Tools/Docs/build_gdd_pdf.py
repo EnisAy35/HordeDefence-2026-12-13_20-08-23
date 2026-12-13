@@ -32,6 +32,9 @@ pre { background: #20251c; color: #e8ead8; padding: 10px 12px; border-radius: 4p
 code { font-family: 'Cascadia Mono', Consolas, monospace; font-size: 9pt; }
 p code, li code, td code { background: #eceee4; padding: 0 3px; border-radius: 2px; }
 strong { color: #111; }
+img { max-width: 100%; border-radius: 4px; margin: 6px 0 2px; page-break-inside: avoid; }
+p:has(> img) { page-break-inside: avoid; }
+em { color: #555; font-size: 9.5pt; }
 h2 strong { color: #ffcf5a; }
 """
 
@@ -47,7 +50,8 @@ def find_browser():
 
 def main():
     body = markdown.markdown(SRC.read_text(encoding="utf-8"), extensions=["tables", "fenced_code", "sane_lists"])
-    html = f"<!DOCTYPE html><html lang='tr'><head><meta charset='utf-8'><title>HordeDefence GDD</title>" \
+    base = (ROOT / "docs").as_uri() + "/"
+    html = f"<!DOCTYPE html><html lang='tr'><head><meta charset='utf-8'><base href='{base}'><title>HordeDefence GDD</title>" \
            f"<style>{CSS}</style></head><body>{body}</body></html>"
     browser = find_browser()
     if not browser:
@@ -56,7 +60,7 @@ def main():
         page = pathlib.Path(tmp) / "gdd.html"
         page.write_text(html, encoding="utf-8")
         subprocess.run([browser, "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
-                        f"--user-data-dir={tmp}\\profile", f"--print-to-pdf={OUT}", page.as_uri()],
+                        "--allow-file-access-from-files", f"--user-data-dir={tmp}\\profile", f"--print-to-pdf={OUT}", page.as_uri()],
                        check=True, capture_output=True, timeout=120)
     print(f"OK -> {OUT} ({OUT.stat().st_size // 1024} KB)")
 

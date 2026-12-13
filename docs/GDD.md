@@ -1,6 +1,6 @@
-# HordeDefence — Game Design Document (v0.2, taslak)
+# HordeDefence — Game Design Document (v0.3, taslak)
 
-> Çalışma adı. Sürüm v0.2 — 2026-12-13. Bu belge yaşayan bir belgedir; her karar değiştikçe güncellenir.
+> Çalışma adı. Sürüm v0.3 — 2026-12-14. Bu belge yaşayan bir belgedir; her karar değiştikçe güncellenir.
 > **[KARAR?]** ile işaretli maddeler henüz netleşmedi.
 
 ---
@@ -115,10 +115,11 @@ Garaj'da mühendis atanırsa hurda harcayarak onarılır. Bakımı ihmal edilen 
 - **Gece:** Sürü Dalgası; projektör/jeneratör kritik.
 - Her gece zorluk artar (sayı, tür karışımı, boss).
 
-## 9. Görsel Stil (Art Direction) **[KARAR?]**
+## 9. Görsel Stil (Art Direction)
 
-v0.1'deki kutu-kutu low-poly askerler "fazla yapay" bulundu. Yeni hedef: **yarı-gerçekçi (semi-realistic)** —
-gerçek insan oranları, PBR dokular (kumaş, metal, deri, kir), ama oyun performansı için kontrollü poligon.
+**Karar (2026-12-14): yarı-gerçekçi, modern özel kuvvet görünümü.** Referans tarz: günümüz Tier-1 özel kuvvet operatörleri
+(multicam kamuflaj, plaka taşıyıcı yelek, high-cut kask + gece görüş, kulaklık, eldiven, dizlik). Tasarımlar özgündür;
+hiçbir oyunun karakteri birebir kopyalanmaz. v0.1'deki kutu-kutu low-poly askerler "fazla yapay" bulunduğu için bırakıldı.
 
 | Seçenek | Görünüm | Nasıl üretilir | Not |
 |---|---|---|---|
@@ -126,18 +127,54 @@ gerçek insan oranları, PBR dokular (kumaş, metal, deri, kir), ama oyun perfor
 | B. AI ile görselden 3D | Değişken; bazen çok iyi, bazen "AI kokan" | TRELLIS.2 / Hunyuan3D / AssetFurnace (yerel GPU) | 12 GB VRAM sınırlı; çıktı temizlik (retopoloji) ister |
 | C. Stilize low-poly (v0.1) | Oyuncak gibi, temiz | Mevcut script | Hızlı ama istenmedi |
 
-Kurallar (A seçilirse):
+Kurallar:
 
-- **Ölçek:** 1 birim = 1 metre, asker ≈ 1.78 m, gerçek insan oranları.
+- **Ölçek:** 1 birim = 1 metre, askerler 1.76–1.92 m, gerçek insan oranları.
 - **Sınıf okunabilirliği:** RTS kamerasından ayırt etmek için ekipman silüeti + renk vurgusu
-  (Piyade = yeşil kol bandı/kask kılıfı, Ağır Silahçı = kırmızı, Mühendis = turuncu reflektörlü yelek).
+  (Piyade = yeşil, Ağır Silahçı = kırmızı, Mühendis = turuncu omuz arması + kask bandı + yelek kimlik paneli;
+  Piyade/Mühendis'te NVG, Ağır Silahçı'da hafif makineli + cephane kesesi, Mühendis'te sırtta kırıcı bar ve alet cepleri).
 - **Dokular:** PBR (Base Color, Normal, Mask). Ortak kumaş/metal/deri materyalleri; karakter başına 1–2 doku seti (2048², oyunda 1024²'ye düşürülebilir).
 - **Poligon bütçesi (LOD0 / LOD1 / LOD2):** asker 12k / 5k / 1.5k · zombi 8k / 3k / 1k (MPFB "proxy" düşük poli ağlarıyla) · araç 25k / 10k / 3k · bina 20k.
 - **Kalabalık:** 300+ zombi için LOD + GPU instancing; uzak zombilerde VAT (Vertex Animation Texture).
 
+### 9.1 Temsili Görseller (v0.2 operatörler, Blender önizleme)
+
+![Operatörler — önden](../ArtSource/Previews/operators_v02_front.png)
+
+*Soldan sağa: Piyade (yeşil), Ağır Silahçı (kırmızı), Mühendis (turuncu). A-pozu, oyun içi animasyonlar Unity'de.*
+
+![Operatörler — 3/4 açı](../ArtSource/Previews/operators_v02_threequarter.png)
+
+![Yakın plan — kask, kulaklık, plaka taşıyıcı](../ArtSource/Previews/operators_v02_heads.png)
+
+![RTS kamerasından okunabilirlik](../ArtSource/Previews/operators_v02_rts.png)
+
+*RTS kamerasından: sınıf renk vurguları ve silah silüetleri ayırt edilebilir olmalı.*
+
+### 9.2 Optimizasyon
+
+Ölçüm (2026-12-14, Blender, modifier'lar dahil): şu anki kaynak model **asker başına ~38–40k üçgen, ~21 obje, ~20 materyal**.
+Bu bir *kaynak* (source) modeldir; Unity'ye girmeden önce aşağıdaki adımlarla oyun bütçesine indirilir.
+
+| Adım | Durum | Kazanç |
+|---|---|---|
+| Ağız kapalı → dişler kaldırıldı | ✅ yapıldı | −7k üçgen |
+| Gözler low-poly | ✅ yapıldı | −1.7k |
+| Ekipmanda subdivision kaldırıldı, yumuşak gölgeleme | ✅ yapıldı | −12k |
+| Kıyafet altında kalan vücut yüzeylerini silme (MPFB delete-group) | ⏳ | −5–7k |
+| Tüm ekipmanı vücutla **tek SkinnedMesh**'e birleştirme (silah ayrı, el soketinde) | ⏳ | 21 obje → 2 |
+| Prosedürel kamuflaj + materyalleri **2048² doku atlasına bake** (Unity Blender node'larını okuyamaz) | ⏳ zorunlu | ~20 materyal → 2 (vücut + ekipman) |
+| LOD1: MPFB `male1591` proxy + %50 decimate ekipman | ⏳ | ≤ 6k |
+| LOD2: `proxy741` + kaba ekipman | ⏳ | ≤ 1.5k |
+| Uzak mesafe: impostor / VAT (zombi kalabalığı için) | M4 | — |
+
+**Hedef bütçe (Unity):** asker LOD0 ≤ 15k üçgen, 1 SkinnedMeshRenderer, 2 materyal, 2 doku seti (BaseColor+Normal+Mask, 2048²);
+zombi LOD0 ≤ 8k. Ekranda aynı anda ~30 asker + 300 zombi hedefi; SRP Batcher + GPU instancing, Animator culling (görünmeyeni canlandırma),
+LOD Group ve uzak birimlerde düşük güncelleme sıklığı.
+
 ## 10. Asset Pipeline (Blender → Unity)
 
-- **Kaynak dosyalar:** `ArtSource/Blender/**.blend` (Git LFS, kilitlenebilir). Unity'ye **FBX** olarak export edilir → `Assets/Art/Models/<Kategori>/<Ad>.fbx`
+- **Kaynak dosyalar:** `ArtSource/Blender/**.blend` (Git LFS). Unity'ye **FBX** olarak export edilir → `Assets/Art/Models/<Kategori>/<Ad>.fbx`
   (Forward −Z, Up Y, Apply Transform, ölçek 1.0). Export script'i `Tools/Blender/` altında.
 - **İnsan karakterler:** **MPFB2** (MakeHuman Plugin for Blender) ile temel vücut üretilir — açık kaynak, ürettiği içerik **CC0** (ticari oyunda serbest).
   MPFB'nin **"game engine" rig'i** kullanılır → Unity **Humanoid** avatarına eşlenir. Zombiler de aynı temelden (deforme vücut, yırtık kıyafet, çürük ten dokusu).
@@ -169,7 +206,7 @@ Kurallar (A seçilirse):
 
 ## 12. Versiyon Kontrolü ve 2 PC ile Çalışma
 - GitHub + **Git LFS**. Repo kökü = Unity proje kökü (`C:\Users\enisa\HordeDefence`, Unity 6000.6.7f1, branch `main`); Blender kaynakları `ArtSource/` altında (Unity bunları import etmez).
-- Kural: **PC değiştirmeden önce commit + push, yeni PC'de ilk iş pull.** Aynı `.blend`'i iki yerde değiştirmemek için gerekirse `git lfs lock`.
+- Kural: **PC değiştirmeden önce commit + push, yeni PC'de ilk iş pull.** Aynı `.blend`'i iki PC'de aynı anda değiştirme (LFS kilidi kullanılmıyor; Blender'ın dosyayı salt-okunur açmasına yol açıyordu).
 - Unity sahne/prefab çakışmaları için UnityYAMLMerge (`.gitattributes` hazır).
 - **Claude bağlamı:** Claude Code'un hafızası PC'ye özel; bu yüzden ortak hafıza **repo içinde**: `CLAUDE.md` + `docs/` (GDD, kararlar günlüğü). İki PC'de de Claude aynı bağlamla başlar.
 
@@ -185,7 +222,7 @@ Kurallar (A seçilirse):
 
 ## 14. Açık Sorular
 1. Kamera: A (RTS) mi, B mi, C mi? (Öneri: A)
-1b. Görsel stil: A (yarı-gerçekçi, MPFB2) mi, B (AI görselden 3D) mi? (Öneri: A, B sadece destek)
+1b. ~~Görsel stil~~ → karar verildi: yarı-gerçekçi modern özel kuvvet (§9).
 2. Mod: Sonsuz hayatta kalma mı, N gün kampanya mı? (Öneri: önce sonsuz)
 3. Ton: ciddi/askerî mi, hafif mizahi mi? (Öneri: ciddi ama renkli, stilize)
 4. İsim: "HordeDefence" kalacak mı?
@@ -194,4 +231,5 @@ Kurallar (A seçilirse):
 | Tarih | Karar |
 |---|---|
 | 2026-12-13 | Unity 6 + URP, Blender, GitHub + LFS; PC; ortak Humanoid rig; proje `C:\Users\enisa\HordeDefence` (OneDrive dışı) |
-| 2026-12-13 | v0.1 low-poly askerler "fazla yapay" bulundu → yarı-gerçekçi stile geçiş önerildi (MPFB2 + PBR), karar bekliyor |
+| 2026-12-13 | v0.1 low-poly askerler "fazla yapay" bulundu → yarı-gerçekçi stile geçiş önerildi (MPFB2 + PBR) |
+| 2026-12-14 | Stil: modern özel kuvvet operatörleri (özgün tasarım). MPFB2 + MakeHuman CC0 paketi + Poly Haven dokuları kuruldu; 3 operatör v0.2 üretildi. Optimizasyon bütçesi §9.2 |

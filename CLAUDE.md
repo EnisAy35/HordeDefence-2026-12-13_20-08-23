@@ -13,13 +13,17 @@ Kullanıcıyla Türkçe konuş.
 - Git + Git LFS, GitHub. Proje yolu: `C:\Users\enisa\HordeDefence` (OneDrive dışında tut). GitHub: EnisAy35 hesabı.
 
 ## Asset kuralları
-- Görsel stil kararı bekliyor (GDD §9): öneri yarı-gerçekçi (MPFB2 + PBR). 1 birim = 1 m.
+- Görsel stil: yarı-gerçekçi modern özel kuvvet (GDD §9). Özgün tasarım, başka oyunların karakterleri kopyalanmaz. 1 birim = 1 m.
+- Her asset'te optimizasyon zorunlu: GDD §9.2 bütçesi (asker LOD0 ≤ 15k üçgen, 2 materyal, tek SkinnedMesh).
 - Dış assetlerin kaynak ve lisansı `docs/ASSET_LICENSES.md`'ye yazılır (sadece CC0 / CC-BY / ticari serbest).
 - İnsansı karakterler ortak iskelet: Unity Humanoid kemik isimleri (Hips, Spine, Chest, Neck, Head, Left/RightUpperArm, LowerArm, Hand, UpperLeg, LowerLeg, Foot). Rigid skinning (her parça tek kemiğe bağlı).
 - Sınıf renkleri: Piyade = yeşil, Ağır Silahçı = kırmızı, Mühendis = sarı/turuncu.
 - Poligon bütçesi ve araç listesi: GDD §9–10.
-- v0.1 low-poly asker script'i: `Tools/Blender/build_soldiers.py` (referans; stil değişirse yerini alacak).
+- Operatör üretimi (Blender 5.3 + MPFB 2.0.18 eklentisi + MakeHuman CC0 sistem paketi gerekir):
+  `Tools/Blender/build_operators.py` (vücut) → `Tools/Blender/build_operator_gear.py` (ekipman) → `Tools/Blender/preview_render.py` (render).
+  Kaynak: `ArtSource/Blender/Characters/Operators.blend`. Eski v0.1 low-poly: `build_soldiers.py` / `Soldiers.blend` (referans).
+- İkinci PC'de MPFB kurulumu: Blender > Extensions'tan "MPFB" kur, MPFB panelinden MakeHuman system assets (CC0) paketini yükle.
 
 ## Çalışma akışı (2 PC)
 - PC değiştirmeden önce commit + push; yeni PC'de önce pull.
-- `.blend` dosyaları LFS'te ve kilitlenebilir (`git lfs lock`).
+- `.blend` dosyaları LFS'te (kilit yok: `lockable` dosyayı salt-okunur yapıp Blender kaydını bozuyordu). Aynı .blend'i iki PC'de aynı anda düzenleme.
