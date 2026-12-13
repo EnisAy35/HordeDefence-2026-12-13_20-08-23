@@ -1,0 +1,24 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace HordeDefence.Units
+{
+    /// <summary>Tim: uyeler ve tim lideri. Tim butonu / lider isareti tum uyeleri secer.</summary>
+    public class Squad : MonoBehaviour
+    {
+        public static readonly List<Squad> All = new List<Squad>();
+
+        public string squadName = "Alfa";
+        public UnitController leader;
+        public List<UnitController> members = new List<UnitController>();
+
+        void OnEnable() { if (!All.Contains(this)) All.Add(this); }
+        void OnDisable() { All.Remove(this); }
+
+        /// <summary>Hayattaki uyeler (yok edilmis olanlar atlanir).</summary>
+        public IEnumerable<UnitController> Alive()
+        {
+            foreach (var m in members) if (m != null) yield return m;
+        }
+    }
+}
