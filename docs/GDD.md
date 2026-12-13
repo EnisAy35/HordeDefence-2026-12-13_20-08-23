@@ -50,9 +50,9 @@ Duvar tek parça değil, **segmentli** (sol–kapı–sağ); her segmentin ayrı
 **Test sokağı (TestArena, prototip ölçüleri):** sokak 28 m genişlik (4 şeritli 20 m yol + 2×4 m kaldırım).
 Duvar 3 m yüksek, 3 m derin bir beton sur. Üstünde 2,6 m genişlikte bir yürüyüş yolu var, kapının üstünden köprüyle geçiyor.
 Yolun önünde 1 m'lik göğüs hizası parapet ve her 3 m'de bir mazgal dişi bulunuyor. İki yanda 24°'lik rampalar yukarı çıkarıyor.
-Siper noktaları (`CoverPoint`) duvar üstünde 19 tane: mazgal aralarında alçak, dişlerin arkasında yüksek siper.
+Siper noktaları (`CoverPoint`) toplam 29 tane: duvar üstünde mazgal aralarında alçak, dişlerin arkasında yüksek siper; ayrıca sokakta 2 kum torbası yuvası (3’er nokta) ve bir kum torbası hattı. NavMesh testiyle 29’unun da erişilebilir olduğu doğrulandı.
 Üssün içinde ikinci hat da var: iki kum torbası mevzisi ve kapının arkasında bir kum torbası hattı. Toplam 29 nokta.
-Siper sistemi (Men of War tarzı) bu noktaları kullanacak.
+Siper sistemi (Men of War tarzı) bu noktaları kullanır (§4.1).
 
 ## 4. Kamera ve Kontrol **[KARAR: A, Men of War tarzı]**
 
@@ -69,14 +69,39 @@ Kontroller (A, Men of War tarzı tek tek asker yönetimi; prototipi `feature/uni
 | Sol tık / sol sürükle | Asker seç / kutu seçimi (Shift = ekle-çıkar) |
 | Çift sol tık | Ekrandaki aynı sınıftan askerlerin hepsini seç |
 | Sağ tık / çift sağ tık | Yürü / koş (seçililer dizilişle hedefe gider) |
-| Siperin yakınına sağ tık | Seçililer en yakın boş siper noktalarına dağılır. Hedefte askerin siper pozunda **beyaz yarı saydam hayaleti** görünür; asker yerine geçince ya da seçim bırakılınca kaybolur. Varınca zombi tarafına döner; alçak siperde çömelir, yüksek siperde ayakta durur |
+| Siperin yakınına sağ tık | Seçililer en yakın boş siper noktalarına dağılır. Hedefte askerin siper pozunda **beyaz yarı saydam hayaleti** görünür; asker yerine geçince ya da seçim bırakılınca kaybolur. Varınca zombi tarafına döner ve nişan alıp kolaçan eder (§4.1) |
+| Fareyi siperin üstünde gezdirme | Sağ tıklamadan önce, askerlerin nereye yerleşeceği soluk hayaletlerle önizlenir |
+| Sol alt panel: asker kartı | Tık = o askeri seç, Shift = ekle/çıkar, çift tık = kamerayı askere ortala |
+| "TİM ALFA" butonu / liderin başındaki "A" işareti | Timin üç askerini birden seçer |
 | X | Dur |
 | Ctrl+1–9 / 1–9 | Grup ata / grubu seç |
 | WASD-oklar, ekran kenarı | Kamerayı kaydır |
 | Q/E, orta tuş sürükle, tekerlek | Döndür, eğ, zoom |
 
 Teknik: NavMeshAgent (AI Navigation) + Humanoid Animator blend tree (Quaternius UAL, CC0) + Input System.
-Sonra eklenecek: siper alma, çömel/yat, saldırı emri, doğrudan kontrol (C seçeneği).
+### 4.1 Siper Alma Mekaniği
+- **Plan:** Sağ tıklanan noktaya 2 m içindeki en yakın kullanılabilir siper "çapa" olur; 7 m içindeki boş siperler mesafeye göre sıralanır ve askerler soldan sağa sırayla eşlenir. Siper bulamayan askerler kare formasyonla zemine gider.
+- **Rezervasyon:** Her siper noktasında tek asker olur (`occupant`). Asker başka yere gönderilince siperi boşalır.
+- **Önizleme:** Fareyle siperin üstünde gezinirken soluk hayaletler (alfa 0,2), sağ tıktan sonra hedefte hayalet (alfa 0,38) görünür. Hayalet asker yerine varınca ya da seçim bırakılınca kaybolur.
+- **Varış:** Asker siperin `Facing` yönüne (zombi tarafı) döner ve "Siperde" durumuna geçer.
+- **Siperde duruş (CQB):** Alçak siperde ayakta nişan alıp namluyla sağı solu kolaçan eder. Yüksek siperde (mazgal dişinin arkasında) namlu aşağıda (low ready) bekler. Çömelme klibi ateş altı için saklı.
+- **Sonra:** Siperden ateş, siperin koruma etkisi (isabet/hasar azaltma), çömel/yat emri zombilerle birlikte eklenecek.
+
+### 4.2 Silah Tutuşu ve CQB Duruşları
+Ayrı silah klibi yok; Quaternius UAL hareket klipleri + Humanoid IK (`WeaponHolder`):
+- **Nişan** (siperde, yürürken, beklerken): dipçik sağ omuz cebinde, gövde hafif sağa dönük (bladed) ve öne eğik, yanak dipçikte. Sol el kundak hattında kolun yetiştiği en ön noktayı tutar.
+- **Kolaçan:** Bakış yönü Perlin gürültüsüyle sağa sola gezer (siperde ±32°, yürürken ±45°). Gövde ve baş LookAt IK ile döner, silah ve kollar onu takip eder.
+- **Taşıma** (koşarken): silah göğsün önünde çapraz.
+- Parmak kavrayışı ayrı bir Animator katmanından (AvatarMask: sadece parmaklar) gelir.
+- Silahlar: Tüfekçi karabina, Ağır Makineli hafif makineli, İstihkamcı kısa tüfek (`Tools/Blender/build_weapons.py`).
+
+### 4.3 Tim Sistemi ve Asker Paneli
+- 3 asker **Tim Alfa**'yı oluşturur; tim lideri Tüfekçi (`Squad` bileşeni).
+- Sol altta uGUI panel: "TİM ALFA" butonu + her asker için portre, sınıf ve durum (Hazır / İlerliyor / Koşuyor / Siperde) kartı. Liderin kartında "LİDER" etiketi var.
+- Dünyada seçilen asker panelde yeşil yanar. Tim tamamen seçiliyse buton ve lider işareti yeşile döner.
+- Liderin başının üstünde tıklanabilir "A" işareti tüm timi seçer.
+
+Sonra eklenecek: saldırı emri, çömel/yat emri, birden fazla tim, doğrudan kontrol (C seçeneği).
 
 ## 5. Birimler
 
@@ -266,6 +291,8 @@ LOD Group ve uzak birimlerde düşük güncelleme sıklığı.
 | 2026-12-14 | Stil: modern özel kuvvet operatörleri (özgün tasarım). MPFB2 + MakeHuman CC0 paketi + Poly Haven dokuları kuruldu; 3 operatör v0.2 üretildi. Optimizasyon bütçesi §9.2 |
 | 2026-12-14 | Operatörler v0.4: combat shirt referansı (haki gövde + raglan multicam kollar, yaka), yeni plaka taşıyıcı tasarımı, tüm askerler beyaz tenli, Ağır Silahçı'da kar maskesi |
 | 2026-12-14 | Operatörler v0.3 (referans görsele göre): gri combat shirt, ranger green MOLLE yelek, dörtlü NVG / maske, kir; LOD0 bütçesi 25k'ya güncellendi, LOD1 8k |
+| 2026-12-14 | Silahlar + CQB duruşları (nişanlı kolaçan, bladed duruş, yanak dipçikte, sol el kundak ucunda); siperde ayakta nişan, yüksek siperde low ready |
+| 2026-12-14 | Tim Alfa (lider: Tüfekçi) + sol alt asker paneli (uGUI + TextMeshPro); fareyle siper önizlemesi |
 | 2026-12-14 | Siper emri + beyaz hayalet önizleme (Men of War tarzı). Hızlar: yürüme 2,0 m/s, koşu 4,2 m/s; animasyon oynatma hızı ölçülen doğal hıza göre ayarlandı |
 | 2026-12-14 | Harita genişletildi (28 m sokak). Duvar üstüne yürüyüş yolu, parapet, mazgallar ve rampalar eklendi; siper noktaları (CoverPoint) yerleştirildi. Siper sistemi bir sonraki özellik |
 | 2026-12-14 | Kontrol: Men of War tarzı RTS (sol tık seç, sağ tık yürü, çift sağ tık koş). Hareket: NavMesh + Humanoid Animator; DOTween/PrimeTween sadece UI/efekt. Feature branch'ler PR'sız doğrudan `develop`'a merge |
