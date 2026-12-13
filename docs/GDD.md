@@ -206,6 +206,7 @@ LOD Group ve uzak birimlerde düşük güncelleme sıklığı.
 
 ## 12. Versiyon Kontrolü ve 2 PC ile Çalışma
 - GitHub + **Git LFS**. Repo kökü = Unity proje kökü (`C:\Users\enisa\HordeDefence`, Unity 6000.6.7f1, branch `main`); Blender kaynakları `ArtSource/` altında (Unity bunları import etmez).
+- **Git Flow:** `main` (sürümler) · `develop` (entegrasyon) · her özellik için `feature/<ad>` → PR ile `develop`'a. Ayrıntı: `docs/GIT_FLOW.md`.
 - Kural: **PC değiştirmeden önce commit + push, yeni PC'de ilk iş pull.** Aynı `.blend`'i iki PC'de aynı anda değiştirme (LFS kilidi kullanılmıyor; Blender'ın dosyayı salt-okunur açmasına yol açıyordu).
 - Unity sahne/prefab çakışmaları için UnityYAMLMerge (`.gitattributes` hazır).
 - **Claude bağlamı:** Claude Code'un hafızası PC'ye özel; bu yüzden ortak hafıza **repo içinde**: `CLAUDE.md` + `docs/` (GDD, kararlar günlüğü). İki PC'de de Claude aynı bağlamla başlar.
@@ -233,3 +234,4 @@ LOD Group ve uzak birimlerde düşük güncelleme sıklığı.
 | 2026-12-13 | Unity 6 + URP, Blender, GitHub + LFS; PC; ortak Humanoid rig; proje `C:\Users\enisa\HordeDefence` (OneDrive dışı) |
 | 2026-12-13 | v0.1 low-poly askerler "fazla yapay" bulundu → yarı-gerçekçi stile geçiş önerildi (MPFB2 + PBR) |
 | 2026-12-14 | Stil: modern özel kuvvet operatörleri (özgün tasarım). MPFB2 + MakeHuman CC0 paketi + Poly Haven dokuları kuruldu; 3 operatör v0.2 üretildi. Optimizasyon bütçesi §9.2 |
+| 2026-12-14 | Git Flow'a geçildi: `develop` açıldı, her özellik `feature/*` branch'inde, `main` sadece sürümler |

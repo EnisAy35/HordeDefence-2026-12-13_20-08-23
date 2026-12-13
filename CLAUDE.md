@@ -16,14 +16,19 @@ Kullanıcıyla Türkçe konuş.
 - Görsel stil: yarı-gerçekçi modern özel kuvvet (GDD §9). Özgün tasarım, başka oyunların karakterleri kopyalanmaz. 1 birim = 1 m.
 - Her asset'te optimizasyon zorunlu: GDD §9.2 bütçesi (asker LOD0 ≤ 15k üçgen, 2 materyal, tek SkinnedMesh).
 - Dış assetlerin kaynak ve lisansı `docs/ASSET_LICENSES.md`'ye yazılır (sadece CC0 / CC-BY / ticari serbest).
-- İnsansı karakterler ortak iskelet: Unity Humanoid kemik isimleri (Hips, Spine, Chest, Neck, Head, Left/RightUpperArm, LowerArm, Hand, UpperLeg, LowerLeg, Foot). Rigid skinning (her parça tek kemiğe bağlı).
-- Sınıf renkleri: Piyade = yeşil, Ağır Silahçı = kırmızı, Mühendis = sarı/turuncu.
+- İnsansı karakterler ortak iskelet: MPFB `game_engine` rig'i (pelvis, spine_01-03, neck_01, head, clavicle/upperarm/lowerarm/hand_l|r, thigh/calf/foot/ball_l|r, parmaklar) → Unity Humanoid avatarına eşlenir. Ekipman ilgili kemiğe bağlı.
+- Sınıf renkleri: Piyade = yeşil, Ağır Silahçı = kırmızı, Mühendis = turuncu (omuz arması, kask bandı, yelek paneli).
 - Poligon bütçesi ve araç listesi: GDD §9–10.
 - Operatör üretimi (Blender 5.3 + MPFB 2.0.18 eklentisi + MakeHuman CC0 sistem paketi gerekir):
   `Tools/Blender/build_operators.py` (vücut) → `Tools/Blender/build_operator_gear.py` (ekipman) → `Tools/Blender/preview_render.py` (render).
   Kaynak: `ArtSource/Blender/Characters/Operators.blend`. Eski v0.1 low-poly: `build_soldiers.py` / `Soldiers.blend` (referans).
 - İkinci PC'de MPFB kurulumu: Blender > Extensions'tan "MPFB" kur, MPFB panelinden MakeHuman system assets (CC0) paketini yükle.
 
+## Git Flow (zorunlu) — ayrıntı: `docs/GIT_FLOW.md`
+- `main` = sadece sürümler (etiketli). `develop` = entegrasyon. **Her özellik için `feature/<kisa-ad>` branch'i `develop`'tan açılır** ve PR ile `develop`'a döner.
+- Hata: `bugfix/<ad>` (develop'tan), acil sürüm hatası: `hotfix/<sürüm>` (main'den), sürüm: `release/<sürüm>`.
+- Claude: yeni bir özelliğe başlamadan önce `develop`'u güncelle ve uygun `feature/...` branch'ini aç; `main` veya `develop`'a doğrudan özellik commit'i atma. Birleştirme ve push öncesi kullanıcıya sor.
+
 ## Çalışma akışı (2 PC)
-- PC değiştirmeden önce commit + push; yeni PC'de önce pull.
+- PC değiştirmeden önce çalıştığın branch'i commit + push et; yeni PC'de fetch → aynı branch → pull.
 - `.blend` dosyaları LFS'te (kilit yok: `lockable` dosyayı salt-okunur yapıp Blender kaydını bozuyordu). Aynı .blend'i iki PC'de aynı anda düzenleme.
