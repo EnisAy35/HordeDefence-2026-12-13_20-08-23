@@ -47,7 +47,7 @@ Bir şehrin ortasındaki tek bir sokakta, barikat duvarının önünde durmadan 
 
 Duvar tek parça değil, **segmentli** (sol–kapı–sağ); her segmentin ayrı canı var, mühendisler onarır.
 
-## 4. Kamera ve Kontrol **[KARAR?]**
+## 4. Kamera ve Kontrol **[KARAR: A, Men of War tarzı]**
 
 | Seçenek | Açıklama | Artı / Eksi |
 |---|---|---|
@@ -55,7 +55,20 @@ Duvar tek parça değil, **segmentli** (sol–kapı–sağ); her segmentin ayrı
 | B. TPS/FPS komutan | Tek karaktersin, askerlere emir verirsin | Daha aksiyon; üs yönetimi zorlaşır |
 | C. Hibrit | RTS + istediğin bir askerin/taretin kontrolünü alma | En eğlenceli ama en pahalı; A bittikten sonra eklenebilir |
 
-Kontroller (A): WASD/kenar kaydırma, Q/E döndür, tekerlek zoom, sol tık seç, sağ tık emir, 1–9 grup kısayolları, Space = duvara odaklan.
+Kontroller (A, Men of War tarzı tek tek asker yönetimi; prototipi `feature/unit-movement`'ta):
+
+| Girdi | Eylem |
+|---|---|
+| Sol tık / sol sürükle | Asker seç / kutu seçimi (Shift = ekle-çıkar) |
+| Çift sol tık | Ekrandaki aynı sınıftan askerlerin hepsini seç |
+| Sağ tık / çift sağ tık | Yürü / koş (seçililer dizilişle hedefe gider) |
+| X | Dur |
+| Ctrl+1–9 / 1–9 | Grup ata / grubu seç |
+| WASD-oklar, ekran kenarı | Kamerayı kaydır |
+| Q/E, orta tuş sürükle, tekerlek | Döndür, eğ, zoom |
+
+Teknik: NavMeshAgent (AI Navigation) + Humanoid Animator blend tree (Quaternius UAL, CC0) + Input System.
+Sonra eklenecek: siper alma, çömel/yat, saldırı emri, doğrudan kontrol (C seçeneği).
 
 ## 5. Birimler
 
@@ -245,4 +258,5 @@ LOD Group ve uzak birimlerde düşük güncelleme sıklığı.
 | 2026-12-14 | Stil: modern özel kuvvet operatörleri (özgün tasarım). MPFB2 + MakeHuman CC0 paketi + Poly Haven dokuları kuruldu; 3 operatör v0.2 üretildi. Optimizasyon bütçesi §9.2 |
 | 2026-12-14 | Operatörler v0.4: combat shirt referansı (haki gövde + raglan multicam kollar, yaka), yeni plaka taşıyıcı tasarımı, tüm askerler beyaz tenli, Ağır Silahçı'da kar maskesi |
 | 2026-12-14 | Operatörler v0.3 (referans görsele göre): gri combat shirt, ranger green MOLLE yelek, dörtlü NVG / maske, kir; LOD0 bütçesi 25k'ya güncellendi, LOD1 8k |
+| 2026-12-14 | Kontrol: Men of War tarzı RTS (sol tık seç, sağ tık yürü, çift sağ tık koş). Hareket: NavMesh + Humanoid Animator; DOTween/PrimeTween sadece UI/efekt. Feature branch'ler PR'sız doğrudan `develop`'a merge |
 | 2026-12-14 | Git Flow'a geçildi: `develop` açıldı, her özellik `feature/*` branch'inde, `main` sadece sürümler |

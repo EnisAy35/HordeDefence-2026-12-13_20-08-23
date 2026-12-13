@@ -29,7 +29,7 @@ Kullanıcıyla Türkçe konuş.
 - İkinci PC'de MPFB kurulumu: Blender > Extensions'tan "MPFB" kur, MPFB panelinden MakeHuman system assets (CC0) paketini yükle.
 
 ## Git Flow (zorunlu) — ayrıntı: `docs/GIT_FLOW.md`
-- `main` = sadece sürümler (etiketli). `develop` = entegrasyon. **Her özellik için `feature/<kisa-ad>` branch'i `develop`'tan açılır** ve PR ile `develop`'a döner.
+- `main` = sadece sürümler (etiketli). `develop` = entegrasyon. **Her özellik için `feature/<kisa-ad>` branch'i `develop`'tan açılır** ve bitince **PR açmadan doğrudan** `develop`'a merge edilir (`git merge --no-ff`) ve push edilir (kullanıcı kararı, 2026-12-14).
 - Hata: `bugfix/<ad>` (develop'tan), acil sürüm hatası: `hotfix/<sürüm>` (main'den), sürüm: `release/<sürüm>`.
 - Claude: yeni bir özelliğe başlamadan önce `develop`'u güncelle ve uygun `feature/...` branch'ini aç; `main` veya `develop`'a doğrudan özellik commit'i atma. Birleştirme ve push öncesi kullanıcıya sor.
 

@@ -21,7 +21,7 @@
 
 1. **Özellik başlat:** `develop`'u güncelle → `feature/<ad>` aç.
 2. **Çalış:** küçük commit'ler; PC değiştirmeden önce branch'i push et.
-3. **Bitir:** GitHub'da `feature/<ad>` → `develop` **Pull Request** aç, kontrol et, birleştir (merge commit), branch'i sil.
+3. **Bitir:** PR açılmaz; `feature/<ad>` doğrudan `develop`'a birleştirilir (`git merge --no-ff`, merge commit) ve push edilir, branch silinir.
 4. **Sürüm:** `release/0.x.0` aç → son düzeltmeler → `main`'e PR → `v0.x.0` etiketi → `main`'i `develop`'a geri birleştir.
 
 ### Komut satırı (git-flow eklentisi gerekmez)
@@ -32,7 +32,7 @@ git switch develop; git pull
 git switch -c feature/operator-optimization
 git push -u origin feature/operator-optimization
 
-# özelliği bitir (PR yerine yerelde)
+# özelliği bitir (PR yok, doğrudan merge)
 git switch develop; git pull
 git merge --no-ff feature/operator-optimization
 git push
@@ -43,7 +43,7 @@ git branch -d feature/operator-optimization; git push origin --delete feature/op
 
 - **Branch → New branch…** → ad: `feature/...`, **Create branch based on: develop**.
 - Commit → **Publish branch / Push origin**.
-- Bitince **Branch → Create pull request** → base: `develop`.
+- Bitince `develop`'a geç → **Branch → Merge into current branch…** → `feature/...` seç → **Push origin**. (PR açılmıyor.)
 
 ## 2 PC kuralı
 

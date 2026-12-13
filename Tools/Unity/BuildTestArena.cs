@@ -2,7 +2,13 @@
 // Calistirma (proje kokunden):
 //   unity command script run --file Tools/Unity/BuildTestArena.cs --entry BuildTestArena.All
 // Tekrar calistirilabilir: sahneyi ve prefab'lari bastan uretir.
+// Hareket: Animator controller (Quaternius UAL klipleri), NavMeshAgent, UnitController, NavMesh bake, RTS kontrol.
 using System.Collections.Generic;
+using HordeDefence.RTS;
+using HordeDefence.Units;
+using Unity.AI.Navigation;
+using UnityEditor.Animations;
+using UnityEngine.AI;
 using System.IO;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -19,6 +25,11 @@ public static class BuildTestArena
     const string PrefabDir = "Assets/Prefabs/Units";
     const string ScenePath = "Assets/Scenes/TestArena.unity";
     static readonly string[] Classes = { "Rifleman", "HeavyGunner", "Engineer" };
+    const string AnimFbx = "Assets/Art/Animations/Quaternius_UAL/UAL_Standard.fbx";
+    const string ControllerPath = "Assets/Art/Animations/AC_Operator.controller";
+    // Blend tree: ajan hizi (m/s) -> klip. Klipler yerinde (in-place).
+    static readonly (string clip, float speed)[] Locomotion =
+        { ("Idle_Loop", 0f), ("Walk_Loop", 1.6f), ("Jog_Fwd_Loop", 3.6f), ("Sprint_Loop", 6.0f) };
 
     static readonly Dictionary<string, Material> Mats = new Dictionary<string, Material>();
     static System.Random rng;
@@ -36,6 +47,8 @@ public static class BuildTestArena
     {
         var log = new List<string>();
         Dir(UnitMatDir); Dir(PrefabDir);
+        var controller = BuildAnimator(log);
+        var ringMat = RingMaterial();
         foreach (var c in Classes)
         {
             string fbx = $"{CharDir}/SK_Operator_{c}.fbx";
@@ -59,10 +72,22 @@ public static class BuildTestArena
             }
             var anim = go.GetComponent<Animator>() ?? go.AddComponent<Animator>();
             anim.avatar = avatar;
+            anim.runtimeAnimatorController = controller;
             anim.applyRootMotion = false;
             anim.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
             var col = go.AddComponent<CapsuleCollider>();
             col.height = 1.85f; col.radius = 0.32f; col.center = new Vector3(0, 0.925f, 0);
+            var agent = go.AddComponent<NavMeshAgent>();
+            agent.radius = 0.35f; agent.height = 1.85f; agent.baseOffset = 0f;
+            agent.speed = 1.6f; agent.angularSpeed = 540f; agent.acceleration = 10f;
+            agent.stoppingDistance = 0.15f; agent.autoBraking = true;
+            agent.obstacleAvoidanceType = ObstacleAvoidanceType.MedQualityObstacleAvoidance;
+            var unit = go.AddComponent<UnitController>();
+            unit.unitType = c;
+            var ring = new GameObject("SelectionRing");
+            ring.transform.SetParent(go.transform, false);
+            ring.transform.localPosition = new Vector3(0, 0.04f, 0);
+            unit.selectionRing = Ring(ring.AddComponent<LineRenderer>(), 0.55f, 0.06f, new Color(0.45f, 1f, 0.4f, 0.9f), ringMat);
             string pp = $"{PrefabDir}/Operator_{c}.prefab";
             PrefabUtility.SaveAsPrefabAsset(go, pp);
             Object.DestroyImmediate(go);
@@ -253,8 +278,10 @@ public static class BuildTestArena
         // Kameralar: RTS (ana) + yakin plan (onizleme)
         var cam = new GameObject("RTS_Camera", typeof(Camera), typeof(AudioListener)).GetComponent<Camera>();
         cam.tag = "MainCamera";
-        cam.transform.position = new Vector3(0, 20, 24);
-        cam.transform.LookAt(new Vector3(0, 0, 0));
+        var rtsCam = cam.gameObject.AddComponent<RTSCameraController>();
+        rtsCam.pivot = new Vector3(0, 0, 5); rtsCam.yaw = 180f; rtsCam.pitch = 52f; rtsCam.distance = 24f;
+        var camRot = Quaternion.Euler(rtsCam.pitch, rtsCam.yaw, 0);
+        cam.transform.SetPositionAndRotation(rtsCam.pivot - camRot * Vector3.forward * rtsCam.distance, camRot);
         cam.GetUniversalAdditionalCameraData().renderPostProcessing = true;
         cam.fieldOfView = 45; cam.farClipPlane = 400;
         var pcam = new GameObject("Preview_Camera").AddComponent<Camera>();
@@ -265,10 +292,111 @@ public static class BuildTestArena
 
         foreach (var t in env.GetComponentsInChildren<Transform>()) t.gameObject.isStatic = true;
 
+        // RTS kontrol (Men of War tarzi secim + komut)
+        var rts = new GameObject("RTS_Controls").AddComponent<SelectionManager>();
+        rts.cam = cam;
+
+        // NavMesh: binalar ve kontrol merkezi yurunemez (catilar), kapi carving engel (acilabilir)
+        var surface = env.gameObject.AddComponent<NavMeshSurface>();
+        surface.collectObjects = CollectObjects.Children;
+        surface.useGeometry = NavMeshCollectGeometry.PhysicsColliders;
+        foreach (var name in new[] { "Buildings" })
+            NotWalkable(env.Find(name));
+        NotWalkable(baseG.Find("ControlCenter"));
+        var gate = wall.Find("Gate");
+        gate.gameObject.AddComponent<NavMeshModifier>().ignoreFromBuild = true;
+        var obs = gate.gameObject.AddComponent<NavMeshObstacle>();
+        obs.carving = true; obs.shape = NavMeshObstacleShape.Box; obs.size = Vector3.one; obs.center = Vector3.zero;
+
         Dir(Path.GetDirectoryName(ScenePath));
         EditorSceneManager.SaveScene(scene, ScenePath);
+        surface.BuildNavMesh();
+        string navDir = ScenePath.Replace(".unity", "");
+        Dir(navDir);
+        string navPath = $"{navDir}/NavMesh-Environment.asset";
+        AssetDatabase.DeleteAsset(navPath);
+        AssetDatabase.CreateAsset(surface.navMeshData, navPath);
+        EditorUtility.SetDirty(surface);
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene, ScenePath);
+        var tri = NavMesh.CalculateTriangulation();
         int n = env.GetComponentsInChildren<MeshRenderer>().Length;
-        return $"scene={ScenePath} renderers={n} materials={Mats.Count}";
+        return $"scene={ScenePath} renderers={n} materials={Mats.Count} navmeshVerts={tri.vertices.Length} navmeshTris={tri.indices.Length / 3}";
+    }
+
+    // ------------------------------------------------------------------ hareket yardimcilari
+    static AnimatorController BuildAnimator(List<string> log)
+    {
+        AssetDatabase.ImportAsset(AnimFbx, ImportAssetOptions.ForceUpdate);
+        var clips = new Dictionary<string, AnimationClip>();
+        foreach (var o in AssetDatabase.LoadAllAssetsAtPath(AnimFbx))
+            if (o is AnimationClip ac && !ac.name.StartsWith("__preview"))
+                clips[ac.name.Contains("|") ? ac.name.Substring(ac.name.IndexOf('|') + 1) : ac.name] = ac;
+
+        AssetDatabase.DeleteAsset(ControllerPath);
+        var ctrl = AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
+        ctrl.AddParameter("Speed", AnimatorControllerParameterType.Float);
+        var state = ctrl.CreateBlendTreeInController("Locomotion", out var tree, 0);
+        tree.blendType = BlendTreeType.Simple1D;
+        tree.blendParameter = "Speed";
+        tree.useAutomaticThresholds = false;
+        foreach (var (clip, speed) in Locomotion)
+        {
+            if (!clips.TryGetValue(clip, out var ac)) { log.Add($"klip yok: {clip}"); continue; }
+            tree.AddChild(ac, speed);
+        }
+        ctrl.layers[0].stateMachine.defaultState = state;
+        EditorUtility.SetDirty(ctrl);
+        log.Add($"animator={ControllerPath} clips={tree.children.Length} (kutuphanede {clips.Count})");
+        return ctrl;
+    }
+
+    static Material RingMaterial()
+    {
+        string path = $"{UnitMatDir}/M_SelectionRing.mat";
+        var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (m == null) { m = new Material(Shader.Find("Universal Render Pipeline/Unlit")); AssetDatabase.CreateAsset(m, path); }
+        m.SetFloat("_Surface", 1f);
+        m.SetFloat("_Blend", 0f);
+        m.SetOverrideTag("RenderType", "Transparent");
+        m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+        m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+        m.SetFloat("_ZWrite", 0f);
+        m.SetFloat("_Cull", 0f);
+        m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        m.renderQueue = (int)RenderQueue.Transparent;
+        m.SetColor("_BaseColor", new Color(0.45f, 1f, 0.4f, 0.9f));   // URP Unlit vertex rengini kullanmaz
+        EditorUtility.SetDirty(m);
+        return m;
+    }
+
+    static LineRenderer Ring(LineRenderer lr, float radius, float width, Color color, Material mat, int segments = 40)
+    {
+        lr.sharedMaterial = mat;
+        lr.useWorldSpace = false;
+        lr.loop = true;
+        lr.widthMultiplier = width;
+        lr.startColor = lr.endColor = color;
+        lr.shadowCastingMode = ShadowCastingMode.Off;
+        lr.receiveShadows = false;
+        lr.alignment = LineAlignment.TransformZ;
+        lr.transform.localRotation = Quaternion.Euler(-90, 0, 0);   // halka yatay, yuz yukari
+        lr.positionCount = segments;
+        for (int i = 0; i < segments; i++)
+        {
+            float a = i * Mathf.PI * 2f / segments;
+            lr.SetPosition(i, new Vector3(Mathf.Cos(a) * radius, Mathf.Sin(a) * radius, 0));
+        }
+        lr.enabled = false;
+        return lr;
+    }
+
+    static void NotWalkable(Transform t)
+    {
+        if (t == null) return;
+        var mod = t.gameObject.AddComponent<NavMeshModifier>();
+        mod.overrideArea = true;
+        mod.area = 1; // Not Walkable
     }
 
     // ------------------------------------------------------------------ yardimcilar
