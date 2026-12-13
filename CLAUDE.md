@@ -22,10 +22,14 @@ Kullanıcıyla Türkçe konuş.
 - Operatör üretimi (Blender 5.3 + MPFB 2.0.18 eklentisi + MakeHuman CC0 sistem paketi gerekir):
   `Tools/Blender/build_operators.py` (vücut) → `Tools/Blender/build_operator_gear.py` (ekipman) → `Tools/Blender/optimize_operators.py` (decimate + üçgen raporu) → `Tools/Blender/preview_render.py` (render).
   Kaynak: `ArtSource/Blender/Characters/Operators.blend`. Eski v0.1 low-poly: `build_soldiers.py` / `Soldiers.blend` (referans).
+- Unity'ye aktarım: `Tools/Blender/export_operators_unity.py` (Blender'da) → tek SkinnedMesh + 2048² BaseColor bake →
+  `Assets/Art/Characters/Operators/SK_Operator_<Sınıf>.fbx`. Import kuralı `Assets/Editor/CharacterImportSettings.cs` (Humanoid, eksen bake, materyal yok).
+  Prefab + test sahnesi: `unity command script run --file Tools/Unity/BuildTestArena.cs --entry BuildTestArena.All`
+  (`Assets/Prefabs/Units/Operator_*.prefab`, `Assets/Scenes/TestArena.unity`). Unity kontrolü `com.unity.pipeline` CLI ile (`unity command ...`).
 - İkinci PC'de MPFB kurulumu: Blender > Extensions'tan "MPFB" kur, MPFB panelinden MakeHuman system assets (CC0) paketini yükle.
 
 ## Git Flow (zorunlu) — ayrıntı: `docs/GIT_FLOW.md`
-- `main` = sadece sürümler (etiketli). `develop` = entegrasyon. **Her özellik için `feature/<kisa-ad>` branch'i `develop`'tan açılır** ve PR ile `develop`'a döner.
+- `main` = sadece sürümler (etiketli). `develop` = entegrasyon. **Her özellik için `feature/<kisa-ad>` branch'i `develop`'tan açılır** ve bitince **PR açmadan doğrudan** `develop`'a merge edilir (`git merge --no-ff`) ve push edilir (kullanıcı kararı, 2026-12-14).
 - Hata: `bugfix/<ad>` (develop'tan), acil sürüm hatası: `hotfix/<sürüm>` (main'den), sürüm: `release/<sürüm>`.
 - Claude: yeni bir özelliğe başlamadan önce `develop`'u güncelle ve uygun `feature/...` branch'ini aç; `main` veya `develop`'a doğrudan özellik commit'i atma. Birleştirme ve push öncesi kullanıcıya sor.
 
