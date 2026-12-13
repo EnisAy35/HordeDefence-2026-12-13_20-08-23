@@ -213,7 +213,7 @@ namespace HordeDefence.RTS
         void UpdatePreview(Vector2 mp, bool overUI)
         {
             selected.RemoveAll(u => u == null);
-            if (selected.Count == 0 || dragging || overUI || !GroundPoint(mp, out var point)) { HidePreview(); return; }
+            if (selected.Count == 0 || dragging || overUI || !Application.isFocused || !GroundPoint(mp, out var point)) { HidePreview(); return; }
             var plan = PlanCover(point, out _);
             var shown = new HashSet<UnitController>();
             foreach (var (u, c) in plan)
