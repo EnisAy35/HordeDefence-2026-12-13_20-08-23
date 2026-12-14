@@ -14,6 +14,9 @@ namespace HordeDefence.Units
     public class WeaponHolder : MonoBehaviour
     {
         static readonly int CrouchHash = Animator.StringToHash("Crouch");
+        static readonly int WallHash = Animator.StringToHash("WallCover");
+        bool hasWallParam;
+        bool WallPose => hasWallParam && animator.GetBool(WallHash);
 
         public Transform weapon;
         public Transform gripRight, gripLeft, gripLeftAim, butt, muzzle;
@@ -93,6 +96,7 @@ namespace HordeDefence.Units
             right = MakeHand(AvatarIKGoal.RightHand, false);
             left = MakeHand(AvatarIKGoal.LeftHand, true);
             seed = Random.value * 100f;
+            if (animator != null) foreach (var p in animator.parameters) if (p.nameHash == WallHash) hasWallParam = true;
             if (animator != null && animator.isHuman)
             {
                 shR = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
@@ -122,6 +126,7 @@ namespace HordeDefence.Units
         void Targets(out float aim, out float tPitch, out float amp, out float speed)
         {
             aim = 1f; tPitch = pitchCover; amp = 0f; speed = 0f;
+            if (WallPose) { aim = 0f; return; }   // duvara yaslanmis (asker ya da hayalet): silah gogus onunde
             if (unit == null) return;                                   // hayalet: sabit nisan
             bool moving = unit.Speed > 0.3f;
             if (unit.InCover && unit.Cover != null && unit.Cover.height == Combat.CoverHeight.High && Mathf.Abs(unit.PeekLean) < 0.5f)
@@ -133,7 +138,7 @@ namespace HordeDefence.Units
             else if (moving && unit.IsRunning) { aim = 0f; }
             else if (moving) { tPitch = pitchWalk; amp = scanWalk; speed = scanSpeedWalk; }
             else { tPitch = pitchIdle; amp = scanIdle; speed = scanSpeedIdle; }
-            if (unit.WallCovered || unit.Exiting) aim = 0f;   // duvara yaslanmis: silah gogus onunde
+            if (unit.Exiting) aim = 0f;   // duvara yaslanmis: silah gogus onunde
             // comelmisken sadece koseden bakarken nisan alir
             if (animator.GetBool(CrouchHash) && Mathf.Abs(unit.PeekLean) < 0.5f) aim = 0f;
         }
@@ -170,7 +175,7 @@ namespace HordeDefence.Units
             // tasima pozu
             Vector3 cOff = Vector3.Lerp(holdOffset, crouchOffset, crouchBlend);
             // duvara yaslanma klibinde govde koke gore donuk: tasima pozu govdenin gercek yonune gore
-            wallBlend = Mathf.SmoothDamp(wallBlend, unit != null && (unit.WallCovered || unit.Exiting) ? 1f : 0f, ref wallVel, 0.3f);
+            wallBlend = Mathf.SmoothDamp(wallBlend, WallPose || (unit != null && unit.Exiting) ? 1f : 0f, ref wallVel, 0.3f);
             Vector3 bodyFwd = Vector3.ProjectOnPlane(animator.bodyRotation * Vector3.forward, Vector3.up);
             Quaternion carry = bodyFwd.sqrMagnitude > 1e-4f
                 ? Quaternion.Slerp(root, Quaternion.LookRotation(bodyFwd, Vector3.up), wallBlend) : root;
@@ -187,7 +192,12 @@ namespace HordeDefence.Units
                 var lf = (animator.GetIKPosition(AvatarIKGoal.LeftFoot), animator.GetIKRotation(AvatarIKGoal.LeftFoot));
                 var rf = (animator.GetIKPosition(AvatarIKGoal.RightFoot), animator.GetIKRotation(AvatarIKGoal.RightFoot));
                 float leanFwd = Mathf.Lerp(aimLean, crouchAimLean, crouchBlend);   // comelik nisanda govde dikelir
-                Quaternion twist = root * Quaternion.Euler(leanFwd * aimBlend, (Mathf.Lerp(blade, 8f, crouchBlend) + scanYaw * 0.6f) * aimBlend, -lean * Mathf.Lerp(peekRoll, 5f, crouchBlend)) * Quaternion.Inverse(root);
+                // hedef govde yonu = kok + bladed + kolacan; klibin kendi govde donusu (Mixamo nisan klipleri zaten yan durur) cikarilir
+                Vector3 bF = Vector3.ProjectOnPlane(animator.bodyRotation * Vector3.forward, Vector3.up);
+                float clipYaw = bF.sqrMagnitude > 1e-4f ? Vector3.SignedAngle(transform.forward, bF, Vector3.up) : 0f;
+                // kalca az dondurulur (ayaklar sabit: fazlasi bacaklari caprazlar); kalan donus LookAt ile govdede
+                float yawGoal = Mathf.Clamp(Mathf.Lerp(blade, 8f, crouchBlend) - clipYaw, -12f, 22f) + scanYaw * 0.4f;
+                Quaternion twist = root * Quaternion.Euler(leanFwd * aimBlend, yawGoal * aimBlend, -lean * Mathf.Lerp(peekRoll, 5f, crouchBlend)) * Quaternion.Inverse(root);
                 animator.bodyRotation = twist * animator.bodyRotation;
                 Foot(AvatarIKGoal.LeftFoot, lf.Item1, lf.Item2);
                 Foot(AvatarIKGoal.RightFoot, rf.Item1, rf.Item2);
@@ -203,7 +213,7 @@ namespace HordeDefence.Units
 
             // govde one egilir, bas nisangaha (yanak dipcige) egilir
             Vector3 head = body + root * new Vector3(0f, 0.62f, 0f);
-            animator.SetLookAtWeight(aimBlend, 0.3f, 1f, 1f, 0.35f);
+            animator.SetLookAtWeight(aimBlend, 0.45f, 1f, 1f, 0.4f);
             // nisanda yanak dipcige (bas egik); low ready'de (namlu asagi) bas ileri bakar
             float lookPitch = Mathf.Lerp(pitch + cheekDrop, 4f, Mathf.InverseLerp(12f, 30f, pitch));
             animator.SetLookAtPosition(head + look * Quaternion.Euler(lookPitch, 0, 0) * Vector3.forward * 10f);
