@@ -236,11 +236,21 @@ public static class BuildTestArena
         float coverZ = WallFront + ParapetT + 0.55f;
         for (float x = -BuildX + 0.5f; x <= BuildX - 0.4f; x += 3f)
         {
-            Box("Merlon", wall, new Vector3(x, WallTop + ParapetH + 0.38f, pz), new Vector3(1.0f, 0.68f, ParapetT), concrete);
-            // mazgal disi 1 m genis, iki kisilik: soldaki asker soldan, sagdaki sagdan kayip bakar
-            // (siper -Z'ye bakar: askerin solu dunya +X)
-            var hl = Cover(covers, new Vector3(x + 0.32f, WallTop, coverZ), CoverHeight.High); hl.peekLeft = 0.45f;
-            var hr = Cover(covers, new Vector3(x - 0.32f, WallTop, coverZ), CoverHeight.High); hr.peekRight = 0.45f;
+            // Kapinin ustundeki (x=1.5) dis 2 m genis ve iki kisilik: soldaki asker soldan, sagdaki sagdan bakar.
+            // Digerleri 1 m genis, tek kisilik: asker iki yandan da bakabilir. (Siper -Z'ye bakar: askerin solu dunya +X.)
+            bool wide = Mathf.Abs(x - 1.5f) < 0.01f;
+            var merlon = Box("Merlon", wall, new Vector3(x, WallTop + ParapetH + 0.38f, pz), new Vector3(wide ? 2.0f : 1.0f, 0.68f, ParapetT), concrete);
+            if (wide)
+            {
+                merlon.name = "Merlon_Double";
+                var hl = Cover(covers, new Vector3(x + 0.5f, WallTop, coverZ), CoverHeight.High); hl.peekLeft = 0.75f;
+                var hr = Cover(covers, new Vector3(x - 0.5f, WallTop, coverZ), CoverHeight.High); hr.peekRight = 0.75f;
+            }
+            else
+            {
+                var hc = Cover(covers, new Vector3(x, WallTop, coverZ), CoverHeight.High);
+                hc.peekLeft = hc.peekRight = 0.6f;
+            }
             if (x + 1.5f < BuildX - 0.5f) Cover(covers, new Vector3(x + 1.5f, WallTop, coverZ), CoverHeight.Low);
         }
         // duvar ustu projektorler (koselerde)
