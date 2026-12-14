@@ -24,8 +24,8 @@ namespace HordeDefence.Units
             if (ghost == null || cover == null) return;
             ghost.transform.SetPositionAndRotation(cover.transform.position, Quaternion.LookRotation(cover.Facing, Vector3.up));
             var an = ghost.GetComponent<Animator>();
-            const bool low = false;   // CQB: siperde ayakta nisan pozu
-            if (!ghost.activeSelf)
+            bool low = cover.HidesCrouched;   // hayalet askerin siperdeki bekleme durusunu gosterir
+            if (!ghost.activeSelf || (an != null && an.GetBool(CrouchHash) != low))
             {
                 ghost.SetActive(true);
                 if (an != null)

@@ -79,6 +79,8 @@ namespace HordeDefence.Units
         float aimVel, yawVel, pitchVel;
         [Tooltip("Yandan bakarken govdenin o tarafa yatmasi (derece)")]
         public float peekRoll = 13f;
+        [Tooltip("Comelmis nisanda govdenin one egimi (negatif = geriye dikelir; comelme klibi cok one egik)")]
+        public float crouchAimLean = -14f;
         Transform shR, shL;
         Vector3 shRLocal, shLLocal; bool hasShoulders;
 
@@ -124,11 +126,13 @@ namespace HordeDefence.Units
             { tPitch = 35f; amp = 15f; speed = scanSpeedIdle; }        // mazgal disi arkasi: bekleme, namlu asagi
             else if (unit.InCover && unit.Cover != null && unit.Cover.height == Combat.CoverHeight.High)
             { tPitch = pitchCover; amp = 20f; speed = scanSpeedCover; } // yandan bakiyor: nisanli kolacan
+            else if (unit.InCover && !unit.PoppedUp) { aim = 0f; }      // alcak siperin arkasinda comelmis saklaniyor
             else if (unit.InCover) { tPitch = pitchCover; amp = scanCover; speed = scanSpeedCover; }
             else if (moving && unit.IsRunning) { aim = 0f; }
             else if (moving) { tPitch = pitchWalk; amp = scanWalk; speed = scanSpeedWalk; }
             else { tPitch = pitchIdle; amp = scanIdle; speed = scanSpeedIdle; }
-            if (animator.GetBool(CrouchHash)) aim = 0f;
+            // comelmisken sadece koseden bakarken nisan alir
+            if (animator.GetBool(CrouchHash) && Mathf.Abs(unit.PeekLean) < 0.5f) aim = 0f;
         }
 
         void OnAnimatorIK(int layerIndex)
@@ -162,7 +166,8 @@ namespace HordeDefence.Units
             {
                 var lf = (animator.GetIKPosition(AvatarIKGoal.LeftFoot), animator.GetIKRotation(AvatarIKGoal.LeftFoot));
                 var rf = (animator.GetIKPosition(AvatarIKGoal.RightFoot), animator.GetIKRotation(AvatarIKGoal.RightFoot));
-                Quaternion twist = root * Quaternion.Euler(aimLean * aimBlend, (blade + scanYaw * 0.6f) * aimBlend, -lean * peekRoll) * Quaternion.Inverse(root);
+                float leanFwd = Mathf.Lerp(aimLean, crouchAimLean, crouchBlend);   // comelik nisanda govde dikelir
+                Quaternion twist = root * Quaternion.Euler(leanFwd * aimBlend, (Mathf.Lerp(blade, 8f, crouchBlend) + scanYaw * 0.6f) * aimBlend, -lean * Mathf.Lerp(peekRoll, 5f, crouchBlend)) * Quaternion.Inverse(root);
                 animator.bodyRotation = twist * animator.bodyRotation;
                 Foot(AvatarIKGoal.LeftFoot, lf.Item1, lf.Item2);
                 Foot(AvatarIKGoal.RightFoot, rf.Item1, rf.Item2);

@@ -274,6 +274,7 @@ public static class BuildTestArena
         {
             var cc = Cover(covers, new Vector3(s * (GateHalf + 0.45f), 0, WallBack + 0.5f), CoverHeight.High);
             cc.name = "Cover_Corner";
+            cc.crouch = true;
             // tehdit -Z: askerin sagi dunya -X. +x kosesindeki asker saga (gecide), -x kosesindeki sola bakar
             if (s > 0) cc.peekRight = 0.75f; else cc.peekLeft = 0.75f;
         }

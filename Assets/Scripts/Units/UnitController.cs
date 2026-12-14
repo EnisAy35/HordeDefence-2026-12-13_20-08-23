@@ -41,6 +41,8 @@ namespace HordeDefence.Units
         public float Speed => agent != null ? agent.velocity.magnitude : 0f;
         /// <summary>Yandan bakma: -1 tam sola, +1 tam saga egilmis, 0 siperin arkasinda.</summary>
         public float PeekLean { get; private set; }
+        /// <summary>Alcak siperde siperin ustunden nisan almak icin dogrulmus.</summary>
+        public bool PoppedUp { get; private set; }
 
         float peekOffset, peekVel, peekTimer; int peekSide;
         float stepDrive;   // yerinde donus / yana kayma sirasinda bacaklara adim attirmak icin sahte hiz
@@ -100,7 +102,7 @@ namespace HordeDefence.Units
             if (cover != null && cover.occupant == this) cover.occupant = null;
             cover = null;
             InCover = false;
-            peekSide = 0; peekOffset = 0f; peekVel = 0f; PeekLean = 0f;
+            peekSide = 0; peekOffset = 0f; peekVel = 0f; PeekLean = 0f; PoppedUp = false;
             if (animator != null) animator.SetBool(CrouchHash, false);
             DestroyGhost();
         }
@@ -130,8 +132,9 @@ namespace HordeDefence.Units
                 agent.ResetPath();   // hedefte kalip geri cekmesin: yandan bakma kaymasi agent.Move ile
                 peekSide = 0; peekOffset = 0f; peekVel = 0f; peekTimer = Random.Range(1.2f, 2.5f);
                 DestroyGhost();
-                // CQB: siperde ayakta nisan alip kolacan (WeaponHolder). Comelme ileride ates altinda kullanilacak.
-                if (animator != null) animator.SetBool(CrouchHash, false);
+                // alcak siper / kose: comelip saklanir; yuksek siper: ayakta
+                PoppedUp = false;
+                if (animator != null) animator.SetBool(CrouchHash, cover.HidesCrouched);
             }
             if (InCover && cover != null)
             {
@@ -158,6 +161,19 @@ namespace HordeDefence.Units
         /// </summary>
         void UpdatePeek()
         {
+            if (cover.height == CoverHeight.Low)
+            {
+                // alcak siper: comelmis saklan, ara ara dogrulup ustunden nisan al
+                PeekLean = 0f;
+                peekTimer -= Time.deltaTime;
+                if (peekTimer <= 0f)
+                {
+                    PoppedUp = !PoppedUp;
+                    peekTimer = PoppedUp ? Random.Range(3.5f, 7f) : Random.Range(2.5f, 5f);
+                    if (animator != null) animator.SetBool(CrouchHash, !PoppedUp);
+                }
+                return;
+            }
             if (!cover.CanPeek) { PeekLean = 0f; return; }
             peekTimer -= Time.deltaTime;
             if (peekTimer <= 0f)
