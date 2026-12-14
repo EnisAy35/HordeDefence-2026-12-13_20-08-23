@@ -466,7 +466,9 @@ namespace HordeDefence.Units
             // siper disinda atis hattinda: one dusen asker diz cokup ates eder, arkadakiler ustunden
             if (cover == null && !exiting && combat != null && animator != null)
             {
-                bool kneel = combat.WantKneel && !TacticalMoving && agent.velocity.magnitude < 0.3f;
+                // histerezis: diz cokmusken kucuk itilmeler (kacinma) kaldirmaz, ancak gercekten yururse kalkar
+                bool crouched = animator.GetBool(CrouchHash);
+                bool kneel = combat.WantKneel && !TacticalMoving && agent.velocity.magnitude < (crouched ? 0.7f : 0.3f);
                 if (animator.GetBool(CrouchHash) != kneel) animator.SetBool(CrouchHash, kneel);
             }
 
