@@ -257,6 +257,16 @@ namespace HordeDefence.Units
         }
 
         /// <summary>Serbest hareket: varsa siperi birakir.</summary>
+        /// <summary>
+        /// Yuruyus kacinma onceligi (dusuk = onemli): tim emrinde hedefe en yakin en onemli olur, arkadakiler ona yol verir.
+        /// Esit oncelikte iki asker birbirine yol vermeye calisip itisir; farkli oncelikte yalniz arkadaki kacar.
+        /// </summary>
+        public void SetMovePriority(int priority)
+        {
+            avoidPrio = Mathf.Clamp(priority, 11, 99);
+            if (agent != null && !InCover) agent.avoidancePriority = avoidPrio;
+        }
+
         /// <summary>Duvar dibi dizilmede (stack): duvara yaslanmis, gecide donuk bekliyor.</summary>
         public bool Stacked { get; private set; }
         /// <summary>Dizilmenin ondeki adami: gecide nisanda.</summary>
@@ -346,8 +356,44 @@ namespace HordeDefence.Units
             ghost = null;
         }
 
+        /// <summary>
+        /// Sirada bekleme: yolumdaki daha oncelikli (ondeki) arkadasa yaklasinca etrafindan dolanmak yerine yavaslarim;
+        /// boylece tim icinde savrulma/itisme olmaz. Tamamen durmam: duran birini yavasca kacinarak gecerim.
+        /// </summary>
+        void UpdateQueue()
+        {
+            if (agent == null || !agent.isOnNavMesh || InCover || exiting || !agent.hasPath) return;
+            if (!QueueFollow) { queueFactor = 1f; return; }
+            float baseSpeed = IsRunning ? runSpeed : (tactical && hasSector ? tacticalSpeed : walkSpeed);
+            Vector3 dir = agent.desiredVelocity; dir.y = 0f;
+            float factor = 1f;
+            if (dir.sqrMagnitude > 0.04f && agent.remainingDistance > 0.4f)
+            {
+                dir.Normalize();
+                foreach (var o in All)
+                {
+                    if (o == this || o.IsDead || o.agent == null || o.agent.avoidancePriority >= agent.avoidancePriority) continue;
+                    Vector3 rel = o.transform.position - transform.position; rel.y = 0f;
+                    float d = rel.magnitude;
+                    if (d > 1.4f || d < 1e-3f || Mathf.Abs(o.transform.position.y - transform.position.y) > 1f) continue;
+                    if (Vector3.Angle(dir, rel) > 45f) continue;
+                    // ondeki ayni yone gidiyorsa ~0.9 m arayla onun hizinda, yakinsa geri kalir; duruyorsa yavas kacinma
+                    float match = Mathf.Min(1f, Mathf.Max(0f, Vector3.Dot(o.agent.velocity, dir)) / Mathf.Max(baseSpeed, 0.1f));
+                    float gap = Mathf.Clamp01((d - 0.9f) / 0.45f);
+                    float f = d < 0.9f ? match * 0.75f : Mathf.Lerp(match, 1f, gap);
+                    factor = Mathf.Min(factor, Mathf.Max(f, 0.25f));
+                }
+            }
+            queueFactor = Mathf.MoveTowards(queueFactor, factor, Time.deltaTime * 3f);
+            agent.speed = baseSpeed * queueFactor;
+        }
+        float queueFactor = 1f;
+        /// <summary>Sirada bekleme acik mi (test/karsilastirma icin kapatilabilir).</summary>
+        public static bool QueueFollow = true;
+
         void Update()
         {
+            UpdateQueue();
             // siper yakininda takildiysa (komsu ya da kenar) bekleyip yerlesir; sonra tam noktaya kayar
             if (cover != null && !InCover && !exiting && agent.isOnNavMesh)
             {

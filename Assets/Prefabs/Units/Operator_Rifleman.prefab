@@ -326,7 +326,7 @@ NavMeshAgent:
   m_GameObject: {fileID: 565758629084245224}
   m_Enabled: 1
   m_AgentTypeID: 0
-  m_Radius: 0.35
+  m_Radius: 0.38
   m_Speed: 2
   m_Acceleration: 14
   avoidancePriority: 50
@@ -338,7 +338,7 @@ NavMeshAgent:
   m_Height: 1.85
   m_BaseOffset: 0
   m_WalkableMask: 4294967295
-  m_ObstacleAvoidanceType: 2
+  m_ObstacleAvoidanceType: 4
 --- !u!114 &1629174991044690480
 MonoBehaviour:
   m_ObjectHideFlags: 0

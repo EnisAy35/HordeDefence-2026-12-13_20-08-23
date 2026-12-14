@@ -147,10 +147,10 @@ public static class BuildTestArena
             var col = go.AddComponent<CapsuleCollider>();
             col.height = 1.85f; col.radius = 0.32f; col.center = new Vector3(0, 0.925f, 0);
             var agent = go.AddComponent<NavMeshAgent>();
-            agent.radius = 0.35f; agent.height = 1.85f; agent.baseOffset = 0f;
+            agent.radius = 0.38f; agent.height = 1.85f; agent.baseOffset = 0f;   // teçhizatli govde genisligi: iki asker 0.76 m yakina gelmez (ic ice gecmez)
             agent.speed = WalkSpeed; agent.angularSpeed = 720f; agent.acceleration = 14f;
             agent.stoppingDistance = 0.15f; agent.autoBraking = true;
-            agent.obstacleAvoidanceType = ObstacleAvoidanceType.MedQualityObstacleAvoidance;
+            agent.obstacleAvoidanceType = ObstacleAvoidanceType.HighQualityObstacleAvoidance;
             Arm(go, c, weapons, null);
             var hp = go.AddComponent<Health>();
             hp.team = Team.Soldier; hp.maxHp = 100f; hp.aimHeight = 1.3f;
