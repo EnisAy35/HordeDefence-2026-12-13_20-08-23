@@ -43,6 +43,8 @@ namespace HordeDefence.UI
             public UnityEngine.UI.Image bg;
             public UnityEngine.UI.RawImage portrait;
             public TextMeshProUGUI status;
+            public TextMeshProUGUI ammo;
+            public UnitCombat combat;
         }
 
         readonly List<Card> cards = new List<Card>();
@@ -171,6 +173,16 @@ namespace HordeDefence.UI
             name.rectTransform.anchorMin = new Vector2(0, 0); name.rectTransform.anchorMax = new Vector2(1, 0);
             name.rectTransform.pivot = new Vector2(0.5f, 0); name.rectTransform.sizeDelta = new Vector2(-6, 20);
             name.rectTransform.anchoredPosition = new Vector2(0, 21);
+            // portrede silah + cephane (degistirirken ilerleme)
+            c.combat = u.GetComponent<UnitCombat>();
+            // portrenin altinda koyu serit (lider etiketi ustte kalir)
+            var strip = Rect("AmmoStrip", root);
+            strip.anchorMin = new Vector2(0, 0); strip.anchorMax = new Vector2(1, 0); strip.pivot = new Vector2(0.5f, 0);
+            strip.sizeDelta = new Vector2(-8, 15); strip.anchoredPosition = new Vector2(0, 44);
+            Img(strip, new Color(0f, 0f, 0f, 0.55f), false);
+            c.ammo = Text(strip, "", 11, FontStyles.Bold, TextAlignmentOptions.Center);
+            c.ammo.enableAutoSizing = true; c.ammo.fontSizeMin = 7f; c.ammo.fontSizeMax = 11f;
+            Stretch(c.ammo.rectTransform, 2, 0, 2, 0);
             c.status = Text(root, "", 12, FontStyles.Normal, TextAlignmentOptions.Center);
             c.status.color = new Color(0.7f, 0.76f, 0.68f, 1f);
             c.status.enableAutoSizing = true; c.status.fontSizeMin = 8f; c.status.fontSizeMax = 12f;   // "Hedefe ateş" sigsin
@@ -230,7 +242,7 @@ namespace HordeDefence.UI
             if (statusTimer <= 0f)
             {
                 statusTimer = 0.2f;
-                foreach (var c in cards) if (c.unit != null) c.status.text = Status(c.unit);
+                foreach (var c in cards) if (c.unit != null) { c.status.text = Status(c.unit); Ammo(c); }
             }
             PlaceMarker();
         }
@@ -239,10 +251,22 @@ namespace HordeDefence.UI
         {
             if (u.IsDead) return "Öldü";
             var c = u.GetComponent<UnitCombat>();
+            if (c != null && c.Reloading) return c.reloadStyle == HordeDefence.Combat.ReloadStyle.BeltBox ? "Kutu değiştiriyor" : "Şarjör değiştiriyor";
             if (c != null && c.Engaged) return c.Forced ? "Hedefe ateş" : "Çatışmada";
             if (u.InCover) return "Siperde";
             if (u.Speed > 0.3f) return u.IsRunning ? "Koşuyor" : "İlerliyor";
             return "Hazır";
+        }
+
+        /// <summary>"M4A1 27/30" (az kalinca kirmizi; degistirirken yuzde).</summary>
+        static void Ammo(Card c)
+        {
+            if (c.ammo == null || c.combat == null || c.unit.IsDead) { if (c.ammo != null) c.ammo.text = ""; return; }
+            var cb = c.combat;
+            string spare = cb.SpareMagazines < 0 ? "" : $" +{cb.SpareMagazines}";
+            if (cb.Reloading) { c.ammo.text = $"{cb.WeaponName}  {Mathf.RoundToInt(cb.ReloadProgress * 100f)}%"; c.ammo.color = new Color(1f, 0.82f, 0.3f); return; }
+            c.ammo.text = $"{cb.WeaponName}  {cb.Ammo}/{cb.magazineSize}{spare}";
+            c.ammo.color = cb.Ammo <= cb.magazineSize * 0.25f ? new Color(1f, 0.42f, 0.35f) : new Color(0.92f, 0.95f, 0.88f);
         }
 
         void PlaceMarker()

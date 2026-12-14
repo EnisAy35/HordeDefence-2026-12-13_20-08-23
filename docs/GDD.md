@@ -101,7 +101,7 @@ Ayrı silah klibi yok; Quaternius UAL hareket klipleri + Humanoid IK (`WeaponHol
 - **Kolaçan:** Bakış yönü Perlin gürültüsüyle sağa sola gezer (siperde ±32°, yürürken ±45°). Gövde ve baş LookAt IK ile döner, silah ve kollar onu takip eder.
 - **Taşıma** (koşarken): silah göğsün önünde çapraz.
 - Parmak kavrayışı ayrı bir Animator katmanından (AvatarMask: sadece parmaklar) gelir.
-- Silahlar: Tüfekçi karabina, Ağır Makineli hafif makineli, İstihkamcı kısa tüfek (`Tools/Blender/build_weapons.py`).
+- Silahlar (gerçek silahlara dayalı, §4.6): Tüfekçi **M4A1**, Ağır Makineli **M249**, İstihkamcı **UMP45** (`Tools/Blender/build_weapons.py`).
 
 ### 4.3 Tim Sistemi ve Asker Paneli
 - 3 asker **Tim Alfa**'yı oluşturur; tim lideri Tüfekçi (`Squad` bileşeni).
@@ -128,6 +128,22 @@ Ayrı silah klibi yok; Quaternius UAL hareket klipleri + Humanoid IK (`WeaponHol
 - **Dost ateşi yok:** atış hattında ayakta bir arkadaş varsa asker o diz çökene kadar ateşi tutar.
 
 Sonra eklenecek: çömel/yat emri, birden fazla tim, doğrudan kontrol (C seçeneği).
+
+### 4.6 Silahlar, Şarjör Değiştirme ve Ekler (uygulandı)
+| Sınıf | Silah | Kalibre | Şarjör | Menzil | Hasar | Atış arası | Değiştirme (dolu / boş) |
+|---|---|---|---|---|---|---|---|
+| Tüfekçi | M4A1 | 5.56×45 | 30 (+1 namluda) | 35 m | 20 | 0,085 s | 2,1 / 2,45 s |
+| Ağır Makineli | M249 | 5.56×45 şerit | 200'lük kutu | 40 m | 16 | 0,08 s | 4,2 s |
+| İstihkamcı | UMP45 | .45 ACP | 25 (+1 namluda) | 30 m | 22 | 0,1 s | 2,2 / 2,6 s |
+- **Mermi biterse** asker hemen değiştirir (ateşi keser, hedefe dönük kalır). **Taktik değiştirme:** hedef yokken şarjör yarının altındaysa (M249'da çeyrek) değiştirir; 10 m içindeki arkadaşlar **sırayla** değiştirir (aynı anda değil). Dolu değiştirmede namludaki fişekle +1.
+- **Animasyon (silaha göre, prosedürel IK):** silah göğüs önüne çekilip yana yatar, baş şarjör yuvasına bakar.
+  - **M4A1:** şarjörü çek → (boşsa yere düşer) → yelek cebinden yenisi → tak, avuçla oturt → boşsa **sürgü tutucuya bas**.
+  - **UMP45:** aynı; boşsa sol öndeki **kurma kolunu** geri çekip bırakır.
+  - **M249:** kapak mandalı → **besleme kapağı açılır** → kutu çekilip yere bırakılır → kalçadaki yeni kutu takılır → şerit tablaya yerleştirilir → **kapak kapatılır**.
+  - Boş şarjör/kutu fizikle yere düşer (görüş ışınını kesmez, 25 s sonra silinir).
+- **Panel:** kartta "M4A1 27/30" (çeyreğin altında kırmızı), değiştirirken yüzde ve "Şarjör/Kutu değiştiriyor".
+- **Ekler (altyapı hazır, oyunda seçim sonra):** her silahta yuvalar: Nişangah, Namlu ucu, Alt ray, Yan ray, Şarjör. Varsayılanlar ayrı parça (M4A1: kırmızı nokta, birdcage, dikey tutamak, PEQ; UMP45: kırmızı nokta, namlu ucu, dikey tutamak, fener; M249: namlu ucu, kapak rayında nişangah yuvası). `AttachmentData` (menzil/hasar/isabet/tepme/değiştirme süresi çarpanı, şarjör eki) `WeaponInstance.Equip` ile takılır; değerler `UnitCombat`a yeniden uygulanır.
+- Kod: `Combat/WeaponData` (ScriptableObject, `Assets/Data/Weapons/WD_*`), `Combat/AttachmentData`, `Combat/WeaponInstance`, `Units/WeaponHolder.Reload.cs`; noktalar `Assets/Art/Weapons/WeaponPoints.json` (Blender yazar).
 
 ## 5. Birimler
 
@@ -324,6 +340,7 @@ LOD Group ve uzak birimlerde düşük güncelleme sıklığı.
 | 2026-12-13 | Unity 6 + URP, Blender, GitHub + LFS; PC; ortak Humanoid rig; proje `C:\Users\enisa\HordeDefence` (OneDrive dışı) |
 | 2026-12-13 | v0.1 low-poly askerler "fazla yapay" bulundu → yarı-gerçekçi stile geçiş önerildi (MPFB2 + PBR) |
 | 2026-12-14 | Stil: modern özel kuvvet operatörleri (özgün tasarım). MPFB2 + MakeHuman CC0 paketi + Poly Haven dokuları kuruldu; 3 operatör v0.2 üretildi. Optimizasyon bütçesi §9.2 |
+| 2026-12-14 | Silahlar gerçek silahlara dayalı: M4A1 / M249 / UMP45 (şarjör, kapak, kutu ve ekler ayrı parça). Şarjör değiştirme silaha göre farklı (sürgü tutucu, kurma kolu, kapaklı şerit kutusu); boş şarjör yere düşer, taktik değiştirme sırayla. Ek (attachment) altyapısı hazır, seçim ekranı sonra |
 | 2026-12-14 | Temas: duran asker kendi hedefi yoksa 12 m içinde çatışan arkadaşının tehdidine döner (arka gözcü arkada beklemez), menzile girince ateş eder; arkadan gelen olursa en yakın görülene kilitlenir. Helikopter pisti ve zombi kapısındaki görünmez küre collider'lar (görüşü/mermiyi kesiyordu) ince kutuyla değiştirildi |
 | 2026-12-14 | Tim içi itişme giderildi: emirde hedefe en yakın asker öncelikli (diğerleri yol verir), arkadakiler öndekini geçmeye çalışmak yerine sırada yavaşlar; ajan yarıçapı 0,38 (teçhizatlı gövde) |
 | 2026-12-14 | Siperden/dizilmeden yürüyerek çıkışta sıralı çıkış + omuz vurma (koşuda anında); kapı yanlarında duvar dibine dizilme (stack) |
