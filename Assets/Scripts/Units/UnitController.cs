@@ -53,7 +53,45 @@ namespace HordeDefence.Units
         static readonly int ExitHash = Animator.StringToHash("CoverExit");
         static readonly int SideHash = Animator.StringToHash("Side"), StrafingHash = Animator.StringToHash("Strafing");
         bool hasStrafe, hasTurn;
-        float peekHold;   // yaslanmadan cikarken once poz acilir, sonra kayma baslar
+        float peekHold;
+        /// <summary>Yandan bakarken gidecegi nokta (komsu askerler bu noktaya girmez).</summary>
+        public Vector3 PeekTarget { get; private set; }
+        const float BodyGap = 0.75f;   // iki asker govdesi arasi en az mesafe
+
+        /// <summary>Siperin bir yaninda (side -1/+1) diger askerlere carpmadan ne kadar kayilabilir.</summary>
+        float Room(int side)
+        {
+            float want = side > 0 ? cover.peekRight : cover.peekLeft;
+            if (want <= 0f) return 0f;
+            Vector3 o = cover.transform.position, right = cover.transform.right;
+            foreach (var u in All)
+            {
+                if (u == this || !u.isActiveAndEnabled) continue;
+                foreach (var p in new[] { u.transform.position, u.InCover ? u.PeekTarget : u.transform.position })
+                {
+                    Vector3 d = p - o;
+                    if (Mathf.Abs(Vector3.Dot(d, cover.Facing)) > 1.2f) continue;   // ayni hizada degil
+                    float lat = Vector3.Dot(d, right) * side;
+                    if (lat <= 0.05f) continue;                                   // diger tarafta
+                    want = Mathf.Min(want, lat - BodyGap);
+                }
+            }
+            return Mathf.Max(0f, want);
+        }
+
+        /// <summary>O taraftan siperin kenarini gecip bakacak kadar bos yer var mi.</summary>
+        bool Usable(int side)
+        {
+            float want = side > 0 ? cover.peekRight : cover.peekLeft;
+            return want > 0f && Room(side) >= Mathf.Max(0.25f, want * 0.7f);
+        }
+
+        int PickSide()
+        {
+            bool l = Usable(-1), rr = Usable(1);
+            if (l && rr) return Random.value < 0.5f ? -1 : 1;
+            return rr ? 1 : l ? -1 : 0;
+        }   // yaslanmadan cikarken once poz acilir, sonra kayma baslar
         static readonly int TurningHash = Animator.StringToHash("Turning"), TurnRateHash = Animator.StringToHash("TurnRate");
         float lastYaw, turnRateS; bool turning;
         bool hasExit, exiting, exitRun; Vector3 exitDest; float exitTime; Quaternion exitFace;
@@ -159,6 +197,7 @@ namespace HordeDefence.Units
                 agent.remainingDistance <= agent.stoppingDistance + 0.1f)
             {
                 InCover = true;
+                PeekTarget = cover.transform.position;
                 agent.updateRotation = false;
                 agent.ResetPath();   // hedefte kalip geri cekmesin: yandan bakma kaymasi agent.Move ile
                 peekSide = 0; peekOffset = 0f; peekVel = 0f;
@@ -307,7 +346,10 @@ namespace HordeDefence.Units
             {
                 if (peekSide == 0)
                 {
-                    peekSide = nextSide != 0 ? nextSide : (cover.peekRight > 0f ? 1 : -1);
+                    // bos olan tarafa bak; yanda baska asker varsa o tarafi kullanma
+                    int free = PickSide();
+                    peekSide = nextSide != 0 && Usable(nextSide) ? nextSide : free;
+                    if (peekSide == 0) { peekTimer = Random.Range(0.8f, 1.5f); return; }
                     if (WallCovered) peekHold = 0.28f;
                     else if (cover.HidesCrouched) peekHold = 0.22f;   // diz cokmeden once govde kalkar, sonra yana kayar
                     peekTimer = Random.Range(8f, 14f);   // cogunlukla siperin yanindan ileri nisanda
@@ -318,10 +360,13 @@ namespace HordeDefence.Units
                 {
                     bool l = cover.peekLeft > 0f, r = cover.peekRight > 0f;
                     nextSide = l && r ? (Random.value < 0.5f ? -1 : 1) : (r ? 1 : -1);
+                    int f2 = PickSide(); if (f2 != 0) nextSide = f2;
                     if (hasWall) animator.SetBool(MirrorHash, nextSide > 0);
                 }
             }
-            float goal = peekSide > 0 ? cover.peekRight : peekSide < 0 ? -cover.peekLeft : 0f;
+            // komsuya girmeden: her karede kalan bosluga gore sinirla
+            float goal = peekSide != 0 ? peekSide * Mathf.Min(Room(peekSide), peekSide > 0 ? cover.peekRight : cover.peekLeft) : 0f;
+            PeekTarget = cover.transform.position + cover.transform.right * (peekSide != 0 ? goal : peekOffset);
             if (peekHold > 0f) { peekHold -= Time.deltaTime; goal = 0f; }
             float prev = peekOffset;
             peekOffset = Mathf.SmoothDamp(peekOffset, goal, ref peekVel, 0.36f, 1.9f);   // hizli ama yumusak (hizlanip yavaslar)
