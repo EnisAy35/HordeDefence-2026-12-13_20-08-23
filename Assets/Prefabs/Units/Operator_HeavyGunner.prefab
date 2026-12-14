@@ -385,6 +385,7 @@ MonoBehaviour:
   wallBack: 0.32
   peekRoll: 13
   crouchAimLean: -14
+  tapDuration: 0.4
 --- !u!114 &2700121677904038211
 MonoBehaviour:
   m_ObjectHideFlags: 0
