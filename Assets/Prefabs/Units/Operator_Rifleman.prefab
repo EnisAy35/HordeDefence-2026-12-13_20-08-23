@@ -445,12 +445,19 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::HordeDefence.Units.UnitCombat
   range: 35
   damage: 20
-  shotInterval: 0.1
+  shotInterval: 0.085
   burst: {x: 3, y: 4}
   burstPause: {x: 0.45, y: 0.8}
   accuracyNear: 0.7
   accuracyFar: 0.3
   recoil: 1
+  magazineSize: 30
+  spareMagazines: -1
+  chamberRound: 1
+  reloadStyle: 0
+  reloadTime: 2.1
+  emptyReloadExtra: 0.35
+  tacticalReloadAt: 0.5
   flashMaterial: {fileID: 2100000, guid: 55689fe27a82ef5409496594d1528f28, type: 2}
   tracerMaterial: {fileID: 2100000, guid: 383d9c45935b5914094806dcd709d4e1, type: 2}
   bloodMaterial: {fileID: 2100000, guid: c92a13752b6483c42a3dd9a2f57b7066, type: 2}

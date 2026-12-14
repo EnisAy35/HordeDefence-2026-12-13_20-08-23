@@ -11,7 +11,7 @@ namespace HordeDefence.Units
     /// Parmak kavrayisi Animator'daki "Fingers" katmanindan gelir.
     /// </summary>
     [RequireComponent(typeof(Animator))]
-    public class WeaponHolder : MonoBehaviour
+    public partial class WeaponHolder : MonoBehaviour
     {
         static readonly int CrouchHash = Animator.StringToHash("Crouch");
         static readonly int WallHash = Animator.StringToHash("WallCover");
@@ -110,6 +110,7 @@ namespace HordeDefence.Units
         /// <summary>Olumde silah elden birakilir, fizikle yere duser.</summary>
         public void Drop()
         {
+            if (Reloading) EndReload();
             enabled = false;
             ikWeight = 0f;
             if (weapon == null) return;
@@ -180,6 +181,7 @@ namespace HordeDefence.Units
             else if (moving) { tPitch = pitchWalk; amp = scanWalk; speed = scanSpeedWalk; }
             else { tPitch = pitchIdle; amp = scanIdle; speed = scanSpeedIdle; }
             if (unit.Exiting) aim = 0f;   // duvara yaslanmis: silah gogus onunde
+            if (Reloading) aim = 0f;      // sarjor degistiriyor: silah gogus onune
             // duvar dibi dizilme: ondeki gecide nisanda, digerleri namlu asagi (low ready) bekler
             if (unit.Stacked && !unit.StackLead && !moving && (combat == null || !combat.Engaged)) aim = 0f;
             // comelmisken sadece koseden bakarken nisan alir
@@ -279,7 +281,9 @@ namespace HordeDefence.Units
             Vector3 buttLocal = butt != null ? butt.localPosition : new Vector3(0, 0.012f, -0.325f);
             Vector3 aPos = shoulder - aRot * buttLocal - aRot * Vector3.forward * (0.03f * recoilAmt);
 
-            weapon.SetPositionAndRotation(Vector3.Lerp(cPos, aPos, aimBlend), Quaternion.Slerp(cRot, aRot, aimBlend));
+            Vector3 wPos = Vector3.Lerp(cPos, aPos, aimBlend); Quaternion wRot = Quaternion.Slerp(cRot, aRot, aimBlend);
+            ReloadWeaponPose(body, root, ref wPos, ref wRot);
+            weapon.SetPositionAndRotation(wPos, wRot);
 
             // govde one egilir, bas nisangaha (yanak dipcige) egilir
             Vector3 head = body + root * new Vector3(0f, 0.62f, 0f);
@@ -294,6 +298,7 @@ namespace HordeDefence.Units
             Quaternion hintBasis = Quaternion.Slerp(carry, look, aimBlend);
             Hint(AvatarIKHint.RightElbow, body + hintBasis * Vector3.Lerp(rightElbowHint, rightElbowAim, aimBlend));
             Hint(AvatarIKHint.LeftElbow, body + hintBasis * Vector3.Lerp(leftElbowHint, leftElbowAim, aimBlend));
+            ReloadHands(body, root);
             ApplyTap(root);
         }
 
@@ -449,6 +454,7 @@ namespace HordeDefence.Units
             }
             Calibrate(right);
             Calibrate(left);
+            ReloadLate();
         }
 
         void Calibrate(Hand h)

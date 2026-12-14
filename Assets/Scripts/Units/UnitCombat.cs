@@ -25,12 +25,31 @@ namespace HordeDefence.Units
         public float accuracyNear = 0.85f, accuracyFar = 0.4f;
         public float recoil = 1f;
 
+        [Header("Cephane (silahta WeaponInstance varsa ondan gelir)")]
+        public int magazineSize = 30;
+        [Tooltip("Yedek sarjor; -1 = sinirsiz")]
+        public int spareMagazines = -1;
+        public bool chamberRound = true;
+        public ReloadStyle reloadStyle = ReloadStyle.Magazine;
+        public float reloadTime = 2.1f, emptyReloadExtra = 0.35f;
+        [Range(0f, 1f)] public float tacticalReloadAt = 0.5f;
+
         [Header("Efektler")]
         public Material flashMaterial;
         public Material tracerMaterial;
         public Material bloodMaterial;
 
         public Health Target { get; private set; }
+        /// <summary>Sarjordeki fisek.</summary>
+        public int Ammo { get; private set; }
+        public int SpareMagazines => spare;
+        public bool Reloading => reloadT >= 0f;
+        public float ReloadProgress => reloadT >= 0f ? Mathf.Clamp01(reloadT / Mathf.Max(0.01f, reloadDur)) : 0f;
+        public string WeaponName => inst != null && inst.data != null ? inst.data.displayName : "";
+        WeaponInstance inst;
+        float reloadT = -1f, reloadDur, idleTime;
+        bool reloadEmpty;
+        int spare;
         /// <summary>Oyuncunun sag tikla sectigi hedef mi.</summary>
         public bool Forced { get; private set; }
         /// <summary>Silah su an hedefe nisanli (WeaponHolder okur).</summary>
@@ -70,6 +89,52 @@ namespace HordeDefence.Units
             BuildFx();
         }
 
+        void Start()
+        {
+            if (holder != null && holder.weapon != null) inst = holder.weapon.GetComponentInChildren<WeaponInstance>();
+            if (inst != null && inst.data != null) { ApplyStats(); inst.StatsChanged += ApplyStats; }
+            Ammo = magazineSize;
+            spare = spareMagazines;
+        }
+
+        /// <summary>Silah verisi + eklerden hesaplanmis degerleri al.</summary>
+        void ApplyStats()
+        {
+            var d = inst.data; inst.Recalc();
+            var st = inst.Stats;
+            range = st.range; damage = st.damage; shotInterval = st.shotInterval; burst = st.burst; burstPause = st.burstPause;
+            accuracyNear = st.accuracyNear; accuracyFar = st.accuracyFar; recoil = st.recoil;
+            magazineSize = st.magazineSize; reloadTime = st.reloadTime; emptyReloadExtra = st.emptyReloadExtra;
+            spareMagazines = d.spareMagazines; chamberRound = d.chamberRound; reloadStyle = d.reloadStyle; tacticalReloadAt = d.tacticalReloadAt;
+        }
+
+        /// <summary>Sarjor degistir: bos (atisla bitti) ya da taktik (hedef yokken yarinin altinda).</summary>
+        public void StartReload(bool empty)
+        {
+            if (Reloading || spare == 0 || (health != null && health.IsDead)) return;
+            if (!empty && Ammo >= magazineSize) return;
+            reloadEmpty = empty;
+            reloadDur = reloadTime + (empty ? emptyReloadExtra : 0f);
+            reloadT = 0f;
+            shotsLeft = 0;
+            if (holder != null) holder.BeginReload(reloadStyle, reloadDur, empty);
+        }
+
+        void FinishReload()
+        {
+            Ammo = magazineSize + (!reloadEmpty && chamberRound ? 1 : 0);
+            if (spare > 0) spare--;
+            reloadT = -1f;
+        }
+
+        /// <summary>Yakinda (10 m) sarjor degistiren arkadas var mi: taktik degistirmeyi sirayla yaparlar.</summary>
+        bool MateReloading()
+        {
+            foreach (var f in Active)
+                if (f != this && f.Reloading && (f.transform.position - transform.position).sqrMagnitude < 100f) return true;
+            return false;
+        }
+
         /// <summary>Oyuncu bu zombiyi hedef gosterdi.</summary>
         public void ForceTarget(Health h)
         {
@@ -103,11 +168,16 @@ namespace HordeDefence.Units
                 // otomatik kilit: uzun sure gorulmeyen hedef (araba arkasinda vb.) gorulen bir zombiye devredilir
                 if (Target == null || (!Forced && noSightTime > 4f)) Acquire();
                 UpdateKneel();
+                // taktik degistirme: hedef yok, sarjor yarinin altinda, kosmuyor, yakindaki arkadas degistirmiyor
+                idleTime = Target == null ? idleTime + 0.2f : 0f;
+                if (!Reloading && idleTime > 1.2f && Ammo < magazineSize * tacticalReloadAt && !(unit.IsRunning && unit.Speed > 0.5f) && !MateReloading())
+                    StartReload(false);
             }
             kneelTime = WantKneel ? kneelTime + dt : 0f;
+            if (reloadT >= 0f) { reloadT += dt; if (reloadT >= reloadDur) FinishReload(); }
 
             bool running = unit.IsRunning && unit.Speed > 0.5f;   // IsRunning varista sifirlanmaz: hizla birlikte bak
-            canAim = Target != null && !running && !unit.Exiting;   // yururken de ates eder, kosarken etmez
+            canAim = Target != null && !running && !unit.Exiting && !Reloading;   // yururken de ates eder, kosarken etmez
             if (Target != null) TargetPoint = Vector3.Lerp(TargetPoint == Vector3.zero ? Target.AimPoint : TargetPoint, Target.AimPoint, 1f - Mathf.Exp(-12f * dt));
             // temas: kendi hedefim yoksa ve duruyorsam, catisan yakin arkadasin tehdidine donerim (menzile girince ates);
             // arkadan gelen olursa Acquire en yakin gorulene kilitler
@@ -230,6 +300,7 @@ namespace HordeDefence.Units
         {
             shotTimer -= dt;
             if (!Engaged || holder == null || holder.muzzle == null) { shotsLeft = 0; return; }
+            if (Ammo <= 0) { StartReload(true); return; }
             if (shotTimer > 0f) return;
             if (Dist(Target) > range) return;
             // namlu hedefe donuk ve nisan pozu tam degilse ates etmez
@@ -240,6 +311,7 @@ namespace HordeDefence.Units
             if (shotsLeft <= 0) shotsLeft = Random.Range(burst.x, burst.y + 1);
             Shoot(from);
             shotsLeft--;
+            if (--Ammo <= 0) { shotsLeft = 0; StartReload(true); return; }
             shotTimer = shotsLeft > 0 ? shotInterval : Random.Range(burstPause.x, burstPause.y);
         }
 
@@ -377,6 +449,7 @@ namespace HordeDefence.Units
         void OnDestroy()
         {
             if (blood != null) Destroy(blood.gameObject);
+            if (inst != null) inst.StatsChanged -= ApplyStats;
         }
     }
 }

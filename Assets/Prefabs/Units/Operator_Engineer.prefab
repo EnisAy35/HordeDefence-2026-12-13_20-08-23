@@ -433,8 +433,8 @@ MonoBehaviour:
   gripLeftAim: {fileID: 912285583495532650}
   butt: {fileID: 4478694114951015555}
   muzzle: {fileID: 9097868664449223873}
-  railRear: {x: 0, y: -0.032, z: 0.12}
-  railFront: {x: 0, y: -0.032, z: 0.31}
+  railRear: {x: 0, y: -0.04, z: 0.13}
+  railFront: {x: 0, y: -0.04, z: 0.21}
   armReach: 0.54
   unit: {fileID: 0}
   holdOffset: {x: 0.14, y: 0.21, z: 0.23}
@@ -520,13 +520,20 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::HordeDefence.Units.UnitCombat
   range: 30
-  damage: 18
-  shotInterval: 0.11
-  burst: {x: 2, y: 3}
+  damage: 22
+  shotInterval: 0.1
+  burst: {x: 2, y: 4}
   burstPause: {x: 0.5, y: 0.9}
   accuracyNear: 0.65
   accuracyFar: 0.28
   recoil: 1
+  magazineSize: 25
+  spareMagazines: -1
+  chamberRound: 1
+  reloadStyle: 0
+  reloadTime: 2.2
+  emptyReloadExtra: 0.4
+  tacticalReloadAt: 0.5
   flashMaterial: {fileID: 2100000, guid: 55689fe27a82ef5409496594d1528f28, type: 2}
   tracerMaterial: {fileID: 2100000, guid: 383d9c45935b5914094806dcd709d4e1, type: 2}
   bloodMaterial: {fileID: 2100000, guid: c92a13752b6483c42a3dd9a2f57b7066, type: 2}

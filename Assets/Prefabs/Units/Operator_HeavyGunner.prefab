@@ -346,8 +346,8 @@ MonoBehaviour:
   gripLeftAim: {fileID: 1463363965742304189}
   butt: {fileID: 657167905158489596}
   muzzle: {fileID: 2063903534203117688}
-  railRear: {x: 0, y: 0.02, z: 0.1}
-  railFront: {x: 0, y: 0.02, z: 0.5}
+  railRear: {x: 0, y: -0.03, z: 0.25}
+  railFront: {x: 0, y: -0.03, z: 0.39}
   armReach: 0.54
   unit: {fileID: 0}
   holdOffset: {x: 0.17, y: 0.17, z: 0.18}
@@ -440,6 +440,13 @@ MonoBehaviour:
   accuracyNear: 0.6
   accuracyFar: 0.25
   recoil: 1.25
+  magazineSize: 200
+  spareMagazines: -1
+  chamberRound: 0
+  reloadStyle: 1
+  reloadTime: 4.2
+  emptyReloadExtra: 0
+  tacticalReloadAt: 0.25
   flashMaterial: {fileID: 2100000, guid: 55689fe27a82ef5409496594d1528f28, type: 2}
   tracerMaterial: {fileID: 2100000, guid: 383d9c45935b5914094806dcd709d4e1, type: 2}
   bloodMaterial: {fileID: 2100000, guid: c92a13752b6483c42a3dd9a2f57b7066, type: 2}

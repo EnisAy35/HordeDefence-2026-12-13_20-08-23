@@ -78,14 +78,7 @@ public static class BuildTestArena
 
     static readonly Dictionary<string, Material> Mats = new Dictionary<string, Material>();
 
-    // ------------------------------------------------------------------ catisma ayarlari
-    static readonly Dictionary<string, (float range, float dmg, float interval, Vector2Int burst, Vector2 pause, float accN, float accF, float recoil)> SoldierWeapon =
-        new Dictionary<string, (float, float, float, Vector2Int, Vector2, float, float, float)>
-    {
-        { "Rifleman",    (35f, 20f, 0.10f, new Vector2Int(3, 4), new Vector2(0.45f, 0.8f), 0.70f, 0.30f, 1.0f) },
-        { "HeavyGunner", (40f, 16f, 0.08f, new Vector2Int(6, 9), new Vector2(0.6f, 1.0f),  0.60f, 0.25f, 1.25f) },
-        { "Engineer",    (30f, 18f, 0.11f, new Vector2Int(2, 3), new Vector2(0.5f, 0.9f),  0.65f, 0.28f, 1.0f) },
-    };
+    // ------------------------------------------------------------------ catisma ayarlari: WeaponDefs (silah verisi)
     // zombi turleri: (anahtar, can, hiz, hasar, saldiri bekleme, sendeleme olasiligi)
     static readonly (string key, float hp, float speed, float dmg, float cooldown, float flinch)[] ZombieTypes =
     {
@@ -157,9 +150,11 @@ public static class BuildTestArena
             var unit = go.AddComponent<UnitController>();   // UnitCombat'tan ONCE (RequireComponent ikinci kopya eklemesin)
             unit.unitType = c;
             var cb = go.AddComponent<UnitCombat>();
-            var st = SoldierWeapon[c];
+            var st = WeaponDefs[c];   // oyunda WeaponInstance'tan (ekler dahil) yeniden okunur
             cb.range = st.range; cb.damage = st.dmg; cb.shotInterval = st.interval;
             cb.burst = st.burst; cb.burstPause = st.pause; cb.accuracyNear = st.accN; cb.accuracyFar = st.accF; cb.recoil = st.recoil;
+            cb.magazineSize = st.mag; cb.chamberRound = st.chamber; cb.reloadStyle = st.style; cb.reloadTime = st.reload;
+            cb.emptyReloadExtra = st.emptyExtra; cb.tacticalReloadAt = st.tac;
             cb.flashMaterial = Fx.flash; cb.tracerMaterial = Fx.tracer; cb.bloodMaterial = Fx.blood;
             unit.walkSpeed = WalkSpeed; unit.runSpeed = RunSpeed; unit.tacticalSpeed = TacticalSpeed;
             unit.ghostPrefab = BuildGhost(model, avatar, controller, ghostMat, c, weapons);
@@ -1006,13 +1001,19 @@ public static class BuildTestArena
             go.name = "Mesh";
             go = rootGo;
             foreach (var r in go.GetComponentsInChildren<MeshRenderer>()) r.shadowCastingMode = ShadowCastingMode.On;
-            var setup = WeaponSetup[c];
-            Point(go.transform, "Grip_R", setup.gripR);
-            Point(go.transform, "Grip_L", setup.gripL);
-            Point(go.transform, "Muzzle", setup.muzzle);
-            // nisanda sol el sarjor yuvasinin onunde (kisa kol: omuz-bilek 0.57 m), dipcik ucu
-            Point(go.transform, "Grip_L_Aim", c == "HeavyGunner" ? new Vector3(0, 0.0f, 0.09f) : new Vector3(0, -0.03f, 0.13f));
-            Point(go.transform, "Butt", c == "HeavyGunner" ? new Vector3(0, 0.015f, -0.39f) : new Vector3(0, 0.012f, -0.325f));
+            // Blender ayni adli parcalara .001 ekler: ozgun adlari geri ver
+            foreach (var t in go.GetComponentsInChildren<Transform>())
+            {
+                int dot = t.name.LastIndexOf('.');
+                if (dot > 0 && int.TryParse(t.name.Substring(dot + 1), out _)) t.name = t.name.Substring(0, dot);
+            }
+            var wp = WeaponPts(c);
+            Point(go.transform, "Grip_R", wp["gripR"]);
+            Point(go.transform, "Grip_L", wp["gripL"]);
+            Point(go.transform, "Muzzle", wp["muzzle"]);
+            Point(go.transform, "Grip_L_Aim", wp["gripLAim"]);   // nisanda sol el (kisa kol)
+            Point(go.transform, "Butt", wp["butt"]);
+            SetupInstance(go, c, wp);
             var b = go.GetComponentInChildren<Renderer>().bounds;
             string pp = $"{WeaponPrefabDir}/Weapon_{c}.prefab";
             result[c] = PrefabUtility.SaveAsPrefabAsset(go, pp);
@@ -1020,6 +1021,84 @@ public static class BuildTestArena
             log.Add($"silah {c}: {pp} bounds min={b.min} max={b.max}");
         }
         return result;
+    }
+
+    // ---- silah verisi (gercek silahlara dayali; oyun dengesi icin hafif ayarli)
+    // (model, kalibre, menzil, hasar, atis arasi, seri, ara, isabet yakin/uzak, tepme, sarjor, namluda fisek, bicim, sure, bos ek, taktik oran)
+    static readonly Dictionary<string, (string model, string cal, float range, float dmg, float interval, Vector2Int burst, Vector2 pause,
+        float accN, float accF, float recoil, int mag, bool chamber, ReloadStyle style, float reload, float emptyExtra, float tac)> WeaponDefs =
+        new Dictionary<string, (string, string, float, float, float, Vector2Int, Vector2, float, float, float, int, bool, ReloadStyle, float, float, float)>
+    {
+        { "Rifleman",    ("M4A1",  "5.56x45 NATO", 35f, 20f, 0.085f, new Vector2Int(3, 4), new Vector2(0.45f, 0.8f), 0.70f, 0.30f, 1.0f,  30,  true,  ReloadStyle.Magazine, 2.1f, 0.35f, 0.5f) },
+        { "HeavyGunner", ("M249",  "5.56x45 NATO", 40f, 16f, 0.08f,  new Vector2Int(6, 9), new Vector2(0.6f, 1.0f),  0.60f, 0.25f, 1.25f, 200, false, ReloadStyle.BeltBox,  4.2f, 0f,    0.25f) },
+        { "Engineer",    ("UMP45", ".45 ACP",      30f, 22f, 0.1f,   new Vector2Int(2, 4), new Vector2(0.5f, 0.9f),  0.65f, 0.28f, 1.0f,  25,  true,  ReloadStyle.Magazine, 2.2f, 0.4f,  0.5f) },
+    };
+    const string WeaponDataDir = "Assets/Data/Weapons";
+
+    /// <summary>Blender'in yazdigi nokta tablosu (Unity silah uzayi): tutuslar, namlu, yuvalar, el noktalari.</summary>
+    static Dictionary<string, Vector3> WeaponPts(string cls)
+    {
+        string json = File.ReadAllText($"{WeaponDir}/WeaponPoints.json");
+        var d = new Dictionary<string, Vector3>();
+        // her silah blogu "cls": "<Sinif>" ile baslar; noktalar "name"/"p" ciftleri
+        var blocks = json.Split(new[] { "\"cls\":" }, System.StringSplitOptions.None);
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        foreach (var b in blocks)
+        {
+            if (!b.TrimStart().StartsWith($"\"{cls}\"")) continue;
+            string pts = b.Substring(0, b.Contains("\"parts\"") ? b.IndexOf("\"parts\"") : b.Length);
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(pts,
+                         "\"name\":\\s*\"(\\w+)\",\\s*\"p\":\\s*\\[\\s*([-0-9.eE]+),\\s*([-0-9.eE]+),\\s*([-0-9.eE]+)\\s*\\]"))
+                d[m.Groups[1].Value] = new Vector3(float.Parse(m.Groups[2].Value, inv), float.Parse(m.Groups[3].Value, inv), float.Parse(m.Groups[4].Value, inv));
+        }
+        return d;
+    }
+
+    static Transform Deep(Transform t, string name)
+    {
+        foreach (var c in t.GetComponentsInChildren<Transform>(true)) if (c.name == name) return c;
+        return null;
+    }
+
+    /// <summary>WeaponData varligi + WeaponInstance: ek yuvalari (varsayilan Att_* parcalari), sarjor/kapak, el noktalari.</summary>
+    static void SetupInstance(GameObject go, string cls, Dictionary<string, Vector3> wp)
+    {
+        Dir("Assets/Data"); Dir(WeaponDataDir);
+        var w = WeaponDefs[cls];
+        string dp = $"{WeaponDataDir}/WD_{w.model}.asset";
+        var data = AssetDatabase.LoadAssetAtPath<WeaponData>(dp);
+        if (data == null) { data = ScriptableObject.CreateInstance<WeaponData>(); AssetDatabase.CreateAsset(data, dp); }
+        data.displayName = w.model; data.caliber = w.cal;
+        data.range = w.range; data.damage = w.dmg; data.shotInterval = w.interval; data.burst = w.burst; data.burstPause = w.pause;
+        data.accuracyNear = w.accN; data.accuracyFar = w.accF; data.recoil = w.recoil;
+        data.magazineSize = w.mag; data.chamberRound = w.chamber; data.spareMagazines = -1;
+        data.reloadStyle = w.style; data.reloadTime = w.reload; data.emptyReloadExtra = w.emptyExtra; data.tacticalReloadAt = w.tac;
+        var slots = new List<AttachmentSlot>();
+        foreach (var kv in wp) if (kv.Key.StartsWith("Slot_") && System.Enum.TryParse(kv.Key.Substring(5), out AttachmentSlot sl)) slots.Add(sl);
+        data.slots = slots.ToArray();
+        EditorUtility.SetDirty(data);
+
+        var wi = go.AddComponent<WeaponInstance>();
+        wi.data = data;
+        var cover = Deep(go.transform, "FeedCover");
+        foreach (var sl in slots)
+        {
+            Point(go.transform, $"Slot_{sl}", wp[$"Slot_{sl}"]);
+            var mount = go.transform.Find($"Slot_{sl}");
+            if (cover != null && sl == AttachmentSlot.Optic) mount.SetParent(cover, true);   // M249 nisangahi kapak rayinda
+            var def = Deep(go.transform, $"Att_{(sl == AttachmentSlot.Magazine ? "-" : sl.ToString())}");
+            if (def != null) def.SetParent(mount, true);
+            wi.slots.Add(new WeaponInstance.Slot { slot = sl, mount = mount, defaultPart = def != null ? def.gameObject : null });
+        }
+        wi.magazine = Deep(go.transform, "Magazine") ?? Deep(go.transform, "AmmoBox");
+        wi.feedCover = cover;
+        Vector3 P(string k) => wp.TryGetValue(k, out var v) ? v : Vector3.zero;
+        wi.magGrip = wp.ContainsKey("magGrip") ? wp["magGrip"] : P("boxGrip");
+        wi.boltCatch = P("boltCatch");
+        // kurma kolu animasyonu yalniz UMP'de (M4 bossa surgu tutucuya basar)
+        wi.charge = cls == "Engineer" ? P("charge") : Vector3.zero;
+        wi.chargeBack = cls == "Engineer" ? P("chargeBack") : Vector3.zero;
+        wi.coverLatch = P("coverLatch"); wi.coverFront = P("coverFront"); wi.feedTray = P("feedTray");
     }
 
     static void Point(Transform parent, string name, Vector3 local)
@@ -1052,9 +1131,8 @@ public static class BuildTestArena
         h.gripLeftAim = w.transform.Find("Grip_L_Aim");
         h.butt = w.transform.Find("Butt");
         // nisanda sol elin kayacagi el kundagi hatti (arka -> on uc)
-        if (cls == "HeavyGunner") { h.railRear = new Vector3(0, 0.02f, 0.10f); h.railFront = new Vector3(0, 0.02f, 0.50f); }
-        else if (cls == "Engineer") { h.railRear = new Vector3(0, -0.032f, 0.12f); h.railFront = new Vector3(0, -0.032f, 0.31f); }
-        else { h.railRear = new Vector3(0, -0.032f, 0.12f); h.railFront = new Vector3(0, -0.032f, 0.40f); }
+        var wp = WeaponPts(cls);
+        h.railRear = wp["railRear"]; h.railFront = wp["railFront"];
         h.unit = ghostMat == null ? unit.GetComponent<UnitController>() : null;
         var s = WeaponSetup[cls];
         h.holdOffset = s.hold; h.holdEuler = s.holdEuler;
