@@ -66,6 +66,12 @@ namespace HordeDefence.Units
         void OnEnable() { if (!Active.Contains(this)) Active.Add(this); }
         void OnDisable() { Active.Remove(this); WantKneel = false; }
         float kneelHold, kneelTime;
+        /// <summary>Catisma hafizasi: son nisandan sonra 3 s (hedef degisimi, olum, sarjor degisimi arasinda duruş bozulmaz).</summary>
+        float contact;
+        Vector3 threatPos;
+        public bool InContact => contact > 0f;
+        /// <summary>Son tehdit noktasi (hedef yoksa en son hedefin yeri).</summary>
+        public Vector3 ThreatPos => threatPos;
 
         UnitController unit;
         WeaponHolder holder;
@@ -195,16 +201,20 @@ namespace HordeDefence.Units
         /// </summary>
         void UpdateKneel()
         {
+            // catisma hafizasi: anlik nisan kaybi (hedef oldu, yenisi araniyor, sarjor degisiyor) diz cokmeyi bozmaz
+            if (Engaged || (Health.Alive(Target) && Reloading)) { contact = 3f; threatPos = Target.transform.position; }
+            else contact -= 0.2f;
+            bool moving = unit.Speed > 0.5f || unit.Cover != null;
             bool inLane = false;
-            if (Engaged && unit.Cover == null && unit.Speed < 0.3f)
+            if (InContact && !moving)
             {
                 foreach (var f in Active)
-                    if (f != this && f.Engaged && f.unit.Speed < 0.5f && InLane(f, transform.position)) { inLane = true; break; }
+                    if (f != this && f.InContact && f.unit.Speed < 0.5f && f.unit.Cover == null && InLane(f, transform.position)) { inLane = true; break; }
                 // ates hatti: yakinda ayni yone ates eden arkadaslar varsa en ondeki diz coker, digerleri ustunden atar
                 if (!inLane) inLane = FrontOfLine();
             }
-            kneelHold = inLane ? 2f : kneelHold - 0.2f;
-            WantKneel = Engaged && kneelHold > 0f;
+            kneelHold = inLane ? 3f : kneelHold - 0.2f;
+            WantKneel = !moving && InContact && kneelHold > 0f;   // yurume emri ya da siper: hemen kalkar
         }
 
         /// <summary>
@@ -213,18 +223,18 @@ namespace HordeDefence.Units
         /// </summary>
         bool FrontOfLine()
         {
-            Vector3 dir = Target.transform.position - transform.position; dir.y = 0f;
+            Vector3 dir = threatPos - transform.position; dir.y = 0f;
             if (dir.sqrMagnitude < 0.01f) return false;
             dir.Normalize();
             bool others = false;
             foreach (var f in Active)
             {
-                if (f == this || !f.Engaged || f.unit.Speed > 0.5f || f.unit.Cover != null) continue;
+                if (f == this || !f.InContact || f.unit.Speed > 0.5f || f.unit.Cover != null) continue;
                 Vector3 rel = f.transform.position - transform.position;
                 if (Mathf.Abs(rel.y) > 1.5f) continue;
                 rel.y = 0f;
                 if (rel.magnitude > 2.5f) continue;
-                Vector3 fd = f.Target.transform.position - f.transform.position; fd.y = 0f;
+                Vector3 fd = f.threatPos - f.transform.position; fd.y = 0f;
                 if (Vector3.Angle(dir, fd) > 35f) continue;
                 others = true;
                 float ahead = Vector3.Dot(rel, dir);   // >0: arkadas benden onde
@@ -240,10 +250,10 @@ namespace HordeDefence.Units
 
         static bool InLane(UnitCombat f, Vector3 p)
         {
-            if (!Health.Alive(f.Target)) return false;
+            if (!f.InContact && !Health.Alive(f.Target)) return false;
             Vector3 from = f.transform.position;
             if (Mathf.Abs(p.y - from.y) > 1.5f) return false;   // farkli katlarda (sur ustu / zemin)
-            Vector3 d = f.Target.transform.position - from; d.y = 0f;
+            Vector3 d = (Health.Alive(f.Target) ? f.Target.transform.position : f.threatPos) - from; d.y = 0f;
             float len = d.magnitude;
             if (len < 1f) return false;
             d /= len;
