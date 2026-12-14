@@ -74,12 +74,33 @@ public static class BuildTestArena
     const float GateHalf = 3f, GateH = 2.8f, RampX = BuildX - 2.4f;
 
     static readonly Dictionary<string, Material> Mats = new Dictionary<string, Material>();
+
+    // ------------------------------------------------------------------ catisma ayarlari
+    static readonly Dictionary<string, (float range, float dmg, float interval, Vector2Int burst, Vector2 pause, float accN, float accF, float recoil)> SoldierWeapon =
+        new Dictionary<string, (float, float, float, Vector2Int, Vector2, float, float, float)>
+    {
+        { "Rifleman",    (35f, 20f, 0.10f, new Vector2Int(3, 4), new Vector2(0.45f, 0.8f), 0.70f, 0.30f, 1.0f) },
+        { "HeavyGunner", (40f, 16f, 0.08f, new Vector2Int(6, 9), new Vector2(0.6f, 1.0f),  0.60f, 0.25f, 1.25f) },
+        { "Engineer",    (30f, 18f, 0.11f, new Vector2Int(2, 3), new Vector2(0.5f, 0.9f),  0.65f, 0.28f, 1.0f) },
+    };
+    // zombi turleri: (anahtar, can, hiz, hasar, saldiri bekleme, sendeleme olasiligi)
+    static readonly (string key, float hp, float speed, float dmg, float cooldown, float flinch)[] ZombieTypes =
+    {
+        ("Walker", 180f, 0.6f, 15f, 0.8f, 0.35f),
+        ("Brute",  450f, 0.5f, 30f, 1.2f, 0.12f),
+        ("Female", 120f, 2.6f, 10f, 0.5f, 0.4f),
+    };
+    const string ZombieDir = "Assets/Art/Characters/Zombies";
+    const string ZombieControllerPath = "Assets/Art/Animations/AC_Zombie.controller";
+    const string FxDir = "Assets/Art/Materials/Fx";
+    static (Material flash, Material tracer, Material blood) Fx;
     static System.Random rng;
 
     public static string All()
     {
         var report = new List<string>();
         report.AddRange(Operators());
+        report.AddRange(Zombies());
         report.Add(Scene());
         return string.Join("\n", report);
     }
@@ -93,6 +114,7 @@ public static class BuildTestArena
         var ringMat = RingMaterial();
         var ghostMat = GhostMaterial();
         var weapons = Weapons(log);
+        Fx = FxMaterials();
         foreach (var c in Classes)
         {
             string fbx = $"{CharDir}/SK_Operator_{c}.fbx";
@@ -127,8 +149,15 @@ public static class BuildTestArena
             agent.stoppingDistance = 0.15f; agent.autoBraking = true;
             agent.obstacleAvoidanceType = ObstacleAvoidanceType.MedQualityObstacleAvoidance;
             Arm(go, c, weapons, null);
-            var unit = go.AddComponent<UnitController>();
+            var hp = go.AddComponent<Health>();
+            hp.team = Team.Soldier; hp.maxHp = 100f; hp.aimHeight = 1.3f;
+            var unit = go.AddComponent<UnitController>();   // UnitCombat'tan ONCE (RequireComponent ikinci kopya eklemesin)
             unit.unitType = c;
+            var cb = go.AddComponent<UnitCombat>();
+            var st = SoldierWeapon[c];
+            cb.range = st.range; cb.damage = st.dmg; cb.shotInterval = st.interval;
+            cb.burst = st.burst; cb.burstPause = st.pause; cb.accuracyNear = st.accN; cb.accuracyFar = st.accF; cb.recoil = st.recoil;
+            cb.flashMaterial = Fx.flash; cb.tracerMaterial = Fx.tracer; cb.bloodMaterial = Fx.blood;
             unit.walkSpeed = WalkSpeed; unit.runSpeed = RunSpeed;
             unit.ghostPrefab = BuildGhost(model, avatar, controller, ghostMat, c, weapons);
             var ring = new GameObject("SelectionRing");
@@ -144,6 +173,166 @@ public static class BuildTestArena
         }
         AssetDatabase.SaveAssets();
         return log;
+    }
+
+    // ------------------------------------------------------------------ zombiler
+    public static List<string> Zombies()
+    {
+        var log = new List<string>();
+        Dir(UnitMatDir); Dir(PrefabDir);
+        if (Fx.flash == null) Fx = FxMaterials();
+        var ctrl = BuildZombieAnimator(log);
+        if (ctrl == null) return log;
+        var ringMat = RingMaterial();
+        foreach (var z in ZombieTypes)
+        {
+            string fbx = $"{ZombieDir}/SK_Zombie_{z.key}.fbx";
+            string tex = $"{ZombieDir}/Textures/T_Zombie_{z.key}_BaseColor.png";
+            AssetDatabase.ImportAsset(tex, ImportAssetOptions.ForceUpdate);
+            AssetDatabase.ImportAsset(fbx, ImportAssetOptions.ForceUpdate);
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(fbx);
+            var avatar = AssetDatabase.LoadAssetAtPath<Avatar>(fbx);
+            if (model == null) { log.Add($"{z.key}: FBX yok"); continue; }
+            var mat = LitMat($"{UnitMatDir}/M_Zombie_{z.key}.mat", Color.white, 0.12f);
+            mat.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(tex));
+            EditorUtility.SetDirty(mat);
+
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(model);
+            go.name = $"Zombie_{z.key}";
+            foreach (var smr in go.GetComponentsInChildren<SkinnedMeshRenderer>()) { smr.sharedMaterial = mat; smr.updateWhenOffscreen = false; }
+            var anim = go.GetComponent<Animator>() ?? go.AddComponent<Animator>();
+            anim.avatar = avatar; anim.runtimeAnimatorController = ctrl;
+            anim.applyRootMotion = false;
+            anim.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
+            var col = go.AddComponent<CapsuleCollider>();
+            col.height = 1.8f; col.radius = 0.3f; col.center = new Vector3(0, 0.9f, 0);
+            var agent = go.AddComponent<NavMeshAgent>();
+            agent.radius = 0.32f; agent.height = 1.8f; agent.speed = z.speed;
+            agent.angularSpeed = 300f; agent.acceleration = z.speed > 1.5f ? 10f : 4f;
+            agent.stoppingDistance = 0.9f; agent.autoBraking = true;
+            agent.obstacleAvoidanceType = ObstacleAvoidanceType.LowQualityObstacleAvoidance;
+            agent.avoidancePriority = 60;
+            var hp = go.AddComponent<Health>();
+            hp.team = Team.Zombie; hp.maxHp = z.hp; hp.aimHeight = 1.2f;
+            var ai = go.AddComponent<ZombieAI>();
+            ai.moveSpeed = z.speed; ai.damage = z.dmg; ai.attackCooldown = z.cooldown; ai.flinchChance = z.flinch;
+            ai.impactTime = ZombieImpact;
+            string pp = $"{PrefabDir}/Zombie_{z.key}.prefab";
+            PrefabUtility.SaveAsPrefabAsset(go, pp);
+            Object.DestroyImmediate(go);
+            log.Add($"{z.key}: prefab={pp} avatarHuman={(avatar != null && avatar.isHuman)} hp={z.hp} speed={z.speed}");
+        }
+        AssetDatabase.SaveAssets();
+        return log;
+    }
+
+    /// <summary>Saldiri klibinde (Zombie_Attack) darbenin indigi an: elin govdeden en uzaga uzandigi kare.</summary>
+    static float ZombieImpact = 0.40f;   // olculdu: sol pence ~0.25, sag (asil) pence 0.40
+
+    static AnimatorController BuildZombieAnimator(List<string> log)
+    {
+        var clips = new Dictionary<string, AnimationClip>();
+        foreach (var g in AssetDatabase.FindAssets("t:AnimationClip", new[] { MixamoDir }))
+            foreach (var o in AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GUIDToAssetPath(g)))
+                if (o is AnimationClip mc && !mc.name.StartsWith("__") && mc.name.StartsWith("Zombie_")) clips[mc.name] = mc;
+        string[] need = { "Zombie_Idle_Loop", "Zombie_Walk_Loop", "Zombie_Run_Loop", "Zombie_Attack", "Zombie_Hit", "Zombie_DeathBack", "Zombie_DeathFwd" };
+        foreach (var n in need) if (!clips.ContainsKey(n)) { log.Add($"zombi klibi yok: {n} (Mixamo yerel kopya) - zombiler kurulmadi"); return null; }
+
+        AssetDatabase.DeleteAsset(ZombieControllerPath);
+        var ctrl = AnimatorController.CreateAnimatorControllerAtPath(ZombieControllerPath);
+        ctrl.AddParameter("Speed", AnimatorControllerParameterType.Float);
+        ctrl.AddParameter("Cycle", AnimatorControllerParameterType.Float);
+        ctrl.AddParameter("Attack", AnimatorControllerParameterType.Trigger);
+        ctrl.AddParameter("Hit", AnimatorControllerParameterType.Trigger);
+        ctrl.AddParameter("Dead", AnimatorControllerParameterType.Bool);
+        ctrl.AddParameter("DeathIdx", AnimatorControllerParameterType.Int);
+        var sm = ctrl.layers[0].stateMachine;
+
+        // yurume klibinin dogal hizi ~0.33 m/s: hizlandirilarak 0.6 m/s'ye
+        float walkV = Mathf.Max(0.1f, clips["Zombie_Walk_Loop"].averageSpeed.magnitude);
+        float runV = Mathf.Max(0.5f, clips["Zombie_Run_Loop"].averageSpeed.magnitude);
+        var loco = ctrl.CreateBlendTreeInController("Locomotion", out var tree, 0);
+        tree.blendType = BlendTreeType.Simple1D; tree.blendParameter = "Speed"; tree.useAutomaticThresholds = false;
+        tree.children = new[]
+        {
+            new ChildMotion { motion = clips["Zombie_Idle_Loop"], threshold = 0f, timeScale = 1f },
+            new ChildMotion { motion = clips["Zombie_Walk_Loop"], threshold = 0.6f, timeScale = 0.6f / walkV },
+            new ChildMotion { motion = clips["Zombie_Run_Loop"], threshold = runV, timeScale = 1f },
+        };
+        loco.cycleOffsetParameterActive = true; loco.cycleOffsetParameter = "Cycle";
+        sm.defaultState = loco;
+
+        var atk = sm.AddState("Attack"); atk.motion = clips["Zombie_Attack"]; atk.speed = 1.35f;
+        var ta = loco.AddTransition(atk); ta.AddCondition(AnimatorConditionMode.If, 0, "Attack");
+        ta.hasExitTime = false; ta.duration = 0.15f;
+        var tb = atk.AddTransition(loco); tb.hasExitTime = true; tb.exitTime = 0.9f; tb.duration = 0.25f;
+
+        var hit = sm.AddState("Hit"); hit.motion = clips["Zombie_Hit"]; hit.speed = 1.25f;
+        var th = loco.AddTransition(hit); th.AddCondition(AnimatorConditionMode.If, 0, "Hit");
+        th.hasExitTime = false; th.duration = 0.1f;
+        var tbh = hit.AddTransition(loco); tbh.hasExitTime = true; tbh.exitTime = 0.55f; tbh.duration = 0.35f;
+
+        for (int i = 0; i < 2; i++)
+        {
+            var d = sm.AddState(i == 0 ? "DeathBack" : "DeathFwd");
+            d.motion = clips[i == 0 ? "Zombie_DeathBack" : "Zombie_DeathFwd"];
+            var td = sm.AddAnyStateTransition(d);
+            td.AddCondition(AnimatorConditionMode.If, 0, "Dead");
+            td.AddCondition(AnimatorConditionMode.Equals, i, "DeathIdx");
+            td.hasExitTime = false; td.duration = 0.15f; td.canTransitionToSelf = false;
+        }
+        EditorUtility.SetDirty(ctrl);
+        log.Add($"zombi animator={ZombieControllerPath} walkV={walkV:F2} runV={runV:F2} darbe={ZombieImpact:F2}");
+        return ctrl;
+    }
+
+    /// <summary>Namlu alevi / iz mermisi (toplamali) ve kan (alfa) icin URP parcacik materyalleri + yumusak nokta dokusu.</summary>
+    static (Material, Material, Material) FxMaterials()
+    {
+        Dir(FxDir);
+        string texPath = $"{FxDir}/T_SoftDot.png";
+        if (!File.Exists(texPath))
+        {
+            const int N = 64;
+            var t = new Texture2D(N, N, TextureFormat.RGBA32, false);
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    float dx = (x + 0.5f) / N * 2f - 1f, dy = (y + 0.5f) / N * 2f - 1f;
+                    float a = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy));
+                    a = a * a * (3f - 2f * a);
+                    t.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
+            File.WriteAllBytes(texPath, t.EncodeToPNG());
+            Object.DestroyImmediate(t);
+            AssetDatabase.ImportAsset(texPath);
+            var ti = (TextureImporter)AssetImporter.GetAtPath(texPath);
+            ti.alphaIsTransparency = true; ti.wrapMode = TextureWrapMode.Clamp; ti.mipmapEnabled = false;
+            ti.SaveAndReimport();
+        }
+        var dot = AssetDatabase.LoadAssetAtPath<Texture2D>(texPath);
+        Material P(string name, Color c, bool additive)
+        {
+            string path = $"{FxDir}/{name}.mat";
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null) { m = new Material(Shader.Find("Universal Render Pipeline/Particles/Unlit")); AssetDatabase.CreateAsset(m, path); }
+            m.SetFloat("_Surface", 1f);
+            m.SetFloat("_Blend", additive ? 2f : 0f);
+            m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            m.SetFloat("_DstBlend", (float)(additive ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
+            m.SetFloat("_ZWrite", 0f);
+            m.SetFloat("_Cull", 0f);
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.renderQueue = (int)RenderQueue.Transparent;
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.SetTexture("_BaseMap", dot);
+            m.SetColor("_BaseColor", c);
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+        return (P("M_MuzzleFlash", new Color(1f, 0.72f, 0.35f, 1f) * 2.2f, true),
+                P("M_Tracer", new Color(1f, 0.85f, 0.55f, 1f) * 1.6f, true),
+                P("M_Blood", new Color(0.45f, 0.03f, 0.02f, 1f), false));
     }
 
     // ------------------------------------------------------------------ sahne
@@ -374,6 +563,22 @@ public static class BuildTestArena
             if (Classes[i] == "Rifleman") squad.leader = uc;       // tim lideri: tufekci
         }
 
+        // Zombiler: sokakta bekler (idle); asker gorup ates edince ya da yaklasinca saldirir
+        var zgroup = new GameObject("Zombies").transform;
+        var zPrefabs = new List<GameObject>();
+        foreach (var z in ZombieTypes)
+        {
+            var zp = AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabDir}/Zombie_{z.key}.prefab");
+            if (zp != null) zPrefabs.Add(zp);
+        }
+        Vector3[] zPos = { new Vector3(-5f, 0, -24f), new Vector3(2.5f, 0, -30f), new Vector3(7f, 0, -21f) };
+        float[] zYaw = { 20f, -10f, 160f };
+        for (int i = 0; i < zPrefabs.Count && i < zPos.Length; i++)
+        {
+            var zi = (GameObject)PrefabUtility.InstantiatePrefab(zPrefabs[i], zgroup);
+            zi.transform.SetPositionAndRotation(zPos[i], Quaternion.Euler(0, zYaw[i], 0));
+        }
+
         // Kameralar: RTS (ana) + yakin plan (onizleme)
         var cam = new GameObject("RTS_Camera", typeof(Camera), typeof(AudioListener)).GetComponent<Camera>();
         cam.tag = "MainCamera";
@@ -395,6 +600,8 @@ public static class BuildTestArena
         // RTS kontrol (Men of War tarzi secim + komut)
         var rts = new GameObject("RTS_Controls").AddComponent<SelectionManager>();
         rts.cam = cam;
+        var spawner = rts.gameObject.AddComponent<ZombieSpawner>();
+        spawner.cam = cam; spawner.prefabs = zPrefabs.ToArray();
 
         // HUD: sol alt tim paneli + lider isareti (uGUI, Screen Space Overlay)
         var es = new GameObject("EventSystem", typeof(UnityEngine.EventSystems.EventSystem),
@@ -617,6 +824,22 @@ public static class BuildTestArena
             outC.hasExitTime = false; outC.duration = 0.3f;
         }
         else log.Add("WallCover klibi yok (Mixamo yerel kopya): duvara yaslanma devre disi");
+        // Olum (Mixamo Death): her durumdan, donus vb. AnyState gecislerinden once
+        if (clips.TryGetValue("Mx:Death", out var deathClip))
+        {
+            ctrl.AddParameter("Dead", AnimatorControllerParameterType.Bool);
+            var sm = ctrl.layers[0].stateMachine;
+            foreach (var t in sm.anyStateTransitions) t.AddCondition(AnimatorConditionMode.IfNot, 0, "Dead");
+            var dead = sm.AddState("Death");
+            dead.motion = deathClip;
+            var dIn = sm.AddAnyStateTransition(dead);
+            dIn.AddCondition(AnimatorConditionMode.If, 0, "Dead");
+            dIn.hasExitTime = false; dIn.duration = 0.2f; dIn.canTransitionToSelf = false;
+            var any = new List<AnimatorStateTransition>(sm.anyStateTransitions);
+            any.Remove(dIn); any.Insert(0, dIn);
+            sm.anyStateTransitions = any.ToArray();
+        }
+        else log.Add("Death klibi yok: asker olum animasyonu kapali");
         // IK (silah tutusu) + parmak kavrama katmani
         var layers = ctrl.layers;
         layers[0].iKPass = true;

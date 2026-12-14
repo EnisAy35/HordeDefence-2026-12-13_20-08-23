@@ -15,6 +15,9 @@ namespace HordeDefence.Units
     public class UnitController : MonoBehaviour
     {
         public static readonly List<UnitController> All = new List<UnitController>();
+        // Domain reload kapali (hizli Play): statik liste onceki oturumdan kalmasin
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() { All.Clear(); }
         static readonly int SpeedHash = Animator.StringToHash("Speed");
         static readonly int CrouchHash = Animator.StringToHash("Crouch");
 
@@ -56,6 +59,9 @@ namespace HordeDefence.Units
         float peekHold;
         /// <summary>Yandan bakarken gidecegi nokta (komsu askerler bu noktaya girmez).</summary>
         public Vector3 PeekTarget { get; private set; }
+        /// <summary>Kilitli hedef (UnitCombat yazar): durgunken govde ona doner.</summary>
+        public Transform FaceTarget { get; set; }
+        public bool IsDead { get; private set; }
         const float BodyGap = 0.75f;   // iki asker govdesi arasi en az mesafe
 
         /// <summary>Siperin bir yaninda (side -1/+1) diger askerlere carpmadan ne kadar kayilabilir.</summary>
@@ -112,10 +118,39 @@ namespace HordeDefence.Units
             agent = GetComponent<NavMeshAgent>();
             avoidType = agent.obstacleAvoidanceType; avoidPrio = agent.avoidancePriority;
             animator = GetComponentInChildren<Animator>();
+            combat = GetComponent<UnitCombat>();
+            var hp = GetComponent<Combat.Health>();
+            if (hp != null) hp.Died += OnDied;
             SetSelected(false);
         }
 
-        void OnEnable() => All.Add(this);
+        UnitCombat combat;
+
+        /// <summary>Asker oldu: olum animasyonu, silah yere duser, secimden ve komutlardan cikar.</summary>
+        void OnDied(GameObject source)
+        {
+            IsDead = true;
+            SetSelected(false);
+            LeaveCover();
+            exiting = false;
+            if (agent.isOnNavMesh) agent.ResetPath();
+            agent.enabled = false;
+            foreach (var c in GetComponents<Collider>()) c.enabled = false;
+            if (animator != null)
+            {
+                foreach (var p in animator.parameters) if (p.name == "Dead") animator.SetBool("Dead", true);
+                animator.SetFloat(SpeedHash, 0f);
+            }
+            var wh = GetComponent<WeaponHolder>();
+            if (wh != null) wh.Drop();
+            // olum klibi one duser: one bos yer yoksa (siper duvari) bedeni bos tarafa cevir
+            Vector3 fall = Combat.Health.FreeFallDir(transform, transform.forward);
+            StartCoroutine(TurnTo(Quaternion.LookRotation(fall, Vector3.up), 0.3f));
+            if (combat != null) combat.enabled = false;
+            enabled = false;   // All listesinden cikar
+        }
+
+        void OnEnable() { if (!All.Contains(this)) All.Add(this); }
         void OnDisable() { All.Remove(this); LeaveCover(); }
 
         public void SetSelected(bool on)
@@ -125,9 +160,22 @@ namespace HordeDefence.Units
             if (ghost != null) ghost.SetActive(on);
         }
 
+        System.Collections.IEnumerator TurnTo(Quaternion goal, float time)
+        {
+            var from = transform.rotation;
+            for (float t = 0f; t < time; t += Time.deltaTime)
+            {
+                transform.rotation = Quaternion.Slerp(from, goal, Mathf.SmoothStep(0f, 1f, t / time));
+                yield return null;
+            }
+            transform.rotation = goal;
+        }
+
         /// <summary>Serbest hareket: varsa siperi birakir.</summary>
         public void MoveTo(Vector3 destination, bool run)
         {
+            if (IsDead) return;
+            if (combat != null) combat.ClearTarget();   // yeni emir: kilit birakilir
             bool fromWall = WallCovered && hasExit;
             LeaveCover();
             if (fromWall || exiting) StartExit(destination, run);
@@ -137,7 +185,8 @@ namespace HordeDefence.Units
         /// <summary>Siper noktasina git; varinca tehdide don ve siper yuksekligine gore comel.</summary>
         public void TakeCover(CoverPoint point, bool run)
         {
-            if (point == null) return;
+            if (point == null || IsDead) return;
+            if (combat != null) combat.ClearTarget();
             bool fromWall = WallCovered && hasExit;
             LeaveCover();
             cover = point;
@@ -149,6 +198,8 @@ namespace HordeDefence.Units
 
         public void Stop()
         {
+            if (IsDead) return;
+            if (combat != null) combat.ClearTarget();
             if (agent.isOnNavMesh) agent.ResetPath();
             if (cover != null && !InCover) LeaveCover();
         }
@@ -245,6 +296,20 @@ namespace HordeDefence.Units
                     stepDrive = Mathf.Max(stepDrive, Mathf.Min(turnRate * 0.008f, 1.1f));
                 }
                 UpdatePeek();
+            }
+
+            else if (FaceTarget != null && !exiting && agent.velocity.magnitude < 0.3f && (!agent.hasPath || agent.remainingDistance < 0.3f))
+            {
+                // serbest dururken kilitli hedefe don (donus klibi TurnRate ile otomatik oynar)
+                Vector3 to = FaceTarget.position - transform.position; to.y = 0f;
+                if (to.sqrMagnitude > 0.01f)
+                {
+                    agent.updateRotation = false;
+                    var face = Quaternion.LookRotation(to.normalized, Vector3.up);
+                    float err = Quaternion.Angle(transform.rotation, face);
+                    float rate = Mathf.Lerp(40f, 190f, Mathf.InverseLerp(5f, 60f, err));
+                    transform.rotation = Quaternion.RotateTowards(transform.rotation, face, rate * Time.deltaTime);
+                }
             }
 
             if (animator == null) return;
