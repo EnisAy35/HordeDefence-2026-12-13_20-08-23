@@ -1458,7 +1458,7 @@ MonoBehaviour:
   pocketOffset: {x: -0.05, y: 0.03, z: 0.07}
   aimLean: 10
   blade: 22
-  cheekDrop: 32
+  cheekDrop: 18
   pitchCover: 3
   pitchWalk: 10
   pitchIdle: 16

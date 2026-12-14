@@ -283,7 +283,7 @@ namespace HordeDefence.Units
             // yana kayarken yan adim (Mixamo strafe); comelikken (kose) normal adim
             if (hasStrafe)
             {
-                bool strafing = Mathf.Abs(peekVel) > 0.08f && !animator.GetBool(CrouchHash);
+                bool strafing = Mathf.Abs(peekVel) > 0.08f;   // ayakta: strafe, comelik (kose): comelik yan adim
                 animator.SetBool(StrafingHash, strafing);
                 animator.SetFloat(SideHash, Mathf.Clamp(peekVel / 0.8f, -1f, 1f), 0.1f, Time.deltaTime);
                 if (strafing) stepDrive = 0f;

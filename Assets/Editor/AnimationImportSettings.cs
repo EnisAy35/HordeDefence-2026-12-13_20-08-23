@@ -50,6 +50,9 @@ namespace HordeDefence.EditorTools
                     // clip.averageSpeed boylece dogal hizi verir
                     c.lockRootPositionXZ = false;
                 }
+                // Mixamo (X Bot, FBX for Unity) klipleri kok yonune gore 180 derece ters gelir: cover klipleri haric
+                // (onlar kendi olculmus yonleriyle kullaniliyor) govdeyi koke hizala
+                if (mixamo && !file.StartsWith("Cover_")) c.rotationOffset = 180f;
                 if (mixamo && file.Contains("Emerge"))
                 {
                     // siperden cikis: kok hareketi gercek (root motion), UnitController agent'a uygular
