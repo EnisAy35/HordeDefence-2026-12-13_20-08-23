@@ -426,6 +426,7 @@ MonoBehaviour:
   unitType: Rifleman
   walkSpeed: 2
   runSpeed: 4.2
+  tacticalSpeed: 1.5
   selectionRing: {fileID: 504976891857797154}
   ghostPrefab: {fileID: 5862395593899182120, guid: 37b2f2454e4adc14aa1a42c54064e055, type: 3}
   exitDuration: 1.15

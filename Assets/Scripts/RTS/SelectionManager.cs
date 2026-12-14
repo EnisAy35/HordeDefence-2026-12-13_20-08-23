@@ -260,7 +260,26 @@ namespace HordeDefence.RTS
             foreach (var g in previewGhosts.Values) if (g != null && g.activeSelf) g.SetActive(false);
         }
 
-        /// <summary>Hedef etrafinda sirali (kare) dizilis; birlik merkezine gore yonlenir.</summary>
+        /// <summary>
+        /// CQB gozetleme yonleri (emir yonune gore derece): once on capraz ikili, sonra arka, sonra yanlar,
+        /// tim buyudukce tam on, arka caprazlar... 1 kisi: on. 2: on + arka. 3: iki on capraz + arka. 4: + sol. 5: + sag.
+        /// </summary>
+        static readonly float[] SectorOrder = { -30f, 30f, 180f, -90f, 90f, 0f, -150f, 150f, -60f, 60f, -120f, 120f };
+
+        public static float[] Sectors(int n)
+        {
+            if (n <= 1) return new[] { 0f };
+            if (n == 2) return new[] { 0f, 180f };
+            var r = new float[n];
+            for (int i = 0; i < n; i++) r[i] = SectorOrder[i % SectorOrder.Length];
+            return r;
+        }
+
+        /// <summary>
+        /// Tim (CQB) dizilisi: onu kollayanlar onde, yanlari kollayanlar ortada (sol/sag kolda), arka emniyet en arkada;
+        /// iki kol halinde, sira araligi formationSpacing*1.35. Asker sayisi buyudukce sira eklenir.
+        /// Yururken herkes kendi yonunu kollar (taktik yuruyus); varinca o yone doner.
+        /// </summary>
         void Formation(List<UnitController> group, Vector3 point, bool run)
         {
             int n = group.Count;
@@ -268,24 +287,73 @@ namespace HordeDefence.RTS
             foreach (var u in group) centre += u.transform.position;
             centre /= n;
             Vector3 fwd = point - centre; fwd.y = 0;
-            if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward;
-            fwd.Normalize();
+            if (fwd.sqrMagnitude < 0.01f) fwd = group[0].transform.forward;
+            fwd.y = 0; fwd.Normalize();
             Vector3 right = Vector3.Cross(Vector3.up, fwd);
-            int cols = Mathf.CeilToInt(Mathf.Sqrt(n));
 
-            // en yakin askeri en yakin slota: basit sirali atama (sagdan sola projeksiyona gore)
-            var order = new List<UnitController>(group);
-            order.Sort((x, y) => Vector3.Dot(x.transform.position, right).CompareTo(Vector3.Dot(y.transform.position, right)));
-            for (int i = 0; i < n; i++)
+            // yuvalar: (yanal x, ileri z, sektor)
+            var sectors = Sectors(n);
+            var front = new List<float>(); var flank = new List<float>(); var rear = new List<float>();
+            foreach (var a in sectors)
             {
-                int row = i / cols, col = i % cols;
-                int inRow = Mathf.Min(cols, n - row * cols);
-                Vector3 slot = point + right * ((col - (inRow - 1) * 0.5f) * formationSpacing) - fwd * (row * formationSpacing);
-                if (NavMesh.SamplePosition(slot, out var hit, 2f, NavMesh.AllAreas)) slot = hit.position;
-                order[i].MoveTo(slot, run);
+                float m = Mathf.Abs(a);
+                if (m <= 60f) front.Add(a); else if (m < 135f) flank.Add(a); else rear.Add(a);
+            }
+            float row = formationSpacing * 1.35f, file = formationSpacing * 0.7f;
+            var slots = new List<(float x, float z, float sector)>();
+            float z = 0f;
+            void Row(List<float> secs)
+            {
+                secs.Sort((a, b) => Norm(a).CompareTo(Norm(b)));   // soldan saga
+                for (int i = 0; i < secs.Count; i++)
+                    slots.Add(((i - (secs.Count - 1) * 0.5f) * file * 2f / Mathf.Max(1, secs.Count - 1) * (secs.Count > 1 ? 1f : 0f), z, secs[i]));
+                z -= row;
+            }
+            // sol ve sag kollar ayni sirada (biri solda biri sagda)
+            for (int i = 0; i < front.Count; i += 2) Row(front.GetRange(i, Mathf.Min(2, front.Count - i)));
+            var left = flank.FindAll(a => a < 0); var rightF = flank.FindAll(a => a > 0);
+            for (int i = 0; i < Mathf.Max(left.Count, rightF.Count); i++)
+            {
+                var pair = new List<float>();
+                if (i < left.Count) pair.Add(left[i]);
+                if (i < rightF.Count) pair.Add(rightF[i]);
+                Row(pair);
+            }
+            for (int i = 0; i < rear.Count; i += 2) Row(rear.GetRange(i, Mathf.Min(2, rear.Count - i)));
+            // tek kisilik siralar kolda kalsin: yanlar kendi tarafina
+            for (int i = 0; i < slots.Count; i++)
+            {
+                var sl = slots[i];
+                if (Mathf.Abs(sl.x) < 0.01f && Mathf.Abs(sl.sector) > 60f && Mathf.Abs(sl.sector) < 135f)
+                    slots[i] = (Mathf.Sign(sl.sector) * file, sl.z, sl.sector);
+            }
+            // dizilisin ortasi tiklanan noktaya
+            float zMid = 0f; foreach (var sl in slots) zMid += sl.z; zMid /= slots.Count;
+
+            // en ondeki asker en on yuvaya; ayni sirada soldan saga (yollar kesismesin)
+            var units = new List<UnitController>(group);
+            units.Sort((a, b) => Vector3.Dot(b.transform.position, fwd).CompareTo(Vector3.Dot(a.transform.position, fwd)));
+            int k = 0;
+            while (k < slots.Count)
+            {
+                int j = k; while (j < slots.Count && Mathf.Approximately(slots[j].z, slots[k].z)) j++;
+                var rowSlots = slots.GetRange(k, j - k); rowSlots.Sort((a, b) => a.x.CompareTo(b.x));
+                var rowUnits = units.GetRange(k, j - k);
+                rowUnits.Sort((a, b) => Vector3.Dot(a.transform.position, right).CompareTo(Vector3.Dot(b.transform.position, right)));
+                for (int i = 0; i < rowSlots.Count; i++)
+                {
+                    var sl = rowSlots[i];
+                    Vector3 pos = point + right * sl.x + fwd * (sl.z - zMid);
+                    if (NavMesh.SamplePosition(pos, out var hit, 2f, NavMesh.AllAreas)) pos = hit.position;
+                    rowUnits[i].SetSector(sl.sector, fwd, n >= 2 && !run);
+                    rowUnits[i].MoveTo(pos, run);
+                }
+                k = j;
             }
             MoveMarker.Spawn(point, run ? new Color(1f, 0.75f, 0.25f, 1f) : new Color(0.5f, 0.95f, 0.45f, 1f));
         }
+
+        static float Norm(float a) { a = Mathf.Repeat(a + 180f, 360f) - 180f; return a; }
 
         UnitController UnitUnderCursor(Vector2 mp)
         {

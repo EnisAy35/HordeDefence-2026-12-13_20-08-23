@@ -415,6 +415,7 @@ MonoBehaviour:
   unitType: HeavyGunner
   walkSpeed: 2
   runSpeed: 4.2
+  tacticalSpeed: 1.5
   selectionRing: {fileID: 2604802747665006181}
   ghostPrefab: {fileID: 7442397031497226834, guid: c084e2c4bdb3c4841af76d81f47fe5d7, type: 3}
   exitDuration: 1.15

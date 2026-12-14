@@ -502,6 +502,7 @@ MonoBehaviour:
   unitType: Engineer
   walkSpeed: 2
   runSpeed: 4.2
+  tacticalSpeed: 1.5
   selectionRing: {fileID: 300885263334973872}
   ghostPrefab: {fileID: 6519821476558614761, guid: 1ce6eafd23b29034f88dae631a3330ff, type: 3}
   exitDuration: 1.15
