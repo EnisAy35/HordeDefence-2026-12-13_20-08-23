@@ -237,7 +237,10 @@ public static class BuildTestArena
         for (float x = -BuildX + 0.5f; x <= BuildX - 0.4f; x += 3f)
         {
             Box("Merlon", wall, new Vector3(x, WallTop + ParapetH + 0.38f, pz), new Vector3(1.0f, 0.68f, ParapetT), concrete);
-            Cover(covers, new Vector3(x, WallTop, coverZ), CoverHeight.High);
+            // mazgal disi 1 m genis, iki kisilik: soldaki asker soldan, sagdaki sagdan kayip bakar
+            // (siper -Z'ye bakar: askerin solu dunya +X)
+            var hl = Cover(covers, new Vector3(x + 0.32f, WallTop, coverZ), CoverHeight.High); hl.peekLeft = 0.45f;
+            var hr = Cover(covers, new Vector3(x - 0.32f, WallTop, coverZ), CoverHeight.High); hr.peekRight = 0.45f;
             if (x + 1.5f < BuildX - 0.5f) Cover(covers, new Vector3(x + 1.5f, WallTop, coverZ), CoverHeight.Low);
         }
         // duvar ustu projektorler (koselerde)
@@ -256,6 +259,14 @@ public static class BuildTestArena
             j.transform.rotation = Quaternion.Euler(0, R(-12, 12), 0);
         }
         // ussun icinde ikinci hat: kum torbasi mevzileri + kapi arkasi siper
+        // Kose siperleri: kapi gecidinin ic koseleri; asker duvar koseninin arkasindan gecide dogru egilip bakar
+        foreach (int s in new[] { -1, 1 })
+        {
+            var cc = Cover(covers, new Vector3(s * (GateHalf + 0.45f), 0, WallBack + 0.5f), CoverHeight.High);
+            cc.name = "Cover_Corner";
+            // tehdit -Z: askerin sagi dunya -X. +x kosesindeki asker saga (gecide), -x kosesindeki sola bakar
+            if (s > 0) cc.peekRight = 0.75f; else cc.peekLeft = 0.75f;
+        }
         SandbagNest(wall, covers, new Vector3(-7, 0, 13), 1.7f, sand);
         SandbagNest(wall, covers, new Vector3(7, 0, 13), 1.7f, sand);
         SandbagLine(wall, covers, new Vector3(0, 0, 6.5f), 5.5f, sand);
@@ -668,12 +679,13 @@ public static class BuildTestArena
         }
     }
 
-    static void Cover(Transform parent, Vector3 pos, CoverHeight h)
+    static CoverPoint Cover(Transform parent, Vector3 pos, CoverHeight h, float yaw = 180f)
     {
         var go = new GameObject(h == CoverHeight.Low ? "Cover_Low" : "Cover_High");
         go.transform.SetParent(parent, false);
-        go.transform.SetPositionAndRotation(pos, Quaternion.Euler(0, 180, 0));   // tehdit -Z (zombi tarafi)
-        go.AddComponent<CoverPoint>().height = h;
+        go.transform.SetPositionAndRotation(pos, Quaternion.Euler(0, yaw, 0));   // varsayilan tehdit -Z (zombi tarafi)
+        var cp = go.AddComponent<CoverPoint>(); cp.height = h;
+        return cp;
     }
 
     /// <summary>Tehdide (-Z) bakan yay seklinde kum torbasi mevzisi, arkasinda 3 siper noktasi.</summary>

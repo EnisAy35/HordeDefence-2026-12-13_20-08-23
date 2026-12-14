@@ -39,6 +39,11 @@ namespace HordeDefence.Units
         public bool InCover { get; private set; }
         /// <summary>Anlik yer hizi (m/s).</summary>
         public float Speed => agent != null ? agent.velocity.magnitude : 0f;
+        /// <summary>Yandan bakma: -1 tam sola, +1 tam saga egilmis, 0 siperin arkasinda.</summary>
+        public float PeekLean { get; private set; }
+
+        float peekOffset, peekVel, peekTimer; int peekSide;
+        float stepDrive;   // yerinde donus / yana kayma sirasinda bacaklara adim attirmak icin sahte hiz
 
         void Awake()
         {
@@ -95,6 +100,7 @@ namespace HordeDefence.Units
             if (cover != null && cover.occupant == this) cover.occupant = null;
             cover = null;
             InCover = false;
+            peekSide = 0; peekOffset = 0f; peekVel = 0f; PeekLean = 0f;
             if (animator != null) animator.SetBool(CrouchHash, false);
             DestroyGhost();
         }
@@ -121,20 +127,56 @@ namespace HordeDefence.Units
             {
                 InCover = true;
                 agent.updateRotation = false;
+                agent.ResetPath();   // hedefte kalip geri cekmesin: yandan bakma kaymasi agent.Move ile
+                peekSide = 0; peekOffset = 0f; peekVel = 0f; peekTimer = Random.Range(1.2f, 2.5f);
                 DestroyGhost();
                 // CQB: siperde ayakta nisan alip kolacan (WeaponHolder). Comelme ileride ates altinda kullanilacak.
                 if (animator != null) animator.SetBool(CrouchHash, false);
             }
             if (InCover && cover != null)
             {
+                // yumusak donus: hizli baslar, sona dogru yavaslar
                 var face = Quaternion.LookRotation(cover.Facing, Vector3.up);
-                transform.rotation = Quaternion.RotateTowards(transform.rotation, face, 540f * Time.deltaTime);
+                var before = transform.rotation;
+                transform.rotation = Quaternion.Slerp(before, face, 1f - Mathf.Exp(-5f * Time.deltaTime));
+                float turnRate = Quaternion.Angle(before, transform.rotation) / Mathf.Max(Time.deltaTime, 1e-4f);
+                stepDrive = Mathf.Max(stepDrive, Mathf.Min(turnRate * 0.008f, 1.1f));
+                UpdatePeek();
             }
 
             if (animator == null) return;
-            float target = agent.velocity.magnitude;
-            animSpeed = Mathf.MoveTowards(animSpeed, target, 14f * Time.deltaTime);
-            animator.SetFloat(SpeedHash, animSpeed);
+            // yerde kaymasin: donerken ve yana kayarken yuruyus adimi oynat
+            float target = Mathf.Max(agent.velocity.magnitude, stepDrive);
+            stepDrive = 0f;
+            animSpeed = Mathf.MoveTowards(animSpeed, target, 9f * Time.deltaTime);
+            animator.SetFloat(SpeedHash, animSpeed, 0.1f, Time.deltaTime);
+        }
+
+        /// <summary>
+        /// Yuksek siperde/koside: belli araliklarla yana kayip (sol/sag) egilerek disari bakar, sonra geri cekilir.
+        /// Kayma NavMeshAgent.Move ile (NavMesh disina cikmaz); egilme ve nisan WeaponHolder'da.
+        /// </summary>
+        void UpdatePeek()
+        {
+            if (!cover.CanPeek) { PeekLean = 0f; return; }
+            peekTimer -= Time.deltaTime;
+            if (peekTimer <= 0f)
+            {
+                if (peekSide == 0)
+                {
+                    bool l = cover.peekLeft > 0f, r = cover.peekRight > 0f;
+                    peekSide = l && r ? (Random.value < 0.5f ? -1 : 1) : (r ? 1 : -1);
+                    peekTimer = Random.Range(3.5f, 7f);
+                }
+                else { peekSide = 0; peekTimer = Random.Range(2f, 4.5f); }
+            }
+            float goal = peekSide > 0 ? cover.peekRight : peekSide < 0 ? -cover.peekLeft : 0f;
+            float prev = peekOffset;
+            peekOffset = Mathf.SmoothDamp(peekOffset, goal, ref peekVel, 0.6f, 1.1f);
+            stepDrive = Mathf.Max(stepDrive, Mathf.Min(Mathf.Abs(peekVel) * 1.8f, 1.1f));
+            if (agent.isOnNavMesh) agent.Move(cover.transform.right * (peekOffset - prev));
+            float max = Mathf.Max(cover.peekLeft, cover.peekRight, 0.01f);
+            PeekLean = Mathf.Clamp(peekOffset / max, -1f, 1f);
         }
     }
 }

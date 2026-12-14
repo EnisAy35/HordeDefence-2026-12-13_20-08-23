@@ -76,6 +76,9 @@ namespace HordeDefence.Units
         Animator animator;
         Hand right, left;
         float crouchBlend, aimBlend, scanYaw, pitch, seed;
+        float aimVel, yawVel, pitchVel;
+        [Tooltip("Yandan bakarken govdenin o tarafa yatmasi (derece)")]
+        public float peekRoll = 13f;
         Transform shR, shL;
         Vector3 shRLocal, shLLocal; bool hasShoulders;
 
@@ -117,8 +120,10 @@ namespace HordeDefence.Units
             aim = 1f; tPitch = pitchCover; amp = 0f; speed = 0f;
             if (unit == null) return;                                   // hayalet: sabit nisan
             bool moving = unit.Speed > 0.3f;
-            if (unit.InCover && unit.Cover != null && unit.Cover.height == Combat.CoverHeight.High)
+            if (unit.InCover && unit.Cover != null && unit.Cover.height == Combat.CoverHeight.High && Mathf.Abs(unit.PeekLean) < 0.5f)
             { tPitch = 35f; amp = 15f; speed = scanSpeedIdle; }        // mazgal disi arkasi: bekleme, namlu asagi
+            else if (unit.InCover && unit.Cover != null && unit.Cover.height == Combat.CoverHeight.High)
+            { tPitch = pitchCover; amp = 20f; speed = scanSpeedCover; } // yandan bakiyor: nisanli kolacan
             else if (unit.InCover) { tPitch = pitchCover; amp = scanCover; speed = scanSpeedCover; }
             else if (moving && unit.IsRunning) { aim = 0f; }
             else if (moving) { tPitch = pitchWalk; amp = scanWalk; speed = scanSpeedWalk; }
@@ -131,12 +136,13 @@ namespace HordeDefence.Units
             if (layerIndex != 0 || weapon == null) return;
             float dt = Time.deltaTime;
             Targets(out float aimT, out float pitchT, out float amp, out float speed);
-            aimBlend = Mathf.MoveTowards(aimBlend, aimT, dt * 4f);
-            pitch = Mathf.MoveTowards(pitch, pitchT, dt * 30f);
+            // yumusak gecisler (SmoothDamp: hizlanip yavaslayarak)
+            aimBlend = Mathf.Clamp01(Mathf.SmoothDamp(aimBlend, aimT, ref aimVel, 0.28f));
+            pitch = Mathf.SmoothDamp(pitch, pitchT, ref pitchVel, 0.35f);
             float t = Time.time * speed + seed;
             float yawT = amp * (Mathf.PerlinNoise(t, seed) * 2f - 1f) * 1.4f;
             yawT = Mathf.Clamp(yawT, -amp, amp);
-            scanYaw = Mathf.MoveTowards(scanYaw, aimT > 0.5f ? yawT : 0f, dt * 90f);
+            scanYaw = Mathf.SmoothDamp(scanYaw, aimT > 0.5f ? yawT : 0f, ref yawVel, 0.5f, 110f);
             crouchBlend = Mathf.MoveTowards(crouchBlend, animator.GetBool(CrouchHash) ? 1f : 0f, dt * 4f);
 
             Quaternion root = transform.rotation;
@@ -150,11 +156,13 @@ namespace HordeDefence.Units
             // nisan pozu: kalca saga donuk (bladed) ve one egik, ayaklar animasyondaki yerinde kalir
             Quaternion look = root * Quaternion.Euler(0f, scanYaw, 0f);
             Quaternion aRot = look * Quaternion.Euler(pitch, 0f, 0f);
-            if (aimBlend > 0.001f)
+            float lean = unit != null ? unit.PeekLean : 0f;
+            float footW = Mathf.Max(aimBlend, Mathf.Abs(lean));
+            if (footW > 0.001f)
             {
                 var lf = (animator.GetIKPosition(AvatarIKGoal.LeftFoot), animator.GetIKRotation(AvatarIKGoal.LeftFoot));
                 var rf = (animator.GetIKPosition(AvatarIKGoal.RightFoot), animator.GetIKRotation(AvatarIKGoal.RightFoot));
-                Quaternion twist = root * Quaternion.Euler(aimLean * aimBlend, (blade + scanYaw * 0.6f) * aimBlend, 0f) * Quaternion.Inverse(root);
+                Quaternion twist = root * Quaternion.Euler(aimLean * aimBlend, (blade + scanYaw * 0.6f) * aimBlend, -lean * peekRoll) * Quaternion.Inverse(root);
                 animator.bodyRotation = twist * animator.bodyRotation;
                 Foot(AvatarIKGoal.LeftFoot, lf.Item1, lf.Item2);
                 Foot(AvatarIKGoal.RightFoot, rf.Item1, rf.Item2);
@@ -223,8 +231,9 @@ namespace HordeDefence.Units
 
         void Foot(AvatarIKGoal g, Vector3 p, Quaternion r)
         {
-            animator.SetIKPositionWeight(g, aimBlend);
-            animator.SetIKRotationWeight(g, aimBlend);
+            float w = Mathf.Max(aimBlend, unit != null ? Mathf.Abs(unit.PeekLean) : 0f);
+            animator.SetIKPositionWeight(g, w);
+            animator.SetIKRotationWeight(g, w);
             animator.SetIKPosition(g, p);
             animator.SetIKRotation(g, r);
         }
