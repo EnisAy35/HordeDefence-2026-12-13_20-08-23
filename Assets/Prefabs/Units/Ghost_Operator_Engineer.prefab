@@ -1790,6 +1790,7 @@ MonoBehaviour:
   leftFingersAim: {x: 0.45, y: 0.45, z: 0.75}
   leftPalmAim: {x: 0.6, y: 0.8, z: 0}
   ikWeight: 1
+  wallBack: 0.32
   peekRoll: 13
   crouchAimLean: -14
 --- !u!1 &6638787241139655444

@@ -88,6 +88,8 @@ Teknik: NavMeshAgent (AI Navigation) + Humanoid Animator blend tree (Quaternius 
 - **Alçak siper (kum torbası, parapet arası):** Asker arkasında çömelip saklanır; ara ara doğrulup siperin üstünden nişan alır, sonra yine çömelir.
 - **Köşe siperi:** Asker çömelerek bekler, çömelik halde köşeden eğilip nişan alır.
 - **Hayalet:** Askerin siperdeki bekleme duruşunu (çömelik ya da ayakta) gösterir.
+- **Duvara yaslanma (Mixamo):** Yüksek siper ve köşede asker omzunu/sırtını siperin dibine verip bekler; yüzü bakacağı tarafa döner (sağ için aynalı). Bakarken yaslanmayı bırakıp yana çıkar.
+- **Siperden çıkış (Mixamo):** Yaslanmış askere yürü/siper emri verilince "Emerge From Cover" ile dinamik bir adımla hedefe doğru siperden çıkar, sonra yürüyüşe geçer.
 - **Yandan bakma (peek):** Yüksek siperde asker belli aralıklarla yana kayıp gövdesini o tarafa yatırır, nişan alıp kolaçan eder, sonra geri çekilir. Kayarken ve yerinde dönerken bacaklar adım atar.
 - **İki kişilik siper:** Kapının üstündeki (x=1,5) mazgal dişi 2 m genişliğinde ve iki kişilik: soldaki asker soldan, sağdaki sağdan bakar. Diğer dişler 1 m ve tek kişilik; asker iki yandan da bakabilir.
 - **Köşe siperi:** Kapı geçidinin iç köşelerinde; asker duvar köşesinden geçide doğru eğilip bakar.
@@ -297,6 +299,7 @@ LOD Group ve uzak birimlerde düşük güncelleme sıklığı.
 | 2026-12-14 | Stil: modern özel kuvvet operatörleri (özgün tasarım). MPFB2 + MakeHuman CC0 paketi + Poly Haven dokuları kuruldu; 3 operatör v0.2 üretildi. Optimizasyon bütçesi §9.2 |
 | 2026-12-14 | Operatörler v0.4: combat shirt referansı (haki gövde + raglan multicam kollar, yaka), yeni plaka taşıyıcı tasarımı, tüm askerler beyaz tenli, Ağır Silahçı'da kar maskesi |
 | 2026-12-14 | Operatörler v0.3 (referans görsele göre): gri combat shirt, ranger green MOLLE yelek, dörtlü NVG / maske, kir; LOD0 bütçesi 25k'ya güncellendi, LOD1 8k |
+| 2026-12-14 | Mixamo siper animasyonları (yaslanma, siperden çıkış) yerel kopya olarak eklendi; repo public olduğu için git dışı. Gövde hareketi Mixamo, silah/nişan IK |
 | 2026-12-14 | Siperden yandan bakma (peek), tek kişilik mazgal dişleri + bir adet 2 m iki kişilik diş, köşe siperleri; dönüş ve kayma sırasında adım animasyonu, yumuşak geçişler (SmoothDamp) |
 | 2026-12-14 | Silahlar + CQB duruşları (nişanlı kolaçan, bladed duruş, yanak dipçikte, sol el kundak ucunda); siperde ayakta nişan, yüksek siperde low ready |
 | 2026-12-14 | Tim Alfa (lider: Tüfekçi) + sol alt asker paneli (uGUI + TextMeshPro); fareyle siper önizlemesi |

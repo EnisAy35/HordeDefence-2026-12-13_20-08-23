@@ -24,6 +24,7 @@ public static class BuildTestArena
     const string MatDir = "Assets/Art/Materials/Environment";
     const string UnitMatDir = "Assets/Art/Materials/Units";
     const string PrefabDir = "Assets/Prefabs/Units";
+    const string MixamoDir = "Assets/Art/Animations/Mixamo";   // git disi (lisans), yoksa ozellik kapali
     const string ScenePath = "Assets/Scenes/TestArena.unity";
     static readonly string[] Classes = { "Rifleman", "HeavyGunner", "Engineer" };
     const string AnimFbx = "Assets/Art/Animations/Quaternius_UAL/UAL_Standard.fbx";
@@ -458,6 +459,49 @@ public static class BuildTestArena
         var toStand = crouch.AddTransition(stand);
         toStand.AddCondition(AnimatorConditionMode.IfNot, 0, "Crouch");
         toStand.hasExitTime = false; toStand.duration = 0.25f;
+        toCrouch.duration = toStand.duration = 0.4f;   // yumusak comel / kalk
+        // Duvara yaslanma (Mixamo "Taking Cover Idle", yerel kopya; yoksa atlanir)
+        ctrl.AddParameter("WallCover", AnimatorControllerParameterType.Bool);
+        AnimationClip wallClip = null;
+        foreach (var o in AssetDatabase.LoadAllAssetsAtPath(MixamoDir + "/Cover_Idle.fbx"))
+            if (o is AnimationClip wc && !wc.name.StartsWith("__")) wallClip = wc;
+        if (wallClip != null)
+        {
+            var wall = ctrl.layers[0].stateMachine.AddState("WallCover");
+            wall.motion = wallClip;
+            ctrl.AddParameter("WallMirror", AnimatorControllerParameterType.Bool);
+            wall.mirrorParameterActive = true; wall.mirrorParameter = "WallMirror";   // saga bakacaksa aynali
+            var toWall = ctrl.layers[0].stateMachine.AddAnyStateTransition(wall);
+            toWall.AddCondition(AnimatorConditionMode.If, 0, "WallCover");
+            toWall.canTransitionToSelf = false; toWall.hasExitTime = false; toWall.duration = 0.45f;
+            var outS = wall.AddTransition(stand);
+            outS.AddCondition(AnimatorConditionMode.IfNot, 0, "WallCover"); outS.AddCondition(AnimatorConditionMode.IfNot, 0, "Crouch");
+            outS.hasExitTime = false; outS.duration = 0.4f;
+            // siperden cikis (Mixamo "Emerge From Cover", kok hareketli)
+            AnimationClip exitClip = null;
+            foreach (var o in AssetDatabase.LoadAllAssetsAtPath(MixamoDir + "/Cover_Emerge.fbx"))
+                if (o is AnimationClip ec && !ec.name.StartsWith("__")) exitClip = ec;
+            if (exitClip != null)
+            {
+                ctrl.AddParameter("CoverExit", AnimatorControllerParameterType.Trigger);
+                var ex = ctrl.layers[0].stateMachine.AddState("CoverExit");
+                ex.motion = exitClip;
+                ex.mirrorParameterActive = true; ex.mirrorParameter = "WallMirror";
+                var toEx = wall.AddTransition(ex);
+                toEx.AddCondition(AnimatorConditionMode.If, 0, "CoverExit");
+                toEx.hasExitTime = false; toEx.duration = 0.15f;
+                var exOut = ex.AddTransition(stand);
+                exOut.hasExitTime = true; exOut.exitTime = 0.55f; exOut.duration = 0.35f;
+                // cikis tetigi, yaslanmayi birakma gecislerinden once degerlendirilsin
+                var trs = new List<AnimatorStateTransition>(wall.transitions);
+                trs.Remove(toEx); trs.Insert(0, toEx);
+                wall.transitions = trs.ToArray();
+            }
+            var outC = wall.AddTransition(crouch);
+            outC.AddCondition(AnimatorConditionMode.IfNot, 0, "WallCover"); outC.AddCondition(AnimatorConditionMode.If, 0, "Crouch");
+            outC.hasExitTime = false; outC.duration = 0.4f;
+        }
+        else log.Add("WallCover klibi yok (Mixamo yerel kopya): duvara yaslanma devre disi");
         // IK (silah tutusu) + parmak kavrama katmani
         var layers = ctrl.layers;
         layers[0].iKPass = true;

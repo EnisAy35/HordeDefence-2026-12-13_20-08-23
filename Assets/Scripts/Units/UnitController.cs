@@ -45,10 +45,24 @@ namespace HordeDefence.Units
         public bool PoppedUp { get; private set; }
 
         float peekOffset, peekVel, peekTimer; int peekSide;
-        float stepDrive;   // yerinde donus / yana kayma sirasinda bacaklara adim attirmak icin sahte hiz
+        static readonly int WallHash = Animator.StringToHash("WallCover");
+        bool hasWall;   // Animator'da duvara yaslanma durumu var mi (Mixamo klibi yerel kopyada)
+        float stepDrive;
+        static readonly int MirrorHash = Animator.StringToHash("WallMirror");
+        static readonly int ExitHash = Animator.StringToHash("CoverExit");
+        bool hasExit, exiting, exitRun; Vector3 exitDest; float exitTime; Quaternion exitFace;
+        [Tooltip("Siperden cikis klibinin oynatilan kismi (sn); sonra yola devam")]
+        public float exitDuration = 1.15f;
+        int nextSide;   // yerinde donus / yana kayma sirasinda bacaklara adim attirmak icin sahte hiz
 
         void Awake()
         {
+            var an0 = GetComponent<Animator>();
+            if (an0 != null) foreach (var p in an0.parameters)
+            {
+                if (p.nameHash == WallHash) hasWall = true;
+                if (p.nameHash == ExitHash) hasExit = true;
+            }
             agent = GetComponent<NavMeshAgent>();
             animator = GetComponentInChildren<Animator>();
             SetSelected(false);
@@ -67,18 +81,22 @@ namespace HordeDefence.Units
         /// <summary>Serbest hareket: varsa siperi birakir.</summary>
         public void MoveTo(Vector3 destination, bool run)
         {
+            bool fromWall = WallCovered && hasExit;
             LeaveCover();
-            Go(destination, run);
+            if (fromWall || exiting) StartExit(destination, run);
+            else Go(destination, run);
         }
 
         /// <summary>Siper noktasina git; varinca tehdide don ve siper yuksekligine gore comel.</summary>
         public void TakeCover(CoverPoint point, bool run)
         {
             if (point == null) return;
+            bool fromWall = WallCovered && hasExit;
             LeaveCover();
             cover = point;
             cover.occupant = this;
-            Go(point.transform.position, run);
+            if (fromWall || exiting) StartExit(point.transform.position, run);
+            else Go(point.transform.position, run);
             ShowGhost();
         }
 
@@ -103,6 +121,7 @@ namespace HordeDefence.Units
             cover = null;
             InCover = false;
             peekSide = 0; peekOffset = 0f; peekVel = 0f; PeekLean = 0f; PoppedUp = false;
+            SetWall(false);
             if (animator != null) animator.SetBool(CrouchHash, false);
             DestroyGhost();
         }
@@ -131,10 +150,21 @@ namespace HordeDefence.Units
                 agent.updateRotation = false;
                 agent.ResetPath();   // hedefte kalip geri cekmesin: yandan bakma kaymasi agent.Move ile
                 peekSide = 0; peekOffset = 0f; peekVel = 0f; peekTimer = Random.Range(1.2f, 2.5f);
+                nextSide = cover.peekLeft > 0f && cover.peekRight > 0f ? (Random.value < 0.5f ? -1 : 1) : (cover.peekRight > 0f ? 1 : -1);
+                if (hasWall) animator.SetBool(MirrorHash, nextSide > 0);
                 DestroyGhost();
                 // alcak siper / kose: comelip saklanir; yuksek siper: ayakta
                 PoppedUp = false;
                 if (animator != null) animator.SetBool(CrouchHash, cover.HidesCrouched);
+            }
+            if (exiting)
+            {
+                exitTime += Time.deltaTime;
+                if (exitTime >= exitDuration)
+                {
+                    exiting = false;
+                    Go(exitDest, exitRun);
+                }
             }
             if (InCover && cover != null)
             {
@@ -159,6 +189,55 @@ namespace HordeDefence.Units
         /// Yuksek siperde/koside: belli araliklarla yana kayip (sol/sag) egilerek disari bakar, sonra geri cekilir.
         /// Kayma NavMeshAgent.Move ile (NavMesh disina cikmaz); egilme ve nisan WeaponHolder'da.
         /// </summary>
+        /// <summary>
+        /// Duvara yaslanmis askerin siperden cikisi (Mixamo "Emerge From Cover", kok hareketli).
+        /// Klibin hareket yonu hedefe cevrilir; kok hareketi agent.Move ile NavMesh uzerinde uygulanir.
+        /// </summary>
+        void StartExit(Vector3 dest, bool run)
+        {
+            exitDest = dest; exitRun = run;
+            if (exiting) return;
+            exiting = true; exitTime = 0f;
+            if (agent.isOnNavMesh) agent.ResetPath();
+            agent.updateRotation = false;
+            // klipte govde yerel (+-0.37, 0, 0.93) yonune ilerler (aynali ise x ters)
+            bool mirror = animator.GetBool(MirrorHash);
+            Vector3 clipDir = new Vector3(mirror ? -0.37f : 0.37f, 0f, 0.93f);
+            Vector3 want = Vector3.ProjectOnPlane(dest - transform.position, Vector3.up);
+            if (want.sqrMagnitude < 0.01f) want = transform.forward;
+            exitFace = Quaternion.LookRotation(want.normalized) * Quaternion.Inverse(Quaternion.LookRotation(clipDir));
+            animator.SetTrigger(ExitHash);
+        }
+
+        void OnAnimatorMove()
+        {
+            if (animator == null) return;
+            if (!exiting) return;   // normalde konumu NavMeshAgent yonetir
+            // klibin adim buyuklugunu kullan, yonunu hedefe cevir; gorunen govdeyi de hedefe dondur
+            Vector3 want = Vector3.ProjectOnPlane(exitDest - transform.position, Vector3.up);
+            if (want.sqrMagnitude < 0.01f) return;
+            want.Normalize();
+            float step = Vector3.ProjectOnPlane(animator.deltaPosition, Vector3.up).magnitude;
+            if (agent.isOnNavMesh) agent.Move(want * step);
+            Vector3 bodyF = Vector3.ProjectOnPlane(animator.bodyRotation * Vector3.forward, Vector3.up);
+            if (bodyF.sqrMagnitude > 1e-4f)
+            {
+                float err = Vector3.SignedAngle(bodyF, want, Vector3.up);
+                transform.rotation = Quaternion.Euler(0f, err * (1f - Mathf.Exp(-9f * Time.deltaTime)), 0f) * transform.rotation;
+            }
+        }
+
+        void SetWall(bool on)
+        {
+            if (hasWall && animator != null && animator.GetBool(WallHash) != on) animator.SetBool(WallHash, on);
+        }
+
+        /// <summary>Duvara yaslanmis bekliyor (Mixamo siper klibi).</summary>
+        /// <summary>Siperden cikis animasyonu oynuyor.</summary>
+        public bool Exiting => exiting;
+
+        public bool WallCovered => hasWall && animator != null && animator.GetBool(WallHash);
+
         void UpdatePeek()
         {
             if (cover.height == CoverHeight.Low)
@@ -174,17 +253,23 @@ namespace HordeDefence.Units
                 }
                 return;
             }
-            if (!cover.CanPeek) { PeekLean = 0f; return; }
+            if (!cover.CanPeek) { PeekLean = 0f; SetWall(true); return; }
             peekTimer -= Time.deltaTime;
             if (peekTimer <= 0f)
             {
                 if (peekSide == 0)
                 {
-                    bool l = cover.peekLeft > 0f, r = cover.peekRight > 0f;
-                    peekSide = l && r ? (Random.value < 0.5f ? -1 : 1) : (r ? 1 : -1);
+                    peekSide = nextSide != 0 ? nextSide : (cover.peekRight > 0f ? 1 : -1);
                     peekTimer = Random.Range(3.5f, 7f);
                 }
                 else { peekSide = 0; peekTimer = Random.Range(2f, 4.5f); }
+                // bir sonraki bakis tarafini simdiden sec: yaslanma pozu o tarafa donuk (sag icin aynalanir)
+                if (peekSide == 0)
+                {
+                    bool l = cover.peekLeft > 0f, r = cover.peekRight > 0f;
+                    nextSide = l && r ? (Random.value < 0.5f ? -1 : 1) : (r ? 1 : -1);
+                    if (hasWall) animator.SetBool(MirrorHash, nextSide > 0);
+                }
             }
             float goal = peekSide > 0 ? cover.peekRight : peekSide < 0 ? -cover.peekLeft : 0f;
             float prev = peekOffset;
@@ -193,6 +278,8 @@ namespace HordeDefence.Units
             if (agent.isOnNavMesh) agent.Move(cover.transform.right * (peekOffset - prev));
             float max = Mathf.Max(cover.peekLeft, cover.peekRight, 0.01f);
             PeekLean = Mathf.Clamp(peekOffset / max, -1f, 1f);
+            // saklanirken duvara yaslanir; bakmaya karar verince yaslanmayi birakip yana cikar
+            SetWall(peekSide == 0 && Mathf.Abs(PeekLean) < 0.15f);
         }
     }
 }
