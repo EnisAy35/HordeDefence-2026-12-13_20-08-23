@@ -324,6 +324,7 @@ LOD Group ve uzak birimlerde düşük güncelleme sıklığı.
 | 2026-12-13 | Unity 6 + URP, Blender, GitHub + LFS; PC; ortak Humanoid rig; proje `C:\Users\enisa\HordeDefence` (OneDrive dışı) |
 | 2026-12-13 | v0.1 low-poly askerler "fazla yapay" bulundu → yarı-gerçekçi stile geçiş önerildi (MPFB2 + PBR) |
 | 2026-12-14 | Stil: modern özel kuvvet operatörleri (özgün tasarım). MPFB2 + MakeHuman CC0 paketi + Poly Haven dokuları kuruldu; 3 operatör v0.2 üretildi. Optimizasyon bütçesi §9.2 |
+| 2026-12-14 | Temas: duran asker kendi hedefi yoksa 12 m içinde çatışan arkadaşının tehdidine döner (arka gözcü arkada beklemez), menzile girince ateş eder; arkadan gelen olursa en yakın görülene kilitlenir. Helikopter pisti ve zombi kapısındaki görünmez küre collider'lar (görüşü/mermiyi kesiyordu) ince kutuyla değiştirildi |
 | 2026-12-14 | Tim içi itişme giderildi: emirde hedefe en yakın asker öncelikli (diğerleri yol verir), arkadakiler öndekini geçmeye çalışmak yerine sırada yavaşlar; ajan yarıçapı 0,38 (teçhizatlı gövde) |
 | 2026-12-14 | Siperden/dizilmeden yürüyerek çıkışta sıralı çıkış + omuz vurma (koşuda anında); kapı yanlarında duvar dibine dizilme (stack) |
 | 2026-12-14 | Kum torbası (diz boyu ~0,8 m) siperlerde asker diz çöküp torbaya yaslanarak ateş eder; duvar korkuluğunda (~1,1 m) ayakta. Siper önizleme hayaleti aynı duruşu gösterir. Askerler siper noktasına tam oturur (NavMesh kenar payı 0,3 m) |

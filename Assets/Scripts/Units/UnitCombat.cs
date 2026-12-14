@@ -109,7 +109,11 @@ namespace HordeDefence.Units
             bool running = unit.IsRunning && unit.Speed > 0.5f;   // IsRunning varista sifirlanmaz: hizla birlikte bak
             canAim = Target != null && !running && !unit.Exiting;   // yururken de ates eder, kosarken etmez
             if (Target != null) TargetPoint = Vector3.Lerp(TargetPoint == Vector3.zero ? Target.AimPoint : TargetPoint, Target.AimPoint, 1f - Mathf.Exp(-12f * dt));
-            unit.FaceTarget = Target != null && !running ? Target.transform : null;
+            // temas: kendi hedefim yoksa ve duruyorsam, catisan yakin arkadasin tehdidine donerim (menzile girince ates);
+            // arkadan gelen olursa Acquire en yakin gorulene kilitler
+            Transform face = Target != null ? Target.transform : null;
+            if (face == null && !running && unit.Speed < 0.3f && !unit.InCover && !unit.Exiting) face = SupportThreat();
+            unit.FaceTarget = !running ? face : null;
 
             Fire(dt);
             UpdateFx(dt);
@@ -185,6 +189,19 @@ namespace HordeDefence.Units
             foreach (var f in Active)
                 if (f != this && !f.KneelReady && InLane(this, f.transform.position)) return true;
             return false;
+        }
+
+        /// <summary>12 m icinde catisan (siperde olmayan, duran) en yakin arkadasin hedefi.</summary>
+        Transform SupportThreat()
+        {
+            UnitCombat best = null; float bd = 12f * 12f;
+            foreach (var f in Active)
+            {
+                if (f == this || !f.Engaged || f.unit == null || f.unit.IsDead) continue;
+                float d = (f.transform.position - transform.position).sqrMagnitude;
+                if (d < bd) { bd = d; best = f; }
+            }
+            return best != null ? best.Target.transform : null;
         }
 
         void Acquire()

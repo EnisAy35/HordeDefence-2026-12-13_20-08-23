@@ -495,6 +495,7 @@ public static class BuildTestArena
         for (int i = 0; i < 9; i++)
             Box("Crate", baseG, new Vector3(6 + (i % 3) * 1.1f, 0.5f + (i / 3) * 1.0f * (i % 2 == 0 ? 1 : 0), 19 + (i / 3) * 1.1f), Vector3.one * 1.0f, wood);
         var pad = Cyl("Helipad", baseG, new Vector3(0, 0.02f, 34), new Vector3(9, 0.02f, 9), M("HelipadDark", 0.12f, 0.12f, 0.12f, 0.2f));
+        FlatCollider(pad);   // basik silindirin kapsul collider'i 4.5 m'lik gorunmez kure olur
         Box("H_L", baseG, new Vector3(-1.2f, 0.05f, 34), new Vector3(0.6f, 0.01f, 4), paint);
         Box("H_R", baseG, new Vector3(1.2f, 0.05f, 34), new Vector3(0.6f, 0.01f, 4), paint);
         Box("H_M", baseG, new Vector3(0, 0.05f, 34), new Vector3(1.8f, 0.01f, 0.6f), paint);
@@ -662,8 +663,13 @@ public static class BuildTestArena
             var padMat = M("SpawnPad", 0.25f, 0.03f, 0.03f, 0.3f);
             padMat.EnableKeyword("_EMISSION"); padMat.SetColor("_EmissionColor", new Color(1f, 0.12f, 0.08f) * 1.6f);
             var ringMat = M("SpawnPadRing", 0.08f, 0.08f, 0.08f, 0.4f, 0.6f);
-            Prim(PrimitiveType.Cylinder, "Pad", zGate.transform, zGate.transform.position + Vector3.up * 0.03f, new Vector3(3f, 0.03f, 3f), padMat);
-            Prim(PrimitiveType.Cylinder, "Ring", zGate.transform, zGate.transform.position + Vector3.up * 0.02f, new Vector3(3.5f, 0.02f, 3.5f), ringMat);
+            // silindir primitifinin kapsul collider'i basik olcekte 1.5 m'lik gorunmez kureye donusur (gorusu ve mermiyi keser):
+            // yerine ince kutu (yalniz tiklama icin), halkada collider yok
+            var padGo = Prim(PrimitiveType.Cylinder, "Pad", zGate.transform, zGate.transform.position + Vector3.up * 0.03f, new Vector3(3f, 0.03f, 3f), padMat);
+            Object.DestroyImmediate(padGo.GetComponent<Collider>());
+            padGo.AddComponent<BoxCollider>().size = new Vector3(1f, 1f, 1f);
+            var ringGo = Prim(PrimitiveType.Cylinder, "Ring", zGate.transform, zGate.transform.position + Vector3.up * 0.02f, new Vector3(3.5f, 0.02f, 3.5f), ringMat);
+            Object.DestroyImmediate(ringGo.GetComponent<Collider>());
             var post = Prim(PrimitiveType.Cube, "Post", zGate.transform, zGate.transform.position + new Vector3(2.1f, 0.9f, 0f), new Vector3(0.15f, 1.8f, 0.15f), ringMat);
             Prim(PrimitiveType.Cube, "Sign", zGate.transform, zGate.transform.position + new Vector3(2.1f, 1.7f, 0f), new Vector3(0.6f, 0.35f, 0.05f), padMat);
             var lgo = new GameObject("Glow"); lgo.transform.SetParent(zGate.transform, false); lgo.transform.localPosition = Vector3.up * 0.8f;
@@ -1261,6 +1267,14 @@ public static class BuildTestArena
     static GameObject Box(string name, Transform parent, Vector3 pos, Vector3 size, Material m) => Prim(PrimitiveType.Cube, name, parent, pos, size, m);
 
     static GameObject Cyl(string name, Transform parent, Vector3 pos, Vector3 scale, Material m) => Prim(PrimitiveType.Cylinder, name, parent, pos, scale, m);
+
+    /// <summary>Yassi silindir (disk): kapsul collider yerine ince kutu.</summary>
+    static void FlatCollider(GameObject go)
+    {
+        var c = go.GetComponent<Collider>();
+        if (c != null) Object.DestroyImmediate(c);
+        go.AddComponent<BoxCollider>().size = new Vector3(1f, 1f, 1f);
+    }
 
     static GameObject LocalBox(string name, Transform parent, Vector3 lpos, Vector3 size, Material m)
     {
