@@ -61,6 +61,9 @@ namespace HordeDefence.Units
             if (animator != null) animator.SetFloat("Cycle", Random.value);   // ayni anda ayni pozda durmasinlar
         }
 
+        /// <summary>Hemen saldiriya gecer: en yakin askere (uzakta olsa da) yonelir.</summary>
+        public void Alert() { Aggro = true; thinkTimer = 0f; }
+
         void OnDamaged(float amount, GameObject source, Vector3 point)
         {
             // vurulan zombi saldirana yonelir

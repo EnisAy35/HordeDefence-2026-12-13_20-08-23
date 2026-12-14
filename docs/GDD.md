@@ -122,6 +122,7 @@ Ayrı silah klibi yok; Quaternius UAL hareket klipleri + Humanoid IK (`WeaponHol
 - **Taktik yürüyüş** (1,5 m/s): gövde gözetleme yönüne bakar, bacaklar ileri/geri/yana adım atar (Mixamo yürüme, geri yürüme, strafe; 2D yönlü blend). Arka emniyet geri geri yürür. Varınca herkes kendi yönüne döner. Koşuda düzen yok, varışta yönler alınır.
 - Yürürken her asker yalnızca kendi bölgesindeki (±100°) zombiye kilitlenir; durunca en yakın görülene.
 - **Ateş hattı:** siper dışında dururken bir askerin atış hattının önünde kalan arkadaş **diz çöker** ve diz çökmüş ateş eder. Yakın duran (2,5 m) ve aynı yöne ateş edenlerden en öndeki de diz çöker. Diğerleri onun üstünden ateş eder.
+- **Siperlere giderken de** aynı düzen: tim birbirine yakın (8 m içinde) siperlere yürüyerek gidiyorsa yolda gözetleme yönleri dağıtılır, varınca herkes siper yönüne döner. Koşuda ya da dağınık siperlerde düzen yok.
 - **Dost ateşi yok:** atış hattında ayakta bir arkadaş varsa asker o diz çökene kadar ateşi tutar.
 
 Sonra eklenecek: çömel/yat emri, birden fazla tim, doğrudan kontrol (C seçeneği).
@@ -321,6 +322,7 @@ LOD Group ve uzak birimlerde düşük güncelleme sıklığı.
 | 2026-12-13 | Unity 6 + URP, Blender, GitHub + LFS; PC; ortak Humanoid rig; proje `C:\Users\enisa\HordeDefence` (OneDrive dışı) |
 | 2026-12-13 | v0.1 low-poly askerler "fazla yapay" bulundu → yarı-gerçekçi stile geçiş önerildi (MPFB2 + PBR) |
 | 2026-12-14 | Stil: modern özel kuvvet operatörleri (özgün tasarım). MPFB2 + MakeHuman CC0 paketi + Poly Haven dokuları kuruldu; 3 operatör v0.2 üretildi. Optimizasyon bütçesi §9.2 |
+| 2026-12-14 | Yakın siperlere giderken de CQB gözetleme yönleri; test için kontrol merkezi önünde tıklanınca zombi çıkaran kırmızı kapı |
 | 2026-12-14 | Tim CQB: ölçeklenen gözetleme yönleri (ön çapraz ikili, arka emniyet, yanlar), taktik yönlü yürüyüş (geri/yan adım), ateş hattında öndeki diz çöker, arkadakiler üstünden atar; dost ateşi engeli |
 | 2026-12-14 | Zombiler (Yürüyen, Kaba, Koşucu) + çatışma: askerler en yakın görünen zombiye kilitlenir (ölene / menzilden çıkana / yeni emre kadar), sağ tıkla zorunlu hedef; seri atış, iz mermisi, kan; zombi yakın dövüşü, can ve ölüm |
 | 2026-12-14 | Operatörler v0.4: combat shirt referansı (haki gövde + raglan multicam kollar, yaka), yeni plaka taşıyıcı tasarımı, tüm askerler beyaz tenli, Ağır Silahçı'da kar maskesi |

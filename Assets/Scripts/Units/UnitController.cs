@@ -85,6 +85,8 @@ namespace HordeDefence.Units
             direction.y = 0f;
             hasSector = true; sector = degrees; tactical = tacticalMove;
             if (direction.sqrMagnitude > 1e-4f) orderDir = direction.normalized;
+            // emir zaten verildiyse (siper emri once gelir) hizi taktik yuruyuse cek
+            if (tacticalMove && !IsRunning && agent != null && agent.isOnNavMesh) agent.speed = tacticalSpeed;
         }
 
         public void ClearSector() { hasSector = false; tactical = false; }

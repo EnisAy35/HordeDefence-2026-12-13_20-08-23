@@ -24,6 +24,8 @@ namespace HordeDefence.RTS
         public float coverSnapRadius = 2.0f;
         [Tooltip("Birlik, ilk siperin etrafinda bu yaricap icindeki bos siperlere dagilir")]
         public float coverSpreadRadius = 7f;
+        [Tooltip("Siperler birbirine bu kadar yakinsa tim yolda CQB duzeninde gider (m)")]
+        public float coverGroupSpread = 8f;
         public Color boxColor = new Color(0.55f, 0.85f, 0.45f, 1f);
         [Range(0f, 1f)] public float previewAlpha = 0.2f;
 
@@ -67,7 +69,7 @@ namespace HordeDefence.RTS
             {
                 pressing = false;
                 if (dragging) BoxSelect(dragStart, mp, shift);
-                else ClickSelect(mp, shift);
+                else if (!ClickSpawnPad(mp)) ClickSelect(mp, shift);
                 dragging = false;
             }
 
@@ -103,6 +105,16 @@ namespace HordeDefence.RTS
                 if (kb.ctrlKey.isPressed) groups[i] = new List<UnitController>(selected);
                 else if (groups.TryGetValue(i, out var g)) { g.RemoveAll(u => u == null); SetSelection(g, shift); }
             }
+        }
+
+        /// <summary>Test zombi kapisina tiklandi mi: tiklandiysa bir zombi cikarir (secim degismez).</summary>
+        bool ClickSpawnPad(Vector2 mp)
+        {
+            if (!Physics.Raycast(cam.ScreenPointToRay(mp), out var hit, 1000f)) return false;
+            var pad = hit.collider.GetComponentInParent<Combat.ZombieSpawnPad>();
+            if (pad == null) return false;
+            pad.Spawn();
+            return true;
         }
 
         Combat.Health ZombieUnderCursor(Vector2 mp)
@@ -232,8 +244,46 @@ namespace HordeDefence.RTS
         {
             var plan = PlanCover(point, out var rest);
             foreach (var (u, c) in plan) u.TakeCover(c, run);
+            CoverSectors(plan, run);
             HidePreview();
             return rest;
+        }
+
+        /// <summary>
+        /// Tim yakin siperlere (birbirine en fazla coverGroupSpread m) yuruyerek gidiyorsa yolda CQB gozetleme yonleri:
+        /// ondekiler onu, yanlar yanlari, en arkadaki arkayi kollar (Formation ile ayni dagilim). Varinca siper yonune doner.
+        /// </summary>
+        void CoverSectors(List<(UnitController unit, CoverPoint cover)> plan, bool run)
+        {
+            int n = plan.Count;
+            if (n < 2 || run) return;
+            Vector3 uc = Vector3.zero, cc = Vector3.zero;
+            foreach (var (u, c) in plan) { uc += u.transform.position; cc += c.transform.position; }
+            uc /= n; cc /= n;
+            for (int i = 0; i < n; i++)
+                for (int j = i + 1; j < n; j++)
+                    if (Vector3.Distance(plan[i].cover.transform.position, plan[j].cover.transform.position) > coverGroupSpread) return;
+            Vector3 fwd = cc - uc; fwd.y = 0f;
+            if (fwd.magnitude < 4f) return;   // zaten yakindalar: dogrudan siperlere
+            fwd.Normalize();
+            Vector3 right = Vector3.Cross(Vector3.up, fwd);
+
+            var secs = new List<float>(Sectors(n));
+            // once on, sonra yan, en son arka; ayni grupta soldan saga
+            float Rank(float a) { float m = Mathf.Abs(a); return m <= 60f ? 0 : m < 135f ? 1 : 2; }
+            secs.Sort((a, b) => Rank(a) != Rank(b) ? Rank(a).CompareTo(Rank(b)) : Norm(a).CompareTo(Norm(b)));
+            var units = new List<UnitController>();
+            foreach (var (u, _) in plan) units.Add(u);
+            units.Sort((a, b) => Vector3.Dot(b.transform.position, fwd).CompareTo(Vector3.Dot(a.transform.position, fwd)));
+            int k = 0;
+            while (k < n)
+            {
+                int j = k; while (j < n && Rank(secs[j]) == Rank(secs[k])) j++;
+                var grp = units.GetRange(k, j - k);
+                grp.Sort((a, b) => Vector3.Dot(a.transform.position, right).CompareTo(Vector3.Dot(b.transform.position, right)));
+                for (int i = 0; i < grp.Count; i++) grp[i].SetSector(secs[k + i], fwd, true);
+                k = j;
+            }
         }
 
         /// <summary>Fare siper yakinindayken secili askerlerin gececegi yerleri soluk hayaletlerle gosterir.</summary>
