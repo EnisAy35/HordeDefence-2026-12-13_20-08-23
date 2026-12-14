@@ -27,6 +27,27 @@ namespace HordeDefence.Units
         }
 
         /// <summary>Hayaleti siper noktasina koyar; alcak siperde comelmis, yuksekte ayakta. alpha: saydamlik.</summary>
+        /// <summary>Hayaleti serbest bir yere (duvar dibi dizilme) ayakta koyar.</summary>
+        public static void PlaceAt(GameObject ghost, Vector3 pos, Quaternion rot, float alpha)
+        {
+            if (ghost == null) return;
+            ghost.transform.SetPositionAndRotation(pos, rot);
+            var an = ghost.GetComponent<Animator>();
+            bool wall = HasParam(an, WallHash);
+            if (!ghost.activeSelf || (an != null && (an.GetBool(CrouchHash) || (wall && an.GetBool(WallHash)))))
+            {
+                ghost.SetActive(true);
+                if (an != null)
+                {
+                    an.SetBool(CrouchHash, false);
+                    if (wall) an.SetBool(WallHash, false);
+                    an.Play("Locomotion", 0, Random.value);
+                    an.Update(0f);
+                }
+            }
+            Tint(ghost, alpha);
+        }
+
         public static void Place(GameObject ghost, CoverPoint cover, float alpha)
         {
             if (ghost == null || cover == null) return;
@@ -48,6 +69,11 @@ namespace HordeDefence.Units
                     an.Update(0f);
                 }
             }
+            Tint(ghost, alpha);
+        }
+
+        static void Tint(GameObject ghost, float alpha)
+        {
             mpb ??= new MaterialPropertyBlock();
             foreach (var r in ghost.GetComponentsInChildren<Renderer>())
             {

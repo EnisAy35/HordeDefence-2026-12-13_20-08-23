@@ -477,6 +477,15 @@ public static class BuildTestArena
             // tehdit -Z: askerin sagi dunya -X. +x kosesindeki asker saga (gecide), -x kosesindeki sola bakar
             if (s > 0) cc.peekRight = 0.75f; else cc.peekLeft = 0.75f;
         }
+        // Duvar dibi dizilme hatlari: kapi gecidinin iki yaninda, duvarin ic yuzunde; tim gecide donuk tek sira
+        foreach (int s in new[] { -1, 1 })
+        {
+            var sl = new GameObject(s < 0 ? "StackLine_L" : "StackLine_R");
+            sl.transform.SetParent(covers, false);
+            sl.transform.SetPositionAndRotation(new Vector3(s * (GateHalf + 0.75f), 0f, WallBack + 0.42f), Quaternion.LookRotation(new Vector3(-s, 0f, 0f)));
+            var stack = sl.AddComponent<StackLine>();
+            stack.length = RampX - 1.6f - (GateHalf + 0.75f); stack.spacing = 0.8f;
+        }
         SandbagNest(wall, covers, new Vector3(-7, 0, 13), 1.7f, sand);
         SandbagNest(wall, covers, new Vector3(7, 0, 13), 1.7f, sand);
         SandbagLine(wall, covers, new Vector3(0, 0, 6.5f), 5.5f, sand);

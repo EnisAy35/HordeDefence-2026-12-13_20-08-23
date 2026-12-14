@@ -257,9 +257,24 @@ namespace HordeDefence.Units
         }
 
         /// <summary>Serbest hareket: varsa siperi birakir.</summary>
+        /// <summary>Duvar dibi dizilmede (stack): duvara yaslanmis, gecide donuk bekliyor.</summary>
+        public bool Stacked { get; private set; }
+        /// <summary>Dizilmenin ondeki adami: gecide nisanda.</summary>
+        public bool StackLead { get; private set; }
+
+        /// <summary>Duvar dibi dizilme yerine git; varinca 'facing' yonune (gecide) don.</summary>
+        public void StackAt(Vector3 slot, Vector3 facing, bool lead, bool run)
+        {
+            if (IsDead) return;
+            MoveTo(slot, run);
+            SetSector(0f, facing, false);
+            Stacked = true; StackLead = lead;
+        }
+
         public void MoveTo(Vector3 destination, bool run)
         {
             if (IsDead) return;
+            Stacked = false; StackLead = false;
             if (combat != null) combat.ClearTarget();   // yeni emir: kilit birakilir
             bool fromWall = WallCovered && hasExit;
             LeaveCover();
@@ -273,6 +288,7 @@ namespace HordeDefence.Units
             if (point == null || IsDead) return;
             if (combat != null) combat.ClearTarget();
             ClearSector();
+            Stacked = false; StackLead = false;
             bool fromWall = WallCovered && hasExit;
             LeaveCover();
             cover = point;
@@ -287,6 +303,7 @@ namespace HordeDefence.Units
             if (IsDead) return;
             if (combat != null) combat.ClearTarget();
             ClearSector();
+            Stacked = false; StackLead = false;
             if (agent.isOnNavMesh) agent.ResetPath();
             if (cover != null && !InCover) LeaveCover();
         }
