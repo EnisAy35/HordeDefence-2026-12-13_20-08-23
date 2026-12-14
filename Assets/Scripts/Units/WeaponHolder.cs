@@ -76,7 +76,9 @@ namespace HordeDefence.Units
         Animator animator;
         Hand right, left;
         float crouchBlend, aimBlend, scanYaw, pitch, seed;
-        float aimVel, yawVel, pitchVel;
+        float aimVel, yawVel, pitchVel, wallBlend, wallVel;
+        [Tooltip("Duvara yaslanirken siperin dibine gorsel kayma (m)")]
+        public float wallBack = 0.32f;
         [Tooltip("Yandan bakarken govdenin o tarafa yatmasi (derece)")]
         public float peekRoll = 13f;
         [Tooltip("Comelmis nisanda govdenin one egimi (negatif = geriye dikelir; comelme klibi cok one egik)")]
@@ -131,6 +133,7 @@ namespace HordeDefence.Units
             else if (moving && unit.IsRunning) { aim = 0f; }
             else if (moving) { tPitch = pitchWalk; amp = scanWalk; speed = scanSpeedWalk; }
             else { tPitch = pitchIdle; amp = scanIdle; speed = scanSpeedIdle; }
+            if (unit.WallCovered || unit.Exiting) aim = 0f;   // duvara yaslanmis: silah gogus onunde
             // comelmisken sadece koseden bakarken nisan alir
             if (animator.GetBool(CrouchHash) && Mathf.Abs(unit.PeekLean) < 0.5f) aim = 0f;
         }
@@ -150,12 +153,29 @@ namespace HordeDefence.Units
             crouchBlend = Mathf.MoveTowards(crouchBlend, animator.GetBool(CrouchHash) ? 1f : 0f, dt * 4f);
 
             Quaternion root = transform.rotation;
+            // duvara yaslanma: NavMesh kenari siperden uzak; gorsel olarak govde + ayaklar siperin dibine kayar
+            if (wallBlend > 0.001f && unit != null && unit.Cover != null && !unit.Exiting)
+            {
+                Vector3 d = unit.Cover.Facing * (wallBack * wallBlend);
+                var lp = animator.GetIKPosition(AvatarIKGoal.LeftFoot); var lr = animator.GetIKRotation(AvatarIKGoal.LeftFoot);
+                var rp = animator.GetIKPosition(AvatarIKGoal.RightFoot); var rr = animator.GetIKRotation(AvatarIKGoal.RightFoot);
+                animator.bodyPosition += d;
+                animator.SetIKPositionWeight(AvatarIKGoal.LeftFoot, 1f); animator.SetIKRotationWeight(AvatarIKGoal.LeftFoot, 1f);
+                animator.SetIKPositionWeight(AvatarIKGoal.RightFoot, 1f); animator.SetIKRotationWeight(AvatarIKGoal.RightFoot, 1f);
+                animator.SetIKPosition(AvatarIKGoal.LeftFoot, lp + d); animator.SetIKRotation(AvatarIKGoal.LeftFoot, lr);
+                animator.SetIKPosition(AvatarIKGoal.RightFoot, rp + d); animator.SetIKRotation(AvatarIKGoal.RightFoot, rr);
+            }
             Vector3 body = animator.bodyPosition;
 
             // tasima pozu
             Vector3 cOff = Vector3.Lerp(holdOffset, crouchOffset, crouchBlend);
-            Quaternion cRot = root * Quaternion.Slerp(Quaternion.Euler(holdEuler), Quaternion.Euler(crouchEuler), crouchBlend);
-            Vector3 cPos = body + root * cOff;
+            // duvara yaslanma klibinde govde koke gore donuk: tasima pozu govdenin gercek yonune gore
+            wallBlend = Mathf.SmoothDamp(wallBlend, unit != null && (unit.WallCovered || unit.Exiting) ? 1f : 0f, ref wallVel, 0.3f);
+            Vector3 bodyFwd = Vector3.ProjectOnPlane(animator.bodyRotation * Vector3.forward, Vector3.up);
+            Quaternion carry = bodyFwd.sqrMagnitude > 1e-4f
+                ? Quaternion.Slerp(root, Quaternion.LookRotation(bodyFwd, Vector3.up), wallBlend) : root;
+            Quaternion cRot = carry * Quaternion.Slerp(Quaternion.Euler(holdEuler), Quaternion.Euler(crouchEuler), crouchBlend);
+            Vector3 cPos = body + carry * cOff;
 
             // nisan pozu: kalca saga donuk (bladed) ve one egik, ayaklar animasyondaki yerinde kalir
             Quaternion look = root * Quaternion.Euler(0f, scanYaw, 0f);
@@ -191,8 +211,9 @@ namespace HordeDefence.Units
             Vector3 leftGrip = Vector3.Lerp(gripLeft.position, ReachRail(), aimBlend);
             Solve(right, gripRight.position, rightFingers, rightPalm);
             Solve(left, leftGrip, Vector3.Lerp(leftFingers, leftFingersAim, aimBlend), Vector3.Lerp(leftPalm, leftPalmAim, aimBlend));
-            Hint(AvatarIKHint.RightElbow, body + look * Vector3.Lerp(rightElbowHint, rightElbowAim, aimBlend));
-            Hint(AvatarIKHint.LeftElbow, body + look * Vector3.Lerp(leftElbowHint, leftElbowAim, aimBlend));
+            Quaternion hintBasis = Quaternion.Slerp(carry, look, aimBlend);
+            Hint(AvatarIKHint.RightElbow, body + hintBasis * Vector3.Lerp(rightElbowHint, rightElbowAim, aimBlend));
+            Hint(AvatarIKHint.LeftElbow, body + hintBasis * Vector3.Lerp(leftElbowHint, leftElbowAim, aimBlend));
         }
 
         /// <summary>El kundagi hattinda sol kolun yetisebildigi en on nokta (gercek atislardaki gibi uca yakin tutus).</summary>

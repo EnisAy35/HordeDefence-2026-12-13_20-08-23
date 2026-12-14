@@ -387,6 +387,7 @@ MonoBehaviour:
   leftFingersAim: {x: 0.45, y: 0.45, z: 0.75}
   leftPalmAim: {x: 0.6, y: 0.8, z: 0}
   ikWeight: 1
+  wallBack: 0.32
   peekRoll: 13
   crouchAimLean: -14
 --- !u!114 &7302362436188859329
@@ -406,6 +407,7 @@ MonoBehaviour:
   runSpeed: 4.2
   selectionRing: {fileID: 504976891857797154}
   ghostPrefab: {fileID: 5862395593899182120, guid: 37b2f2454e4adc14aa1a42c54064e055, type: 3}
+  exitDuration: 1.15
 --- !u!4 &905833570874816082 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 97f40d7f41d6c5e459847e4f07d89238, type: 3}

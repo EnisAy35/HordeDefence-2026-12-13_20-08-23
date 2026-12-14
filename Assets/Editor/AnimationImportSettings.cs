@@ -29,9 +29,13 @@ namespace HordeDefence.EditorTools
             if (!assetPath.StartsWith(Root) || !assetPath.EndsWith(".fbx")) return;
             var mi = (ModelImporter)assetImporter;
             var clips = mi.defaultClipAnimations;
+            bool mixamo = assetPath.Contains("/Mixamo/");
+            string file = System.IO.Path.GetFileNameWithoutExtension(assetPath);
             foreach (var c in clips)
             {
-                bool loop = c.name.EndsWith("_Loop");
+                // Mixamo: klip adi "mixamo.com" gelir -> dosya adi; Idle/Strafe donguludur
+                if (mixamo) c.name = file;
+                bool loop = c.name.EndsWith("_Loop") || (mixamo && (file.Contains("Idle") || file.Contains("Strafe")));
                 c.loopTime = loop;
                 c.loopPose = false;
                 c.lockRootRotation = true;      // kok donusu poza
@@ -40,6 +44,12 @@ namespace HordeDefence.EditorTools
                 c.keepOriginalPositionY = true;
                 c.lockRootPositionXZ = true;    // yatay kok poza: yerinde animasyon
                 c.keepOriginalPositionXZ = true;
+                if (mixamo && file.Contains("Emerge"))
+                {
+                    // siperden cikis: kok hareketi gercek (root motion), UnitController agent'a uygular
+                    c.lockRootPositionXZ = false;
+                    c.lockRootRotation = false;
+                }
             }
             mi.clipAnimations = clips;
         }

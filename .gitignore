@@ -120,3 +120,7 @@ InitTestScene*.unity*
 # Isletim sistemi
 Thumbs.db
 Desktop.ini
+
+# Mixamo animasyonlari: lisans geregi herkese acik repoya konmaz (yerel kopya)
+/Assets/Art/Animations/Mixamo/
+/Assets/Art/Animations/Mixamo.meta

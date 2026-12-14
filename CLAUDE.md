@@ -36,3 +36,8 @@ Kullanıcıyla Türkçe konuş.
 ## Çalışma akışı (2 PC)
 - PC değiştirmeden önce çalıştığın branch'i commit + push et; yeni PC'de fetch → aynı branch → pull.
 - `.blend` dosyaları LFS'te (kilit yok: `lockable` dosyayı salt-okunur yapıp Blender kaydını bozuyordu). Aynı .blend'i iki PC'de aynı anda düzenleme.
+
+## Mixamo animasyonları (yerel, git dışı)
+- `Assets/Art/Animations/Mixamo/` `.gitignore`'da: Mixamo lisansı ham dosyaların herkese açık repoya konmasına izin vermiyor (repo public).
+- İçerik: `Cover_Idle` (duvara yaslanma), `Cover_Emerge` (siperden çıkış, root motion), `Cover_Enter`, `Strafe`, `Strafe2`. Kaynak: kullanıcının Mixamo indirmeleri (X Bot, FBX for Unity).
+- Diğer PC'de: dosyaları aynı adlarla bu klasöre kopyala, sonra `BuildTestArena.All` çalıştır. Dosyalar yoksa builder duvara yaslanma/çıkış durumlarını eklemez, askerler eski davranışa (IK ile bakma) döner.
