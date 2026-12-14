@@ -44,6 +44,12 @@ namespace HordeDefence.EditorTools
                 c.keepOriginalPositionY = true;
                 c.lockRootPositionXZ = true;    // yatay kok poza: yerinde animasyon
                 c.keepOriginalPositionXZ = true;
+                if (mixamo && (file.EndsWith("_Loop") || file.StartsWith("Strafe")))
+                {
+                    // Mixamo yurume/kosma kok hareketi poza bake edilmez (karakter yerinde kalir, konumu agent yonetir);
+                    // clip.averageSpeed boylece dogal hizi verir
+                    c.lockRootPositionXZ = false;
+                }
                 if (mixamo && file.Contains("Emerge"))
                 {
                     // siperden cikis: kok hareketi gercek (root motion), UnitController agent'a uygular

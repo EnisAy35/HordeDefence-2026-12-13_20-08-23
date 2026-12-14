@@ -36,6 +36,9 @@ public static class BuildTestArena
         { ("Idle_Loop", 0f, 1f), ("Walk_Loop", 1.9f, 1.55f), ("Jog_Fwd_Loop", 3.5f, 1.2f), ("Sprint_Loop", 4.9f, 1.25f) };
     static readonly (string clip, float speed, float timeScale)[] CrouchLocomotion =
         { ("Crouch_Idle_Loop", 0f, 1f), ("Crouch_Fwd_Loop", 1.3f, 1.4f) };
+    // Mixamo (yerel kopya varsa) tufekli lokomotion: olculen dogal hizlar yurume 0.94, kosu 2.95 m/s
+    static readonly (string clip, float speed, float timeScale)[] MxLocomotion =
+        { ("Mx:RifleIdle_Loop", 0f, 1f), ("Mx:Walk_Loop", 1.3f, 1.38f), ("Mx:Run_Loop", 3.2f, 1.08f), ("Mx:Run_Loop", 4.9f, 1.55f) };
     const float WalkSpeed = 2.0f, RunSpeed = 4.2f;
 
     // Silahlar (Blender: Tools/Blender/build_weapons.py). Unity silah uzayi: namlu +Z, ust +Y, orijin kabza.
@@ -446,11 +449,18 @@ public static class BuildTestArena
             if (o is AnimationClip ac && !ac.name.StartsWith("__preview"))
                 clips[ac.name.Contains("|") ? ac.name.Substring(ac.name.IndexOf('|') + 1) : ac.name] = ac;
 
+        // Mixamo klipleri (git disi yerel kopya) "Mx:<dosya>" anahtariyla
+        foreach (var g in AssetDatabase.FindAssets("t:AnimationClip", new[] { MixamoDir }))
+            foreach (var o in AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GUIDToAssetPath(g)))
+                if (o is AnimationClip mc && !mc.name.StartsWith("__")) clips["Mx:" + mc.name] = mc;
+        bool mxLoco = clips.ContainsKey("Mx:Walk_Loop") && clips.ContainsKey("Mx:Run_Loop") && clips.ContainsKey("Mx:RifleIdle_Loop");
+        if (!mxLoco) log.Add("Mixamo lokomotion yok: Quaternius UAL kullaniliyor");
+
         AssetDatabase.DeleteAsset(ControllerPath);
         var ctrl = AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
         ctrl.AddParameter("Speed", AnimatorControllerParameterType.Float);
         ctrl.AddParameter("Crouch", AnimatorControllerParameterType.Bool);
-        var stand = Tree(ctrl, "Locomotion", Locomotion, clips, log);
+        var stand = Tree(ctrl, "Locomotion", mxLoco ? MxLocomotion : Locomotion, clips, log);
         var crouch = Tree(ctrl, "Crouch", CrouchLocomotion, clips, log);
         ctrl.layers[0].stateMachine.defaultState = stand;
         var toCrouch = stand.AddTransition(crouch);
@@ -460,6 +470,28 @@ public static class BuildTestArena
         toStand.AddCondition(AnimatorConditionMode.IfNot, 0, "Crouch");
         toStand.hasExitTime = false; toStand.duration = 0.25f;
         toCrouch.duration = toStand.duration = 0.4f;   // yumusak comel / kalk
+        // Yan adim (siperden yana kayarken): Side -1 sol .. +1 sag (Mixamo strafe, yerel kopya)
+        if (clips.TryGetValue("Mx:Strafe", out var strafeR) && clips.TryGetValue("Mx:Strafe2", out var strafeL))
+        {
+            ctrl.AddParameter("Side", AnimatorControllerParameterType.Float);
+            ctrl.AddParameter("Strafing", AnimatorControllerParameterType.Bool);
+            var st = ctrl.CreateBlendTreeInController("Strafe", out var stTree, 0);
+            stTree.blendType = BlendTreeType.Simple1D; stTree.blendParameter = "Side"; stTree.useAutomaticThresholds = false;
+            var idleClip = clips.TryGetValue("Mx:RifleIdle_Loop", out var ri) ? ri : clips["Idle_Loop"];
+            // kayma ~1 m/s, klipler ~3 m/s: yavaslatilmis oynatma
+            stTree.children = new[]
+            {
+                new ChildMotion { motion = strafeL, threshold = -1f, timeScale = 0.4f },
+                new ChildMotion { motion = idleClip, threshold = 0f, timeScale = 1f },
+                new ChildMotion { motion = strafeR, threshold = 1f, timeScale = 0.4f },
+            };
+            var toSt = ctrl.layers[0].stateMachine.AddAnyStateTransition(st);
+            toSt.AddCondition(AnimatorConditionMode.If, 0, "Strafing"); toSt.AddCondition(AnimatorConditionMode.IfNot, 0, "Crouch");
+            toSt.canTransitionToSelf = false; toSt.hasExitTime = false; toSt.duration = 0.2f;
+            var stOut = st.AddTransition(stand);
+            stOut.AddCondition(AnimatorConditionMode.IfNot, 0, "Strafing");
+            stOut.hasExitTime = false; stOut.duration = 0.3f;
+        }
         // Duvara yaslanma (Mixamo "Taking Cover Idle", yerel kopya; yoksa atlanir)
         ctrl.AddParameter("WallCover", AnimatorControllerParameterType.Bool);
         AnimationClip wallClip = null;

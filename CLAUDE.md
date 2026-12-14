@@ -39,5 +39,5 @@ Kullanıcıyla Türkçe konuş.
 
 ## Mixamo animasyonları (yerel, git dışı)
 - `Assets/Art/Animations/Mixamo/` `.gitignore`'da: Mixamo lisansı ham dosyaların herkese açık repoya konmasına izin vermiyor (repo public).
-- İçerik: `Cover_Idle` (duvara yaslanma), `Cover_Emerge` (siperden çıkış, root motion), `Cover_Enter`, `Strafe`, `Strafe2`. Kaynak: kullanıcının Mixamo indirmeleri (X Bot, FBX for Unity).
+- İçerik: `Cover_Idle` (duvara yaslanma), `Cover_Emerge` (siperden çıkış, root motion), `Cover_Enter`, `Strafe` (sağ), `Strafe2` (sol), `RifleIdle_Loop`, `Walk_Loop`, `Run_Loop`, `WalkBack_Loop`, `RunBack_Loop`, `Fire`, `Death`. Kaynak: kullanıcının Mixamo indirmeleri (X Bot, Shooter Pack). Lokomotion Mixamo varsa onu, yoksa Quaternius UAL kullanır.
 - Diğer PC'de: dosyaları aynı adlarla bu klasöre kopyala, sonra `BuildTestArena.All` çalıştır. Dosyalar yoksa builder duvara yaslanma/çıkış durumlarını eklemez, askerler eski davranışa (IK ile bakma) döner.
