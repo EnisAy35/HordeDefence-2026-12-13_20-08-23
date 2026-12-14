@@ -39,6 +39,9 @@ public static class BuildTestArena
     // Mixamo (yerel kopya varsa) tufekli lokomotion: olculen dogal hizlar yurume 0.94, kosu 2.95 m/s
     static readonly (string clip, float speed, float timeScale)[] MxLocomotion =
         { ("Mx:RifleIdle_Loop", 0f, 1f), ("Mx:Walk_Loop", 1.3f, 1.38f), ("Mx:Run_Loop", 3.2f, 1.08f), ("Mx:Run_Loop", 4.9f, 1.55f) };
+    // Mixamo comelme: siperde diz cokme (kneel), comelik yurume dogal 1.8 m/s
+    static readonly (string clip, float speed, float timeScale)[] MxCrouchLocomotion =
+        { ("Mx:KneelIdle_Loop", 0f, 1f), ("Mx:CrouchWalk_Loop", 1.8f, 1f) };
     const float WalkSpeed = 2.0f, RunSpeed = 4.2f;
 
     // Silahlar (Blender: Tools/Blender/build_weapons.py). Unity silah uzayi: namlu +Z, ust +Y, orijin kabza.
@@ -461,7 +464,8 @@ public static class BuildTestArena
         ctrl.AddParameter("Speed", AnimatorControllerParameterType.Float);
         ctrl.AddParameter("Crouch", AnimatorControllerParameterType.Bool);
         var stand = Tree(ctrl, "Locomotion", mxLoco ? MxLocomotion : Locomotion, clips, log);
-        var crouch = Tree(ctrl, "Crouch", CrouchLocomotion, clips, log);
+        bool mxCrouch = clips.ContainsKey("Mx:KneelIdle_Loop") && clips.ContainsKey("Mx:CrouchWalk_Loop");
+        var crouch = Tree(ctrl, "Crouch", mxCrouch ? MxCrouchLocomotion : CrouchLocomotion, clips, log);
         ctrl.layers[0].stateMachine.defaultState = stand;
         var toCrouch = stand.AddTransition(crouch);
         toCrouch.AddCondition(AnimatorConditionMode.If, 0, "Crouch");
@@ -491,6 +495,28 @@ public static class BuildTestArena
             var stOut = st.AddTransition(stand);
             stOut.AddCondition(AnimatorConditionMode.IfNot, 0, "Strafing");
             stOut.hasExitTime = false; stOut.duration = 0.3f;
+            // comelik yan adim (kose siperinde yana kayarken)
+            if (clips.TryGetValue("Mx:CrouchLeft_Loop", out var cl) && clips.TryGetValue("Mx:CrouchRight_Loop", out var cr))
+            {
+                var cst = ctrl.CreateBlendTreeInController("CrouchStrafe", out var cTree, 0);
+                cTree.blendType = BlendTreeType.Simple1D; cTree.blendParameter = "Side"; cTree.useAutomaticThresholds = false;
+                var mid = clips.TryGetValue("Mx:CrouchAim_Loop", out var ca) ? ca : clips["Mx:KneelIdle_Loop"];
+                cTree.children = new[]
+                {
+                    new ChildMotion { motion = cl, threshold = -1f, timeScale = 0.45f },
+                    new ChildMotion { motion = mid, threshold = 0f, timeScale = 1f },
+                    new ChildMotion { motion = cr, threshold = 1f, timeScale = 0.45f },
+                };
+                var toCs = ctrl.layers[0].stateMachine.AddAnyStateTransition(cst);
+                toCs.AddCondition(AnimatorConditionMode.If, 0, "Strafing"); toCs.AddCondition(AnimatorConditionMode.If, 0, "Crouch");
+                toCs.canTransitionToSelf = false; toCs.hasExitTime = false; toCs.duration = 0.2f;
+                var csOut = cst.AddTransition(crouch);
+                csOut.AddCondition(AnimatorConditionMode.IfNot, 0, "Strafing");
+                csOut.hasExitTime = false; csOut.duration = 0.3f;
+                var csUp = cst.AddTransition(stand);
+                csUp.AddCondition(AnimatorConditionMode.IfNot, 0, "Crouch");
+                csUp.hasExitTime = false; csUp.duration = 0.3f;
+            }
         }
         // Duvara yaslanma (Mixamo "Taking Cover Idle", yerel kopya; yoksa atlanir)
         ctrl.AddParameter("WallCover", AnimatorControllerParameterType.Bool);

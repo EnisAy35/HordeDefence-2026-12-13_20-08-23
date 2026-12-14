@@ -299,6 +299,7 @@ LOD Group ve uzak birimlerde düşük güncelleme sıklığı.
 | 2026-12-14 | Stil: modern özel kuvvet operatörleri (özgün tasarım). MPFB2 + MakeHuman CC0 paketi + Poly Haven dokuları kuruldu; 3 operatör v0.2 üretildi. Optimizasyon bütçesi §9.2 |
 | 2026-12-14 | Operatörler v0.4: combat shirt referansı (haki gövde + raglan multicam kollar, yaka), yeni plaka taşıyıcı tasarımı, tüm askerler beyaz tenli, Ağır Silahçı'da kar maskesi |
 | 2026-12-14 | Operatörler v0.3 (referans görsele göre): gri combat shirt, ranger green MOLLE yelek, dörtlü NVG / maske, kir; LOD0 bütçesi 25k'ya güncellendi, LOD1 8k |
+| 2026-12-14 | Mixamo çömelme seti: alçak siperde diz çökme, köşede çömelik yan adım; Mixamo klipleri 180° ters geldiği için import düzeltmesi (askerler geri geri yürüyordu) |
 | 2026-12-14 | Mixamo tüfekli yürüme/koşma/bekleme lokomotionu (yürüme 1,3, koşu 3,2 m/s eşikleri) ve siperden yana kayarken strafe |
 | 2026-12-14 | Mixamo siper animasyonları (yaslanma, siperden çıkış) yerel kopya olarak eklendi; repo public olduğu için git dışı. Gövde hareketi Mixamo, silah/nişan IK |
 | 2026-12-14 | Siperden yandan bakma (peek), tek kişilik mazgal dişleri + bir adet 2 m iki kişilik diş, köşe siperleri; dönüş ve kayma sırasında adım animasyonu, yumuşak geçişler (SmoothDamp) |

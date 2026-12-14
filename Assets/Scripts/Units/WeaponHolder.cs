@@ -41,7 +41,7 @@ namespace HordeDefence.Units
         [Tooltip("Dipcik ucunun sag omuz eklemine gore yeri (bakis uzayi): iceri, asagi, ileri = omuz cebi")]
         public Vector3 pocketOffset = new Vector3(-0.05f, 0.03f, 0.07f);
         [Tooltip("Nisanda govdenin one egimi, saga donuk (bladed) durus ve basin nisangaha egilmesi (derece)")]
-        public float aimLean = 10f, blade = 22f, cheekDrop = 32f;
+        public float aimLean = 10f, blade = 22f, cheekDrop = 18f;
         [Tooltip("Siperde / yuruyuste / beklerken namlunun asagi egimi (derece)")]
         public float pitchCover = 3f, pitchWalk = 10f, pitchIdle = 16f;
 
