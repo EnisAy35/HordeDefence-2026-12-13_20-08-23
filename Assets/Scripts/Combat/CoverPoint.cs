@@ -32,6 +32,10 @@ namespace HordeDefence.Combat
         public float peekLeft, peekRight;
         [Tooltip("Kose siperi: asker comelerek bekler ve comelmis halde yandan egilip bakar")]
         public bool crouch;
+        [Tooltip("Alcak siper diz boyu (kum torbasi ~0.8 m): asker diz cokup ustunden ates eder. Kapali ise ayakta ates eder (korkuluk ~1.1 m)")]
+        public bool kneelFire;
+        /// <summary>Askerin bu siperde nisan alirken diz cokup cokmeyecegi.</summary>
+        public bool KneelFire => height == CoverHeight.Low && kneelFire;
         /// <summary>Askerin bu siperde saklanirken comelip comelmeyecegi.</summary>
         public bool HidesCrouched => height == CoverHeight.Low || crouch;
 

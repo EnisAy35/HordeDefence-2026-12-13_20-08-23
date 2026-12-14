@@ -1175,7 +1175,7 @@ public static class BuildTestArena
                 b.transform.rotation = Quaternion.LookRotation(dir);
             }
         for (int i = -1; i <= 1; i++)
-            Cover(covers, c + new Vector3(i * 0.85f, 0, -(r - 0.6f) + Mathf.Abs(i) * 0.25f), CoverHeight.Low);
+            Cover(covers, c + new Vector3(i * 0.85f, 0, -(r - 0.6f) + Mathf.Abs(i) * 0.25f), CoverHeight.Low).kneelFire = true;
     }
 
     static void SandbagLine(Transform p, Transform covers, Vector3 c, float length, Material sand)
@@ -1185,7 +1185,7 @@ public static class BuildTestArena
             for (float x = -length / 2; x <= length / 2; x += 0.62f)
                 Box("Sandbag", line, c + new Vector3(x + (row % 2) * 0.31f, 0.14f + row * 0.26f, 0), new Vector3(0.58f, 0.26f, 0.38f), sand);
         for (float x = -length / 2 + 0.6f; x <= length / 2 - 0.5f; x += 1.2f)
-            Cover(covers, c + new Vector3(x, 0, 0.6f), CoverHeight.Low);
+            Cover(covers, c + new Vector3(x, 0, 0.6f), CoverHeight.Low).kneelFire = true;
     }
 
     static void NotWalkable(Transform t)

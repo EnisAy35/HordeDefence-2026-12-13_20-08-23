@@ -34,16 +34,17 @@ namespace HordeDefence.Units
             var an = ghost.GetComponent<Animator>();
             // hayalet askerin siperdeki bekleme durusunu gosterir: alcak siperde comelik, yuksek siper/kosede duvara yaslanmis
             bool low = cover.height == CoverHeight.Low;
+            bool kneel = cover.KneelFire;   // diz boyu torba: diz cokmus nisan; korkuluk: ayakta nisan
             bool wall = !low && HasParam(an, WallHash);
             bool mirror = cover.peekRight > 0f && cover.peekLeft <= 0f;
-            if (!ghost.activeSelf || (an != null && (an.GetBool(CrouchHash) != low || (wall && an.GetBool(MirrorHash) != mirror))))
+            if (!ghost.activeSelf || (an != null && (an.GetBool(CrouchHash) != kneel || (wall && an.GetBool(MirrorHash) != mirror))))
             {
                 ghost.SetActive(true);
                 if (an != null)
                 {
-                    an.SetBool(CrouchHash, low);
+                    an.SetBool(CrouchHash, kneel);
                     if (wall) { an.SetBool(WallHash, true); an.SetBool(MirrorHash, mirror); }
-                    an.Play(wall ? "WallCover" : low ? "Crouch" : "Locomotion", 0, Random.value);
+                    an.Play(wall ? "WallCover" : kneel ? "Crouch" : "Locomotion", 0, Random.value);
                     an.Update(0f);
                 }
             }
