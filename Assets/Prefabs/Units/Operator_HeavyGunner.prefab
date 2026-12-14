@@ -376,6 +376,7 @@ MonoBehaviour:
   leftFingersAim: {x: 0.45, y: 0.45, z: 0.75}
   leftPalmAim: {x: 0.6, y: 0.8, z: 0}
   ikWeight: 1
+  peekRoll: 13
 --- !u!114 &1804319009155736513
 MonoBehaviour:
   m_ObjectHideFlags: 0

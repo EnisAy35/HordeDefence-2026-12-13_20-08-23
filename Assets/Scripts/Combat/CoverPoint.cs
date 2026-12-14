@@ -25,7 +25,11 @@ namespace HordeDefence.Combat
         [Tooltip("Su an bu noktayi tutan asker (bos ise null)")]
         public UnitController occupant;
 
+        [Tooltip("Yandan bakma: askerin sola / saga kayacagi mesafe (m). 0 = o taraftan bakamaz")]
+        public float peekLeft, peekRight;
+
         public bool IsFree => occupant == null;
+        public bool CanPeek => peekLeft > 0f || peekRight > 0f;
         public Vector3 Facing => transform.forward;
 
         void OnEnable() => All.Add(this);
@@ -53,6 +57,9 @@ namespace HordeDefence.Combat
             Gizmos.DrawWireSphere(p, 0.3f);
             Gizmos.DrawLine(p, p + Facing * 0.7f);
             Gizmos.DrawLine(p + Vector3.up * (height == CoverHeight.Low ? 0.9f : 1.7f), p);
+            Gizmos.color = Color.yellow;
+            if (peekLeft > 0f) Gizmos.DrawLine(p, p - transform.right * peekLeft);
+            if (peekRight > 0f) Gizmos.DrawLine(p, p + transform.right * peekRight);
         }
     }
 }
