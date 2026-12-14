@@ -556,6 +556,8 @@ namespace HordeDefence.Units
                 // alcak siper: comelmis saklan, ara ara dogrulup ustunden nisan al
                 PeekLean = 0f;
                 peekTimer -= Time.deltaTime;
+                if (!PoppedUp && combat != null && combat.LeanOver) peekTimer = 0f;   // sur dibine sarkarken saklanmaz
+                if (PoppedUp && combat != null && combat.LeanOver) peekTimer = Mathf.Max(peekTimer, 1f);
                 if (peekTimer <= 0f)
                 {
                     PoppedUp = !PoppedUp;

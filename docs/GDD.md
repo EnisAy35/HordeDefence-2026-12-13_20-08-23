@@ -145,6 +145,16 @@ Sonra eklenecek: çömel/yat emri, birden fazla tim, doğrudan kontrol (C seçen
 - **Ekler (altyapı hazır, oyunda seçim sonra):** her silahta yuvalar: Nişangah, Namlu ucu, Alt ray, Yan ray, Şarjör. Varsayılanlar ayrı parça (M4A1: kırmızı nokta, birdcage, dikey tutamak, PEQ; UMP45: kırmızı nokta, namlu ucu, dikey tutamak, fener; M249: namlu ucu, kapak rayında nişangah yuvası). `AttachmentData` (menzil/hasar/isabet/tepme/değiştirme süresi çarpanı, şarjör eki) `WeaponInstance.Equip` ile takılır; değerler `UnitCombat`a yeniden uygulanır.
 - Kod: `Combat/WeaponData` (ScriptableObject, `Assets/Data/Weapons/WD_*`), `Combat/AttachmentData`, `Combat/WeaponInstance`, `Units/WeaponHolder.Reload.cs`; noktalar `Assets/Art/Weapons/WeaponPoints.json` (Blender yazar).
 
+### 4.7 Dalgalar, Kapı ve Üs Savunması (uygulandı)
+- **Dalgalar:** zombiler sokağın uzak ucundan (z ≈ -55) 2-4'lük gruplarla çıkar ve üsse **koşar** (Walker 2,2 / Female 3,0 / Brute 1,6 m/s). İlk dalga 20 s sonra, dalgalar arası 25 s; **N** sonraki dalgayı hemen başlatır. Sayı 8 + 4·(dalga−1); can her dalga +%8; Female ~%25, Brute 3. dalgadan itibaren (%8 → en çok %20).
+- **Zombi hedef önceliği:** (1) kapı kapalıyken dışarıdaysa: dışarıdaki yakın asker, yoksa **kapı** (kanat boyunca yayılıp döverler); (2) kapı kırık/açık ya da içerideyse: **en yakın asker**; (3) asker kalmadıysa: **en yakın üs yapısı** (Kontrol Merkezi, Ana Üs Kamyonu).
+- **Yapılar (`Structure` + `Health`, takım Structure):** Kapı 2500, Kontrol Merkezi 6000, Ana Üs Kamyonu 3000 can. Yapılar görüş ve mermiyi keser. Yarı canın altında duman; yıkılınca kararır ve yanar. Kapı kırılınca içeri devrilir, NavMesh açılır.
+- **Kapıyı açma:** **G** ya da kapıya sol tık → kanat yana, duvarın içine kayar (2,2 s). Açıkken askerler dışarıdaki **ileri mevzilere** (jersey bariyerlerin arkası) çıkabilir, **zombiler de içeri girebilir**. Kapanırken geçitte biri varsa bekler ("geçit dolu"). Kapalı kapıdan asker geçemez.
+- **Sur dibine ateş:** duvarın dibindeki zombi gözden görünmez; asker **atış basamağında** (parapet arkası 35 cm yükselti) parapete yaslanıp gövdesini kenardan aşırır, mazgal aralığından aşağı ateş eder (namlu en çok 52° aşağı).
+- **Yakın mesafe:** zombi 2,2 m içindeyse asker namlunun tam hizasını beklemeden ateş eder; 1,1 m içine girerse **dipçik darbesi** (prosedürel: geri çek, sert it): 30 hasar, zombi ~1 m geri sendeler, saldırısı kesilir; 1,3 s bekleme.
+- **Oyun sonu:** **Ana Üs Kamyonu yıkılırsa "ÜS DÜŞTÜ"**; R ile yeniden. Panel: üst orta dalga/kalan/öldürülen, sağ üst yapı can çubukları.
+- Kod: `Combat/WaveSpawner`, `Combat/Structure`, `UI/WaveHUD`, `Units/ZombieAI` (hedef önceliği), `UnitCombat.LeanOver` + `WeaponHolder` (sarkma pozu).
+
 ## 5. Birimler
 
 ### 5.1 Askerler (Kışla'da yetişir)
@@ -191,7 +201,8 @@ Garaj'da mühendis atanırsa hurda harcayarak onarılır. Bakımı ihmal edilen 
 ## 6. Üs Binaları
 | Bina | İşlev |
 |---|---|
-| **Kontrol Merkezi** | Ana yapı (kaybetme koşulu), yükseltmeler, radar (sonraki dalgayı gösterir) |
+| **Ana Üs Kamyonu** | Komuta aracı (kaybetme koşulu: yıkılırsa üs düşer) |
+| **Kontrol Merkezi** | Ana yapı, yükseltmeler, radar (sonraki dalgayı gösterir) |
 | Kışla | Asker yetiştirme kuyruğu, kapasite |
 | Garaj / Atölye | Araç üretimi, bakım yuvaları |
 | Depo | Kaynak kapasitesi |
@@ -364,3 +375,4 @@ LOD Group ve uzak birimlerde düşük güncelleme sıklığı.
 | 2026-12-14 | Harita genişletildi (28 m sokak). Duvar üstüne yürüyüş yolu, parapet, mazgallar ve rampalar eklendi; siper noktaları (CoverPoint) yerleştirildi. Siper sistemi bir sonraki özellik |
 | 2026-12-14 | Kontrol: Men of War tarzı RTS (sol tık seç, sağ tık yürü, çift sağ tık koş). Hareket: NavMesh + Humanoid Animator; DOTween/PrimeTween sadece UI/efekt. Feature branch'ler PR'sız doğrudan `develop`'a merge |
 | 2026-12-14 | Git Flow'a geçildi: `develop` açıldı, her özellik `feature/*` branch'inde, `main` sadece sürümler |
+| 2026-12-14 | Zombi dalgaları + kırılabilir kapı + yapı canları. Kaybetme koşulu **Ana Üs Kamyonu** (Kontrol Merkezi değil). Kapı G/tıkla açılır: açıkken askerler dışarı çıkar, zombiler girer. Duvara atış basamağı (35 cm) eklendi; askerler parapetten sarkıp sur dibine ateş eder. Dibe giren zombiye yakın atış + dipçik darbesi |

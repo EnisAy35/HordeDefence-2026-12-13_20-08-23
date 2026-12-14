@@ -384,6 +384,10 @@ MonoBehaviour:
   ikWeight: 1
   wallBack: 0.32
   peekRoll: 13
+  leanPitch: 26
+  leanGunOut: 0.06
+  leanGunUp: 0.3
+  leanMaxDown: 62
   crouchAimLean: -14
   tapDuration: 0.4
 --- !u!114 &2700121677904038211

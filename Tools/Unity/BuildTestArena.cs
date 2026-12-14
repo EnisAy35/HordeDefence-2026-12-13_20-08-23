@@ -73,7 +73,7 @@ public static class BuildTestArena
 
     // Harita olculeri (m). Sokak X ekseninde genis, Z boyunca uzanir.
     const float RoadHalf = 10f, SidewalkW = 4f, BuildX = RoadHalf + SidewalkW;
-    const float WallFront = -0.6f, WallBack = 2.4f, WallTop = 3.0f, ParapetH = 1.0f, ParapetT = 0.4f;
+    const float WallFront = -0.6f, WallBack = 2.4f, WallTop = 3.0f, ParapetH = 1.0f, ParapetT = 0.4f, StepH = 0.35f, StepD = 1.0f;
     const float GateHalf = 3f, GateH = 2.8f, RampX = BuildX - 2.4f;
 
     static readonly Dictionary<string, Material> Mats = new Dictionary<string, Material>();
@@ -89,7 +89,7 @@ public static class BuildTestArena
     const string ZombieDir = "Assets/Art/Characters/Zombies";
     const string ZombieControllerPath = "Assets/Art/Animations/AC_Zombie.controller";
     const string FxDir = "Assets/Art/Materials/Fx";
-    static (Material flash, Material tracer, Material blood) Fx;
+    static (Material flash, Material tracer, Material blood, Material smoke, Material fire) Fx;
     static System.Random rng;
 
     public static string All()
@@ -285,7 +285,7 @@ public static class BuildTestArena
     }
 
     /// <summary>Namlu alevi / iz mermisi (toplamali) ve kan (alfa) icin URP parcacik materyalleri + yumusak nokta dokusu.</summary>
-    static (Material, Material, Material) FxMaterials()
+    static (Material, Material, Material, Material, Material) FxMaterials()
     {
         Dir(FxDir);
         string texPath = $"{FxDir}/T_SoftDot.png";
@@ -330,10 +330,25 @@ public static class BuildTestArena
         }
         return (P("M_MuzzleFlash", new Color(1f, 0.72f, 0.35f, 1f) * 2.2f, true),
                 P("M_Tracer", new Color(1f, 0.85f, 0.55f, 1f) * 1.6f, true),
-                P("M_Blood", new Color(0.45f, 0.03f, 0.02f, 1f), false));
+                P("M_Blood", new Color(0.45f, 0.03f, 0.02f, 1f), false),
+                P("M_Smoke", new Color(0.35f, 0.35f, 0.35f, 1f), false),
+                P("M_Fire", new Color(1f, 0.55f, 0.2f, 1f) * 1.8f, true));
     }
 
     // ------------------------------------------------------------------ sahne
+    /// <summary>Elle duzenlenmis sahnede yalniz NavMesh'i yeniden pisirir (sahneyi yeniden KURMAZ, elle yapilan degisiklikler korunur).</summary>
+    public static string BakeNavMesh()
+    {
+        var scene = EditorSceneManager.GetActiveScene();
+        if (scene.path != ScenePath) scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+        var surfaces = Object.FindObjectsByType<NavMeshSurface>(FindObjectsInactive.Include);
+        foreach (var srf in surfaces) srf.BuildNavMesh();
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+        var tri = UnityEngine.AI.NavMesh.CalculateTriangulation();
+        return $"baked surfaces={surfaces.Length} navmeshTris={tri.indices.Length / 3}";
+    }
+
     public static string Scene()
     {
         rng = new System.Random(7);
@@ -427,7 +442,10 @@ public static class BuildTestArena
         float pz = WallFront + ParapetT / 2;
         Box("Parapet", wall, new Vector3(0, WallTop + ParapetH / 2, pz), new Vector3(BuildX * 2, ParapetH, ParapetT), concrete);
         Box("ParapetCap", wall, new Vector3(0, WallTop + ParapetH + 0.04f, pz), new Vector3(BuildX * 2, 0.08f, ParapetT + 0.1f), curb);
+        // atis basamagi: parapetin arkasinda yukselti; asker basamakta durunca parapet uyluk hizasinda, rahatca ustunden egilir
+        Box("FiringStep", wall, new Vector3(0, WallTop + StepH / 2, WallFront + ParapetT + StepD / 2), new Vector3(BuildX * 2, StepH, StepD), concrete);
         float coverZ = WallFront + ParapetT + 0.55f;
+        float coverY = WallTop + StepH;
         for (float x = -BuildX + 0.5f; x <= BuildX - 0.4f; x += 3f)
         {
             // Kapinin ustundeki (x=1.5) dis 2 m genis ve iki kisilik: soldaki asker soldan, sagdaki sagdan bakar.
@@ -437,15 +455,15 @@ public static class BuildTestArena
             if (wide)
             {
                 merlon.name = "Merlon_Double";
-                var hl = Cover(covers, new Vector3(x + 0.5f, WallTop, coverZ), CoverHeight.High); hl.peekLeft = 0.75f;
-                var hr = Cover(covers, new Vector3(x - 0.5f, WallTop, coverZ), CoverHeight.High); hr.peekRight = 0.75f;
+                var hl = Cover(covers, new Vector3(x + 0.5f, coverY, coverZ), CoverHeight.High); hl.peekLeft = 0.75f;
+                var hr = Cover(covers, new Vector3(x - 0.5f, coverY, coverZ), CoverHeight.High); hr.peekRight = 0.75f;
             }
             else
             {
-                var hc = Cover(covers, new Vector3(x, WallTop, coverZ), CoverHeight.High);
+                var hc = Cover(covers, new Vector3(x, coverY, coverZ), CoverHeight.High);
                 hc.peekLeft = hc.peekRight = 0.6f;
             }
-            if (x + 1.5f < BuildX - 0.5f) Cover(covers, new Vector3(x + 1.5f, WallTop, coverZ), CoverHeight.Low);
+            if (x + 1.5f < BuildX - 0.5f) Cover(covers, new Vector3(x + 1.5f, coverY, coverZ), CoverHeight.Low);
         }
         // duvar ustu projektorler (koselerde)
         foreach (int s in new[] { -1, 1 })
@@ -461,6 +479,9 @@ public static class BuildTestArena
         {
             var j = Box("JerseyBarrier", wall, new Vector3(x + R(-0.3f, 0.3f), 0.45f, -3.5f + R(-0.4f, 0.4f)), new Vector3(1.9f, 0.9f, 0.6f), curb);
             j.transform.rotation = Quaternion.Euler(0, R(-12, 12), 0);
+            // duvar onu ileri mevzi: bariyerin arkasi (kapi acilinca disari cikilir)
+            var jc = Cover(covers, j.transform.position + j.transform.forward * 0.75f - Vector3.up * 0.45f, CoverHeight.Low, 180f + j.transform.eulerAngles.y);
+            jc.name = "Cover_Forward"; jc.kneelFire = true;
         }
         // ussun icinde ikinci hat: kum torbasi mevzileri + kapi arkasi siper
         // Kose siperleri: kapi gecidinin ic koseleri; asker duvar koseninin arkasindan gecide dogru egilip bakar
@@ -634,6 +655,30 @@ public static class BuildTestArena
         gate.gameObject.AddComponent<NavMeshModifier>().ignoreFromBuild = true;
         var obs = gate.gameObject.AddComponent<NavMeshObstacle>();
         obs.carving = true; obs.shape = NavMeshObstacleShape.Box; obs.size = Vector3.one; obs.center = Vector3.zero;
+
+        // ---- Us yapilari: kapi (once kirilir), kontrol merkezi, ana us kamyonu (yikilirsa oyun biter)
+        if (Fx.smoke == null) Fx = FxMaterials();
+        gate.gameObject.isStatic = false;   // kirilinca devrilir
+        Structure Build(Transform t, StructureKind kind, string label, float hp)
+        {
+            var st = t.gameObject.AddComponent<Structure>();
+            st.kind = kind; st.displayName = label;
+            st.smokeMaterial = Fx.smoke; st.fireMaterial = Fx.fire;
+            var h = t.GetComponent<Health>();
+            h.team = Team.Structure; h.maxHp = hp; h.aimHeight = 1.4f;
+            return st;
+        }
+        var gs = Build(gate, StructureKind.Gate, "Kapı", 2500f);
+        gs.outward = Vector3.back; gs.width = GateHalf * 2f; gs.obstacle = obs;
+        Build(baseG.Find("ControlCenter"), StructureKind.Building, "Kontrol Merkezi", 6000f);
+        Build(baseG.Find("MilitaryTruck"), StructureKind.HQ, "Ana Üs Kamyonu", 3000f);
+
+        // ---- Zombi dalgalari: sokagin uzak ucundan (z -56) kapiya kosarlar
+        var waves = new GameObject("WaveSpawner").AddComponent<WaveSpawner>();
+        waves.prefabs = zPrefabs.ToArray();
+        waves.spawnCenter = new Vector3(0f, 0f, -55f); waves.spawnWidth = 14f;
+        var waveHud = hud.AddComponent<HordeDefence.UI.WaveHUD>();
+        waveHud.spawner = waves;
 
         Dir(Path.GetDirectoryName(ScenePath));
         EditorSceneManager.SaveScene(scene, ScenePath);

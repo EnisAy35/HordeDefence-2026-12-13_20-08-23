@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace HordeDefence.Combat
 {
-    public enum Team { Soldier, Zombie }
+    public enum Team { Soldier, Zombie, Structure }
 
     /// <summary>
     /// Can: asker ve zombilerin ortak hasar/olum noktasi. Takimina gore statik listede tutulur
@@ -13,9 +13,11 @@ namespace HordeDefence.Combat
     {
         public static readonly List<Health> Soldiers = new List<Health>();
         public static readonly List<Health> Zombies = new List<Health>();
+        /// <summary>Us yapilari (kapi, binalar, ana us kamyonu).</summary>
+        public static readonly List<Health> Structures = new List<Health>();
         // Domain reload kapali (hizli Play): statik liste onceki oturumdan kalmasin
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { Soldiers.Clear(); Zombies.Clear(); }
+        static void ResetStatics() { Soldiers.Clear(); Zombies.Clear(); Structures.Clear(); }
 
         public Team team = Team.Zombie;
         public float maxHp = 100f;
@@ -31,9 +33,12 @@ namespace HordeDefence.Combat
         public event System.Action<float, GameObject, Vector3> Damaged;
         public event System.Action<GameObject> Died;
 
-        public static List<Health> Of(Team t) => t == Team.Soldier ? Soldiers : Zombies;
+        public static List<Health> Of(Team t) => t == Team.Soldier ? Soldiers : t == Team.Zombie ? Zombies : Structures;
 
         void Awake() => Hp = maxHp;
+
+        /// <summary>Azami cani degistirir ve doldurur (dalga zorlugu).</summary>
+        public void SetMax(float hp) { maxHp = hp; if (!IsDead) Hp = hp; }
         void OnEnable() { if (!IsDead && !Of(team).Contains(this)) Of(team).Add(this); }
         void OnDisable() => Of(team).Remove(this);
 
@@ -81,11 +86,18 @@ namespace HordeDefence.Combat
             for (int i = 0; i < n; i++)
             {
                 var t = hits[i].collider.transform;
-                if (t.IsChildOf(self) || hits[i].collider.GetComponentInParent<Health>() != null) continue;
+                if (t.IsChildOf(self) || IsUnit(hits[i].collider)) continue;
                 if (hits[i].distance <= 0f) continue;   // baslangicta icinde (zemin vb.)
                 return true;
             }
             return false;
+        }
+
+        /// <summary>Asker ya da zombi collider'i mi (yapilar - kapi, bina - degil).</summary>
+        static bool IsUnit(Collider c)
+        {
+            var h = c.GetComponentInParent<Health>();
+            return h != null && h.team != Team.Structure;
         }
 
         /// <summary>Iki nokta arasinda gorus: arada birim disi bir engel (duvar, siper, arac) var mi.</summary>
@@ -101,7 +113,7 @@ namespace HordeDefence.Combat
                 var t = hits[i].collider.transform;
                 if (self != null && t.IsChildOf(self)) continue;
                 if (target != null && t.IsChildOf(target)) continue;
-                if (hits[i].collider.GetComponentInParent<Health>() != null) continue;   // baska birimler gorusu kesmez
+                if (IsUnit(hits[i].collider)) continue;   // baska birimler gorusu kesmez (yapilar keser)
                 return false;
             }
             return true;
