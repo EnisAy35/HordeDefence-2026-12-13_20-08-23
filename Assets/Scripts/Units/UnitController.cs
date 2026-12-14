@@ -43,6 +43,7 @@ namespace HordeDefence.Units
         public bool IsRunning { get; private set; }
         public CoverPoint Cover => cover;
         public bool InCover { get; private set; }
+        float coverStuck;
         /// <summary>Anlik yer hizi (m/s).</summary>
         public float Speed => agent != null ? agent.velocity.magnitude : 0f;
         /// <summary>Yandan bakma: -1 tam sola, +1 tam saga egilmis, 0 siperin arkasinda.</summary>
@@ -330,8 +331,15 @@ namespace HordeDefence.Units
 
         void Update()
         {
+            // siper yakininda takildiysa (komsu ya da kenar) bekleyip yerlesir; sonra tam noktaya kayar
+            if (cover != null && !InCover && !exiting && agent.isOnNavMesh)
+            {
+                Vector3 off = cover.transform.position - transform.position; off.y = 0f;
+                coverStuck = off.magnitude < 1.0f && agent.velocity.magnitude < 0.15f ? coverStuck + Time.deltaTime : 0f;
+            }
+            else coverStuck = 0f;
             if (cover != null && !InCover && agent.isOnNavMesh && !agent.pathPending &&
-                agent.remainingDistance <= agent.stoppingDistance + 0.1f)
+                (agent.remainingDistance <= agent.stoppingDistance + 0.1f || coverStuck > 0.6f))
             {
                 InCover = true;
                 PeekTarget = cover.transform.position;
@@ -365,6 +373,11 @@ namespace HordeDefence.Units
             }
             if (InCover && cover != null)
             {
+                // tam siper noktasina otur (kacinma ya da varis payi yuzunden kalan farki kapatir)
+                Vector3 seat = cover.transform.position + cover.transform.right * peekOffset;
+                Vector3 seatErr = seat - transform.position; seatErr.y = 0f;
+                if (seatErr.sqrMagnitude > 0.0004f && agent.isOnNavMesh)
+                    agent.Move(Vector3.ClampMagnitude(seatErr, 1.2f * Time.deltaTime));
                 // yumusak donus: hizli baslar, sona dogru yavaslar
                 var face = Quaternion.LookRotation(cover.Facing, Vector3.up);
                 var before = transform.rotation;
