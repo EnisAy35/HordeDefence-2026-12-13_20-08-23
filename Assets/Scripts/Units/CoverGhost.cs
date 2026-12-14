@@ -7,6 +7,14 @@ namespace HordeDefence.Units
     public static class CoverGhost
     {
         static readonly int CrouchHash = Animator.StringToHash("Crouch");
+        static readonly int WallHash = Animator.StringToHash("WallCover"), MirrorHash = Animator.StringToHash("WallMirror");
+
+        static bool HasParam(Animator an, int hash)
+        {
+            if (an == null) return false;
+            foreach (var p in an.parameters) if (p.nameHash == hash) return true;
+            return false;
+        }
         static readonly int ColorId = Shader.PropertyToID("_BaseColor");
         static MaterialPropertyBlock mpb;
 
@@ -24,14 +32,18 @@ namespace HordeDefence.Units
             if (ghost == null || cover == null) return;
             ghost.transform.SetPositionAndRotation(cover.transform.position, Quaternion.LookRotation(cover.Facing, Vector3.up));
             var an = ghost.GetComponent<Animator>();
-            bool low = cover.HidesCrouched;   // hayalet askerin siperdeki bekleme durusunu gosterir
-            if (!ghost.activeSelf || (an != null && an.GetBool(CrouchHash) != low))
+            // hayalet askerin siperdeki bekleme durusunu gosterir: alcak siperde comelik, yuksek siper/kosede duvara yaslanmis
+            bool low = cover.height == CoverHeight.Low;
+            bool wall = !low && HasParam(an, WallHash);
+            bool mirror = cover.peekRight > 0f && cover.peekLeft <= 0f;
+            if (!ghost.activeSelf || (an != null && (an.GetBool(CrouchHash) != low || (wall && an.GetBool(MirrorHash) != mirror))))
             {
                 ghost.SetActive(true);
                 if (an != null)
                 {
                     an.SetBool(CrouchHash, low);
-                    an.Play(low ? "Crouch" : "Locomotion", 0, Random.value);
+                    if (wall) { an.SetBool(WallHash, true); an.SetBool(MirrorHash, mirror); }
+                    an.Play(wall ? "WallCover" : low ? "Crouch" : "Locomotion", 0, Random.value);
                     an.Update(0f);
                 }
             }
