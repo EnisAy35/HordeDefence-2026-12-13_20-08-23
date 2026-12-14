@@ -508,9 +508,9 @@ public static class BuildTestArena
                 t.blendType = BlendTreeType.Simple1D; t.blendParameter = "TurnRate"; t.useAutomaticThresholds = false;
                 t.children = new[]
                 {
-                    new ChildMotion { motion = l, threshold = -1f, timeScale = 1f },
+                    new ChildMotion { motion = l, threshold = -1f, timeScale = 1.6f },
                     new ChildMotion { motion = mid, threshold = 0f, timeScale = 1f },
-                    new ChildMotion { motion = rr, threshold = 1f, timeScale = 1f },
+                    new ChildMotion { motion = rr, threshold = 1f, timeScale = 1.6f },
                 };
                 return st;
             }
@@ -548,7 +548,7 @@ public static class BuildTestArena
             };
             var toSt = ctrl.layers[0].stateMachine.AddAnyStateTransition(st);
             toSt.AddCondition(AnimatorConditionMode.If, 0, "Strafing"); toSt.AddCondition(AnimatorConditionMode.IfNot, 0, "Crouch");
-            toSt.canTransitionToSelf = false; toSt.hasExitTime = false; toSt.duration = 0.2f;
+            toSt.canTransitionToSelf = false; toSt.hasExitTime = false; toSt.duration = 0.25f;
             var stOut = st.AddTransition(stand);
             stOut.AddCondition(AnimatorConditionMode.IfNot, 0, "Strafing");
             stOut.hasExitTime = false; stOut.duration = 0.3f;
@@ -560,13 +560,13 @@ public static class BuildTestArena
                 var mid = clips.TryGetValue("Mx:CrouchAim_Loop", out var ca) ? ca : clips["Mx:KneelIdle_Loop"];
                 cTree.children = new[]
                 {
-                    new ChildMotion { motion = cl, threshold = -1f, timeScale = 0.45f },
+                    new ChildMotion { motion = cl, threshold = -1f, timeScale = 0.55f },
                     new ChildMotion { motion = mid, threshold = 0f, timeScale = 1f },
-                    new ChildMotion { motion = cr, threshold = 1f, timeScale = 0.45f },
+                    new ChildMotion { motion = cr, threshold = 1f, timeScale = 0.55f },
                 };
                 var toCs = ctrl.layers[0].stateMachine.AddAnyStateTransition(cst);
                 toCs.AddCondition(AnimatorConditionMode.If, 0, "Strafing"); toCs.AddCondition(AnimatorConditionMode.If, 0, "Crouch");
-                toCs.canTransitionToSelf = false; toCs.hasExitTime = false; toCs.duration = 0.2f;
+                toCs.canTransitionToSelf = false; toCs.hasExitTime = false; toCs.duration = 0.4f;
                 var csOut = cst.AddTransition(crouch);
                 csOut.AddCondition(AnimatorConditionMode.IfNot, 0, "Strafing");
                 csOut.hasExitTime = false; csOut.duration = 0.3f;
@@ -588,7 +588,7 @@ public static class BuildTestArena
             wall.mirrorParameterActive = true; wall.mirrorParameter = "WallMirror";   // saga bakacaksa aynali
             var toWall = ctrl.layers[0].stateMachine.AddAnyStateTransition(wall);
             toWall.AddCondition(AnimatorConditionMode.If, 0, "WallCover");
-            toWall.canTransitionToSelf = false; toWall.hasExitTime = false; toWall.duration = 0.45f;
+            toWall.canTransitionToSelf = false; toWall.hasExitTime = false; toWall.duration = 0.4f;
             var outS = wall.AddTransition(stand);
             outS.AddCondition(AnimatorConditionMode.IfNot, 0, "WallCover"); outS.AddCondition(AnimatorConditionMode.IfNot, 0, "Crouch");
             outS.hasExitTime = false; outS.duration = 0.4f;
@@ -614,7 +614,7 @@ public static class BuildTestArena
             }
             var outC = wall.AddTransition(crouch);
             outC.AddCondition(AnimatorConditionMode.IfNot, 0, "WallCover"); outC.AddCondition(AnimatorConditionMode.If, 0, "Crouch");
-            outC.hasExitTime = false; outC.duration = 0.4f;
+            outC.hasExitTime = false; outC.duration = 0.3f;
         }
         else log.Add("WallCover klibi yok (Mixamo yerel kopya): duvara yaslanma devre disi");
         // IK (silah tutusu) + parmak kavrama katmani

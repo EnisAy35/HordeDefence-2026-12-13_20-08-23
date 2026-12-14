@@ -80,6 +80,9 @@ namespace HordeDefence.Units
         Hand right, left;
         float crouchBlend, aimBlend, scanYaw, pitch, seed;
         float aimVel, yawVel, pitchVel, wallBlend, wallVel;
+        // govde/kok acisi surekli (unwrap): +-180 sinirinda ters tarafa atlamasin
+        float carryYawU, clipYawU, yawGoalS, yawGoalVel;
+        static float Unwrap(ref float prev, float a) { prev += Mathf.DeltaAngle(prev, a); return prev; }
         [Tooltip("Duvara yaslanirken siperin dibine gorsel kayma (m)")]
         public float wallBack = 0.32f;
         [Tooltip("Yandan bakarken govdenin o tarafa yatmasi (derece)")]
@@ -149,8 +152,8 @@ namespace HordeDefence.Units
             float dt = Time.deltaTime;
             Targets(out float aimT, out float pitchT, out float amp, out float speed);
             // yumusak gecisler (SmoothDamp: hizlanip yavaslayarak)
-            aimBlend = Mathf.Clamp01(Mathf.SmoothDamp(aimBlend, aimT, ref aimVel, 0.28f));
-            pitch = Mathf.SmoothDamp(pitch, pitchT, ref pitchVel, 0.35f);
+            aimBlend = Mathf.Clamp01(Mathf.SmoothDamp(aimBlend, aimT, ref aimVel, 0.2f));
+            pitch = Mathf.SmoothDamp(pitch, pitchT, ref pitchVel, 0.25f);
             float t = Time.time * speed + seed;
             float yawT = amp * (Mathf.PerlinNoise(t, seed) * 2f - 1f) * 1.4f;
             yawT = Mathf.Clamp(yawT, -amp, amp);
@@ -175,10 +178,14 @@ namespace HordeDefence.Units
             // tasima pozu
             Vector3 cOff = Vector3.Lerp(holdOffset, crouchOffset, crouchBlend);
             // duvara yaslanma klibinde govde koke gore donuk: tasima pozu govdenin gercek yonune gore
-            wallBlend = Mathf.SmoothDamp(wallBlend, WallPose || (unit != null && unit.Exiting) ? 1f : 0f, ref wallVel, 0.3f);
+            wallBlend = Mathf.SmoothDamp(wallBlend, WallPose || (unit != null && unit.Exiting) ? 1f : 0f, ref wallVel, 0.22f);
             Vector3 bodyFwd = Vector3.ProjectOnPlane(animator.bodyRotation * Vector3.forward, Vector3.up);
-            Quaternion carry = bodyFwd.sqrMagnitude > 1e-4f
-                ? Quaternion.Slerp(root, Quaternion.LookRotation(bodyFwd, Vector3.up), wallBlend) : root;
+            if (bodyFwd.sqrMagnitude > 1e-4f)
+            {
+                float a = Vector3.SignedAngle(transform.forward, bodyFwd, Vector3.up);
+                if (wallBlend < 0.001f) carryYawU = a; else Unwrap(ref carryYawU, a);
+            }
+            Quaternion carry = root * Quaternion.Euler(0f, carryYawU * wallBlend, 0f);
             Quaternion cRot = carry * Quaternion.Slerp(Quaternion.Euler(holdEuler), Quaternion.Euler(crouchEuler), crouchBlend);
             Vector3 cPos = body + carry * cOff;
 
@@ -194,9 +201,12 @@ namespace HordeDefence.Units
                 float leanFwd = Mathf.Lerp(aimLean, crouchAimLean, crouchBlend);   // comelik nisanda govde dikelir
                 // hedef govde yonu = kok + bladed + kolacan; klibin kendi govde donusu (Mixamo nisan klipleri zaten yan durur) cikarilir
                 Vector3 bF = Vector3.ProjectOnPlane(animator.bodyRotation * Vector3.forward, Vector3.up);
-                float clipYaw = bF.sqrMagnitude > 1e-4f ? Vector3.SignedAngle(transform.forward, bF, Vector3.up) : 0f;
+                float clipRaw = bF.sqrMagnitude > 1e-4f ? Vector3.SignedAngle(transform.forward, bF, Vector3.up) : 0f;
+                float clipYaw = Unwrap(ref clipYawU, clipRaw);
                 // kalca az dondurulur (ayaklar sabit: fazlasi bacaklari caprazlar); kalan donus LookAt ile govdede
-                float yawGoal = Mathf.Clamp(Mathf.Lerp(blade, 8f, crouchBlend) - clipYaw, -12f, 22f) + scanYaw * 0.4f;
+                float yawGoalRaw = Mathf.Clamp(Mathf.Lerp(blade, 8f, crouchBlend) - clipYaw, -12f, 22f) + scanYaw * 0.4f;
+                yawGoalS = Mathf.SmoothDamp(yawGoalS, yawGoalRaw, ref yawGoalVel, 0.12f);
+                float yawGoal = yawGoalS;
                 Quaternion twist = root * Quaternion.Euler(leanFwd * aimBlend, yawGoal * aimBlend, -lean * Mathf.Lerp(peekRoll, 5f, crouchBlend)) * Quaternion.Inverse(root);
                 animator.bodyRotation = twist * animator.bodyRotation;
                 Foot(AvatarIKGoal.LeftFoot, lf.Item1, lf.Item2);
