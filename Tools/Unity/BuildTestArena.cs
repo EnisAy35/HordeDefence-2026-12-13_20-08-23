@@ -43,6 +43,8 @@ public static class BuildTestArena
     static readonly (string clip, float speed, float timeScale)[] MxCrouchLocomotion =
         { ("Mx:KneelIdle_Loop", 0f, 1f), ("Mx:CrouchWalk_Loop", 1.8f, 1f) };
     const float WalkSpeed = 2.0f, RunSpeed = 4.2f;
+    /// <summary>Tim halinde taktik (CQB) yuruyus hizi: govde gozetleme yonune bakarken.</summary>
+    const float TacticalSpeed = 1.5f;
 
     // Silahlar (Blender: Tools/Blender/build_weapons.py). Unity silah uzayi: namlu +Z, ust +Y, orijin kabza.
     const string WeaponDir = "Assets/Art/Weapons";
@@ -158,7 +160,7 @@ public static class BuildTestArena
             cb.range = st.range; cb.damage = st.dmg; cb.shotInterval = st.interval;
             cb.burst = st.burst; cb.burstPause = st.pause; cb.accuracyNear = st.accN; cb.accuracyFar = st.accF; cb.recoil = st.recoil;
             cb.flashMaterial = Fx.flash; cb.tracerMaterial = Fx.tracer; cb.bloodMaterial = Fx.blood;
-            unit.walkSpeed = WalkSpeed; unit.runSpeed = RunSpeed;
+            unit.walkSpeed = WalkSpeed; unit.runSpeed = RunSpeed; unit.tacticalSpeed = TacticalSpeed;
             unit.ghostPrefab = BuildGhost(model, avatar, controller, ghostMat, c, weapons);
             var ring = new GameObject("SelectionRing");
             ring.transform.SetParent(go.transform, false);
@@ -781,6 +783,31 @@ public static class BuildTestArena
                 csUp.AddCondition(AnimatorConditionMode.IfNot, 0, "Crouch");
                 csUp.hasExitTime = false; csUp.duration = 0.3f;
             }
+        }
+        // Taktik yuruyus (tim CQB): govde gozetleme yonune bakar, bacaklar harekete gore ileri/geri/yana adim atar.
+        // MoveX/MoveZ = govdeye gore hiz (m/s). Konumlar = klip dogal hizi x timeScale (TacticalSpeed'e esitlenir).
+        if (clips.TryGetValue("Mx:Walk_Loop", out var tw) && clips.TryGetValue("Mx:WalkBack_Loop", out var twb) &&
+            clips.TryGetValue("Mx:Strafe", out var tsr) && clips.TryGetValue("Mx:Strafe2", out var tsl) && clips.TryGetValue("Mx:RifleIdle_Loop", out var tidle))
+        {
+            ctrl.AddParameter("Tactical", AnimatorControllerParameterType.Bool);
+            ctrl.AddParameter("MoveX", AnimatorControllerParameterType.Float);
+            ctrl.AddParameter("MoveZ", AnimatorControllerParameterType.Float);
+            var tac = ctrl.CreateBlendTreeInController("Tactical", out var tt, 0);
+            tt.blendType = BlendTreeType.FreeformDirectional2D; tt.blendParameter = "MoveX"; tt.blendParameterY = "MoveZ";
+            ChildMotion Dir(AnimationClip c)
+            {
+                Vector3 v = c.averageSpeed; v.y = 0f;
+                float ts = TacticalSpeed / Mathf.Max(0.1f, v.magnitude);
+                Vector3 pos = v.normalized * TacticalSpeed;
+                return new ChildMotion { motion = c, position = new Vector2(pos.x, pos.z), timeScale = ts };
+            }
+            tt.children = new[] { new ChildMotion { motion = tidle, position = Vector2.zero, timeScale = 1f }, Dir(tw), Dir(twb), Dir(tsr), Dir(tsl) };
+            var tIn2 = ctrl.layers[0].stateMachine.AddAnyStateTransition(tac);
+            tIn2.AddCondition(AnimatorConditionMode.If, 0, "Tactical"); tIn2.AddCondition(AnimatorConditionMode.IfNot, 0, "Crouch");
+            tIn2.canTransitionToSelf = false; tIn2.hasExitTime = false; tIn2.duration = 0.25f;
+            var tOut2 = tac.AddTransition(stand); tOut2.AddCondition(AnimatorConditionMode.IfNot, 0, "Tactical"); tOut2.hasExitTime = false; tOut2.duration = 0.3f;
+            var tOut3 = tac.AddTransition(crouch); tOut3.AddCondition(AnimatorConditionMode.If, 0, "Crouch"); tOut3.hasExitTime = false; tOut3.duration = 0.35f;
+            log.Add("taktik yuruyus: " + string.Join(", ", System.Array.ConvertAll(tt.children, c => $"{c.motion.name}@{c.position}x{c.timeScale:F2}")));
         }
         // Duvara yaslanma (Mixamo "Taking Cover Idle", yerel kopya; yoksa atlanir)
         ctrl.AddParameter("WallCover", AnimatorControllerParameterType.Bool);

@@ -36,6 +36,17 @@ namespace HordeDefence.Units
         /// <summary>Silah su an hedefe nisanli (WeaponHolder okur).</summary>
         public bool Engaged => Health.Alive(Target) && canAim;
         public Vector3 TargetPoint { get; private set; }
+        /// <summary>Bir arkadasin atis hattinda: diz cokup ates et (arkadakiler ustunden atar).</summary>
+        public bool WantKneel { get; private set; }
+        /// <summary>Diz cokmesi tamamlandi: ustunden ates edilebilir.</summary>
+        public bool KneelReady => WantKneel && kneelTime > 0.6f;
+
+        static readonly System.Collections.Generic.List<UnitCombat> Active = new System.Collections.Generic.List<UnitCombat>();
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => Active.Clear();
+        void OnEnable() { if (!Active.Contains(this)) Active.Add(this); }
+        void OnDisable() { Active.Remove(this); WantKneel = false; }
+        float kneelHold, kneelTime;
 
         UnitController unit;
         WeaponHolder holder;
@@ -91,7 +102,9 @@ namespace HordeDefence.Units
                 noSightTime = sees ? 0f : noSightTime + 0.2f;
                 // otomatik kilit: uzun sure gorulmeyen hedef (araba arkasinda vb.) gorulen bir zombiye devredilir
                 if (Target == null || (!Forced && noSightTime > 4f)) Acquire();
+                UpdateKneel();
             }
+            kneelTime = WantKneel ? kneelTime + dt : 0f;
 
             bool running = unit.IsRunning && unit.Speed > 0.5f;   // IsRunning varista sifirlanmaz: hizla birlikte bak
             canAim = Target != null && !running && !unit.Exiting;   // yururken de ates eder, kosarken etmez
@@ -100,6 +113,78 @@ namespace HordeDefence.Units
 
             Fire(dt);
             UpdateFx(dt);
+        }
+
+        /// <summary>
+        /// Siper disinda, dururken ve ates ederken: arkadaki bir arkadasin hedef hattinin onunde kaldiysam diz cokerim.
+        /// Kisa bir sure tutulur (hat bir an bosalinca kalkip inmesin).
+        /// </summary>
+        void UpdateKneel()
+        {
+            bool inLane = false;
+            if (Engaged && unit.Cover == null && unit.Speed < 0.3f)
+            {
+                foreach (var f in Active)
+                    if (f != this && f.Engaged && f.unit.Speed < 0.5f && InLane(f, transform.position)) { inLane = true; break; }
+                // ates hatti: yakinda ayni yone ates eden arkadaslar varsa en ondeki diz coker, digerleri ustunden atar
+                if (!inLane) inLane = FrontOfLine();
+            }
+            kneelHold = inLane ? 2f : kneelHold - 0.2f;
+            WantKneel = Engaged && kneelHold > 0f;
+        }
+
+        /// <summary>
+        /// 2.5 m icinde ayni yone (35 derece) ates eden, siper disinda duran arkadaslarla bir hat olusur:
+        /// hedef yonunde en onde olan (esitlikte ada gore) diz coker.
+        /// </summary>
+        bool FrontOfLine()
+        {
+            Vector3 dir = Target.transform.position - transform.position; dir.y = 0f;
+            if (dir.sqrMagnitude < 0.01f) return false;
+            dir.Normalize();
+            bool others = false;
+            foreach (var f in Active)
+            {
+                if (f == this || !f.Engaged || f.unit.Speed > 0.5f || f.unit.Cover != null) continue;
+                Vector3 rel = f.transform.position - transform.position;
+                if (Mathf.Abs(rel.y) > 1.5f) continue;
+                rel.y = 0f;
+                if (rel.magnitude > 2.5f) continue;
+                Vector3 fd = f.Target.transform.position - f.transform.position; fd.y = 0f;
+                if (Vector3.Angle(dir, fd) > 35f) continue;
+                others = true;
+                float ahead = Vector3.Dot(rel, dir);   // >0: arkadas benden onde
+                if (ahead > 0.15f) return false;
+                if (Mathf.Abs(ahead) <= 0.15f && string.CompareOrdinal(f.name, name) < 0) return false;
+            }
+            return others;
+        }
+
+        /// <summary>p noktasi f askerinin atis hattinda mi (yatayda 0.8 m koridor, aradaki mesafede).</summary>
+        /// <summary>Atis koridorunun yari genisligi: govde + silah + guvenlik payi.</summary>
+        const float LaneHalfWidth = 1.1f;
+
+        static bool InLane(UnitCombat f, Vector3 p)
+        {
+            if (!Health.Alive(f.Target)) return false;
+            Vector3 from = f.transform.position;
+            if (Mathf.Abs(p.y - from.y) > 1.5f) return false;   // farkli katlarda (sur ustu / zemin)
+            Vector3 d = f.Target.transform.position - from; d.y = 0f;
+            float len = d.magnitude;
+            if (len < 1f) return false;
+            d /= len;
+            Vector3 rel = p - from; rel.y = 0f;
+            float t = Vector3.Dot(rel, d);
+            if (t < 0.4f || t > len - 0.6f) return false;
+            return (rel - d * t).magnitude < LaneHalfWidth;
+        }
+
+        /// <summary>Atis hattimda ayakta (diz cokmemis) bir arkadas var mi: varsa ates tutulur.</summary>
+        bool FriendBlocking()
+        {
+            foreach (var f in Active)
+                if (f != this && !f.KneelReady && InLane(this, f.transform.position)) return true;
+            return false;
         }
 
         void Acquire()
@@ -112,6 +197,12 @@ namespace HordeDefence.Units
                 if (!Health.Alive(z)) continue;
                 float d = Dist(z);
                 if (d >= bd) continue;
+                // tim yuruyusunde herkes kendi bolgesini kollar: arka emniyet arkayi birakmaz
+                if (unit.TacticalMoving && unit.HasSector)
+                {
+                    Vector3 to = z.transform.position - transform.position; to.y = 0f;
+                    if (Vector3.Angle(transform.forward, to) > 100f) continue;
+                }
                 if (!Health.LineOfSight(eye, z.AimPoint, transform, z.transform)) continue;
                 best = z; bd = d;
             }
@@ -126,6 +217,7 @@ namespace HordeDefence.Units
             if (Dist(Target) > range) return;
             // namlu hedefe donuk ve nisan pozu tam degilse ates etmez
             if (!holder.AimedAt(TargetPoint, 4.5f)) return;
+            if (FriendBlocking()) return;   // dost atesi yok: onumdeki arkadas diz cokene kadar bekle
             Vector3 from = holder.muzzle.position;
             if (!Health.LineOfSight(from, Target.AimPoint, transform, Target.transform)) return;
             if (shotsLeft <= 0) shotsLeft = Random.Range(burst.x, burst.y + 1);

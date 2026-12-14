@@ -173,6 +173,7 @@ namespace HordeDefence.UI
             name.rectTransform.anchoredPosition = new Vector2(0, 21);
             c.status = Text(root, "", 12, FontStyles.Normal, TextAlignmentOptions.Center);
             c.status.color = new Color(0.7f, 0.76f, 0.68f, 1f);
+            c.status.enableAutoSizing = true; c.status.fontSizeMin = 8f; c.status.fontSizeMax = 12f;   // "Hedefe ateş" sigsin
             c.status.rectTransform.anchorMin = new Vector2(0, 0); c.status.rectTransform.anchorMax = new Vector2(1, 0);
             c.status.rectTransform.pivot = new Vector2(0.5f, 0); c.status.rectTransform.sizeDelta = new Vector2(-6, 18);
             c.status.rectTransform.anchoredPosition = new Vector2(0, 4);
@@ -337,7 +338,7 @@ namespace HordeDefence.UI
             var t = r.gameObject.AddComponent<TextMeshProUGUI>();
             t.text = s; t.fontSize = size; t.fontStyle = style; t.alignment = align;
             t.color = textColor; t.raycastTarget = false;
-            t.textWrappingMode = TextWrappingModes.NoWrap; t.overflowMode = TextOverflowModes.Ellipsis;
+            t.textWrappingMode = TextWrappingModes.NoWrap; t.overflowMode = TextOverflowModes.Truncate;   // fontta "…" yok: Ellipsis her degisimde uyari basiyordu
             return t;
         }
     }

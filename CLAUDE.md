@@ -40,6 +40,7 @@ Kullanıcıyla Türkçe konuş.
 ## Zombiler ve çatışma
 - Modeller: `Tools/Blender/build_zombies.py` (MPFB, `ZB_` öneki) → `export_operators_unity.py` aynı betik, exec öncesi `HD_PREFIX="ZB_"`, `HD_NAME="Zombie"`, `HD_OUT=...Characters/Zombies` tanımlanarak. Çıktı `Assets/Art/Characters/Zombies/SK_Zombie_<Tür>.fbx`.
 - Kod: `Combat/Health` (takım listeleri, görüş ışını, boş düşüş yönü), `Units/ZombieAI`, `Units/UnitCombat` (hedef kilidi + ateş), `WeaponHolder` (hedefe nişan, geri tepme, ölümde silah düşer), `Combat/ZombieSpawner` (Z tuşu). Ayarlar `BuildTestArena` içindeki `SoldierWeapon` ve `ZombieTypes` tablolarında.
+- Tim CQB: `SelectionManager.Formation` gözetleme yönü dağıtır (`Sectors(n)`), `UnitController.SetSector` + `UpdateWatch` (Animator `Tactical` 2D yönlü blend: MoveX/MoveZ, hız `TacticalSpeed` 1,5). Diz çökme/dost ateşi: `UnitCombat.UpdateKneel`, `FrontOfLine`, `FriendBlocking`.
 - Dikkat: `UnitCombat` `[RequireComponent(UnitController)]`; builder'da `UnitController` önce eklenmeli (yoksa iki kopya oluşur). Domain reload kapalı: statik listeler `RuntimeInitializeOnLoadMethod` ile sıfırlanır.
 
 ## Mixamo animasyonları (yerel, git dışı)

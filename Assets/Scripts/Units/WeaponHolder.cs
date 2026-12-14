@@ -181,7 +181,7 @@ namespace HordeDefence.Units
             else { tPitch = pitchIdle; amp = scanIdle; speed = scanSpeedIdle; }
             if (unit.Exiting) aim = 0f;   // duvara yaslanmis: silah gogus onunde
             // comelmisken sadece koseden bakarken nisan alir
-            if (animator.GetBool(CrouchHash) && Mathf.Abs(unit.PeekLean) < 0.5f) aim = 0f;
+            if (unit.InCover && animator.GetBool(CrouchHash) && Mathf.Abs(unit.PeekLean) < 0.5f) aim = 0f;
             // kilitli hedef: kolacan yok, namlu hedefe (yatay ve dikey)
             targeting = false;
             if (aim > 0.5f && combat != null && combat.Engaged)

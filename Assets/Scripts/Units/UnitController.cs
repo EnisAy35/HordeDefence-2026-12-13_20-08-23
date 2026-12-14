@@ -25,6 +25,8 @@ namespace HordeDefence.Units
         public string unitType = "Rifleman";
         public float walkSpeed = 2.0f;
         public float runSpeed = 4.2f;
+        [Tooltip("Tim halinde taktik yuruyus hizi (govde gozetleme yonune bakarken)")]
+        public float tacticalSpeed = 1.5f;
         [Tooltip("Secim halkasi (LineRenderer)")]
         public LineRenderer selectionRing;
         [Tooltip("Siper hedefinde gosterilen hayalet (gorsel + Animator)")]
@@ -62,6 +64,33 @@ namespace HordeDefence.Units
         /// <summary>Kilitli hedef (UnitCombat yazar): durgunken govde ona doner.</summary>
         public Transform FaceTarget { get; set; }
         public bool IsDead { get; private set; }
+
+        // ---- CQB gozetleme yonu (tim emri): hareket/emir yonune gore derece (0 on, 180 arka, -90 sol)
+        bool hasSector, tactical;
+        float sector;
+        Vector3 orderDir = Vector3.forward;
+        static readonly int TacticalHash = Animator.StringToHash("Tactical");
+        static readonly int MoveXHash = Animator.StringToHash("MoveX");
+        static readonly int MoveZHash = Animator.StringToHash("MoveZ");
+        bool hasTactical;
+        public bool HasSector => hasSector;
+        public float Sector => sector;
+
+        /// <summary>
+        /// Tim emri: bu askerin gozetledigi yon (emir yonune gore derece). tacticalMove: yururken govde bu yone bakar,
+        /// bacaklar ileri/geri/yana adim atar (taktik hiz). Kosuda sektor yuruyuste uygulanmaz, varista uygulanir.
+        /// </summary>
+        public void SetSector(float degrees, Vector3 direction, bool tacticalMove)
+        {
+            direction.y = 0f;
+            hasSector = true; sector = degrees; tactical = tacticalMove;
+            if (direction.sqrMagnitude > 1e-4f) orderDir = direction.normalized;
+        }
+
+        public void ClearSector() { hasSector = false; tactical = false; }
+
+        /// <summary>Kosmuyor ve tim yuruyusunde: gozetleme yonu bacaklardan bagimsiz.</summary>
+        public bool TacticalMoving { get; private set; }
         const float BodyGap = 0.75f;   // iki asker govdesi arasi en az mesafe
 
         /// <summary>Siperin bir yaninda (side -1/+1) diger askerlere carpmadan ne kadar kayilabilir.</summary>
@@ -114,6 +143,7 @@ namespace HordeDefence.Units
                 if (p.nameHash == ExitHash) hasExit = true;
                 if (p.nameHash == StrafingHash) hasStrafe = true;
                 if (p.nameHash == TurningHash) hasTurn = true;
+                if (p.nameHash == TacticalHash) hasTactical = true;
             }
             agent = GetComponent<NavMeshAgent>();
             avoidType = agent.obstacleAvoidanceType; avoidPrio = agent.avoidancePriority;
@@ -171,6 +201,58 @@ namespace HordeDefence.Units
             transform.rotation = goal;
         }
 
+        /// <summary>
+        /// Siper disinda: kilitli hedef ya da tim gozetleme yonu. Yururken (kosmuyorsa) govde o yone doner,
+        /// bacaklar harekete gore yonlu adim atar; dururken yerinde doner (donus klibi).
+        /// </summary>
+        void UpdateWatch()
+        {
+            bool moving = agent.velocity.magnitude > 0.25f || (agent.hasPath && agent.remainingDistance > 0.35f);
+            bool running = IsRunning && moving;
+            Vector3 moveDir = agent.desiredVelocity.sqrMagnitude > 0.04f ? agent.desiredVelocity : agent.velocity;
+            moveDir.y = 0f;
+            if (moveDir.sqrMagnitude < 0.04f) moveDir = orderDir;
+            moveDir.Normalize();
+
+            Vector3 watch = Vector3.zero;
+            if (FaceTarget != null && !running) { watch = FaceTarget.position - transform.position; watch.y = 0f; }
+            else if (hasSector && !running) watch = Quaternion.Euler(0f, sector, 0f) * (moving ? moveDir : orderDir);
+            else if (hasSector && !moving) watch = Quaternion.Euler(0f, sector, 0f) * orderDir;
+            bool want = watch.sqrMagnitude > 0.01f;
+
+            if (moving)
+            {
+                // tim yuruyusu ya da hedefe donuk yuruyus: govde gozetleme yonune, bacaklar yonlu
+                bool tac = hasTactical && want && !running && (tactical || Vector3.Angle(watch, moveDir) > 25f);
+                if (!tac) { StopTactical(); agent.updateRotation = true; return; }
+                agent.updateRotation = false;
+                var face = Quaternion.LookRotation(watch.normalized, Vector3.up);
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, face, 260f * Time.deltaTime);
+                Vector3 local = transform.InverseTransformDirection(agent.velocity);
+                if (!TacticalMoving) { animator.SetFloat(MoveXHash, local.x); animator.SetFloat(MoveZHash, local.z); }
+                TacticalMoving = true;
+                animator.SetBool(TacticalHash, true);
+                animator.SetFloat(MoveXHash, local.x, 0.12f, Time.deltaTime);
+                animator.SetFloat(MoveZHash, local.z, 0.12f, Time.deltaTime);
+                return;
+            }
+            StopTactical();
+            if (!want) return;
+            // dururken: gozetleme / hedef yonune yerinde don (donus klibi TurnRate ile otomatik oynar)
+            agent.updateRotation = false;
+            var goal = Quaternion.LookRotation(watch.normalized, Vector3.up);
+            float err = Quaternion.Angle(transform.rotation, goal);
+            float rate = Mathf.Lerp(40f, 190f, Mathf.InverseLerp(5f, 60f, err));
+            transform.rotation = Quaternion.RotateTowards(transform.rotation, goal, rate * Time.deltaTime);
+        }
+
+        void StopTactical()
+        {
+            if (!TacticalMoving) return;
+            TacticalMoving = false;
+            if (animator != null && hasTactical) animator.SetBool(TacticalHash, false);
+        }
+
         /// <summary>Serbest hareket: varsa siperi birakir.</summary>
         public void MoveTo(Vector3 destination, bool run)
         {
@@ -187,6 +269,7 @@ namespace HordeDefence.Units
         {
             if (point == null || IsDead) return;
             if (combat != null) combat.ClearTarget();
+            ClearSector();
             bool fromWall = WallCovered && hasExit;
             LeaveCover();
             cover = point;
@@ -200,6 +283,7 @@ namespace HordeDefence.Units
         {
             if (IsDead) return;
             if (combat != null) combat.ClearTarget();
+            ClearSector();
             if (agent.isOnNavMesh) agent.ResetPath();
             if (cover != null && !InCover) LeaveCover();
         }
@@ -208,7 +292,7 @@ namespace HordeDefence.Units
         {
             if (!agent.isOnNavMesh) return;
             IsRunning = run;
-            agent.speed = run ? runSpeed : walkSpeed;
+            agent.speed = run ? runSpeed : (tactical && hasSector ? tacticalSpeed : walkSpeed);
             agent.updateRotation = true;
             agent.SetDestination(destination);
         }
@@ -298,18 +382,13 @@ namespace HordeDefence.Units
                 UpdatePeek();
             }
 
-            else if (FaceTarget != null && !exiting && agent.velocity.magnitude < 0.3f && (!agent.hasPath || agent.remainingDistance < 0.3f))
+            else if (!exiting) UpdateWatch();
+            if ((InCover || exiting) && TacticalMoving) StopTactical();
+            // siper disinda atis hattinda: one dusen asker diz cokup ates eder, arkadakiler ustunden
+            if (cover == null && !exiting && combat != null && animator != null)
             {
-                // serbest dururken kilitli hedefe don (donus klibi TurnRate ile otomatik oynar)
-                Vector3 to = FaceTarget.position - transform.position; to.y = 0f;
-                if (to.sqrMagnitude > 0.01f)
-                {
-                    agent.updateRotation = false;
-                    var face = Quaternion.LookRotation(to.normalized, Vector3.up);
-                    float err = Quaternion.Angle(transform.rotation, face);
-                    float rate = Mathf.Lerp(40f, 190f, Mathf.InverseLerp(5f, 60f, err));
-                    transform.rotation = Quaternion.RotateTowards(transform.rotation, face, rate * Time.deltaTime);
-                }
+                bool kneel = combat.WantKneel && !TacticalMoving && agent.velocity.magnitude < 0.3f;
+                if (animator.GetBool(CrouchHash) != kneel) animator.SetBool(CrouchHash, kneel);
             }
 
             if (animator == null) return;
