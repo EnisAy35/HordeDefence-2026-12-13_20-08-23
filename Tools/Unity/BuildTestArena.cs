@@ -342,7 +342,18 @@ public static class BuildTestArena
         var scene = EditorSceneManager.GetActiveScene();
         if (scene.path != ScenePath) scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
         var surfaces = Object.FindObjectsByType<NavMeshSurface>(FindObjectsInactive.Include);
-        foreach (var srf in surfaces) srf.BuildNavMesh();
+        // veri sahneye gomulmesin (gomulurse Unity sahneyi binary yazar): ayri asset olarak kaydet
+        string navDir = ScenePath.Replace(".unity", "");
+        Dir(navDir);
+        for (int i = 0; i < surfaces.Length; i++)
+        {
+            var srf = surfaces[i];
+            srf.BuildNavMesh();
+            string navPath = i == 0 ? $"{navDir}/NavMesh-Environment.asset" : $"{navDir}/NavMesh-{srf.name}-{i}.asset";
+            AssetDatabase.DeleteAsset(navPath);
+            AssetDatabase.CreateAsset(srf.navMeshData, navPath);
+            EditorUtility.SetDirty(srf);
+        }
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
         var tri = UnityEngine.AI.NavMesh.CalculateTriangulation();
@@ -472,9 +483,7 @@ public static class BuildTestArena
             var fl = Box("FloodLight", wall, new Vector3(s * (BuildX - 0.6f), WallTop + 4.1f, WallBack - 0.6f), new Vector3(0.8f, 0.5f, 0.4f), lamp);
             fl.transform.rotation = Quaternion.Euler(-25, 0, 0);
         }
-        // zombi tarafi: tel orgu + jersey bariyerler
-        var wire = Cyl("ConcertinaWire", wall, new Vector3(0, 0.35f, -6.5f), new Vector3(0.6f, BuildX - 0.5f, 0.6f), steel);
-        wire.transform.rotation = Quaternion.Euler(0, 0, 90);
+        // zombi tarafi: jersey bariyerler (tel orgu 2026-12-14 kaldirildi - harita duzenlemesi)
         for (float x = -RoadHalf + 1; x <= RoadHalf - 1; x += 2.2f)
         {
             var j = Box("JerseyBarrier", wall, new Vector3(x + R(-0.3f, 0.3f), 0.45f, -3.5f + R(-0.4f, 0.4f)), new Vector3(1.9f, 0.9f, 0.6f), curb);
