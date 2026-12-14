@@ -86,7 +86,7 @@ Teknik: NavMeshAgent (AI Navigation) + Humanoid Animator blend tree (Quaternius 
 - **Varış:** Asker siperin `Facing` yönüne (zombi tarafı) döner ve "Siperde" durumuna geçer.
 - **Siperde duruş (CQB):** Alçak siperde ayakta nişan alıp namluyla sağı solu kolaçan eder. Yüksek siperde (mazgal dişinin arkasında) namlu aşağıda (low ready) bekler. Çömelme klibi ateş altı için saklı.
 - **Yandan bakma (peek):** Yüksek siperde asker belli aralıklarla yana kayıp gövdesini o tarafa yatırır, nişan alıp kolaçan eder, sonra geri çekilir. Kayarken ve yerinde dönerken bacaklar adım atar.
-- **İki kişilik siper:** Her mazgal dişinde iki nokta var; soldaki asker soldan, sağdaki sağdan bakar.
+- **İki kişilik siper:** Kapının üstündeki (x=1,5) mazgal dişi 2 m genişliğinde ve iki kişilik: soldaki asker soldan, sağdaki sağdan bakar. Diğer dişler 1 m ve tek kişilik; asker iki yandan da bakabilir.
 - **Köşe siperi:** Kapı geçidinin iç köşelerinde; asker duvar köşesinden geçide doğru eğilip bakar.
 - **Sonra:** Siperden ateş, siperin koruma etkisi (isabet/hasar azaltma), çömel/yat emri zombilerle birlikte eklenecek.
 
@@ -294,7 +294,7 @@ LOD Group ve uzak birimlerde düşük güncelleme sıklığı.
 | 2026-12-14 | Stil: modern özel kuvvet operatörleri (özgün tasarım). MPFB2 + MakeHuman CC0 paketi + Poly Haven dokuları kuruldu; 3 operatör v0.2 üretildi. Optimizasyon bütçesi §9.2 |
 | 2026-12-14 | Operatörler v0.4: combat shirt referansı (haki gövde + raglan multicam kollar, yaka), yeni plaka taşıyıcı tasarımı, tüm askerler beyaz tenli, Ağır Silahçı'da kar maskesi |
 | 2026-12-14 | Operatörler v0.3 (referans görsele göre): gri combat shirt, ranger green MOLLE yelek, dörtlü NVG / maske, kir; LOD0 bütçesi 25k'ya güncellendi, LOD1 8k |
-| 2026-12-14 | Siperden yandan bakma (peek), iki kişilik mazgal siperi, köşe siperleri; dönüş ve kayma sırasında adım animasyonu, yumuşak geçişler (SmoothDamp) |
+| 2026-12-14 | Siperden yandan bakma (peek), tek kişilik mazgal dişleri + bir adet 2 m iki kişilik diş, köşe siperleri; dönüş ve kayma sırasında adım animasyonu, yumuşak geçişler (SmoothDamp) |
 | 2026-12-14 | Silahlar + CQB duruşları (nişanlı kolaçan, bladed duruş, yanak dipçikte, sol el kundak ucunda); siperde ayakta nişan, yüksek siperde low ready |
 | 2026-12-14 | Tim Alfa (lider: Tüfekçi) + sol alt asker paneli (uGUI + TextMeshPro); fareyle siper önizlemesi |
 | 2026-12-14 | Siper emri + beyaz hayalet önizleme (Men of War tarzı). Hızlar: yürüme 2,0 m/s, koşu 4,2 m/s; animasyon oynatma hızı ölçülen doğal hıza göre ayarlandı |
