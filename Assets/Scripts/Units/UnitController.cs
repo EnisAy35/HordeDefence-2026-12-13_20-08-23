@@ -53,6 +53,7 @@ namespace HordeDefence.Units
         static readonly int ExitHash = Animator.StringToHash("CoverExit");
         static readonly int SideHash = Animator.StringToHash("Side"), StrafingHash = Animator.StringToHash("Strafing");
         bool hasStrafe, hasTurn;
+        float peekHold;   // yaslanmadan cikarken once poz acilir, sonra kayma baslar
         static readonly int TurningHash = Animator.StringToHash("Turning"), TurnRateHash = Animator.StringToHash("TurnRate");
         float lastYaw, turnRateS; bool turning;
         bool hasExit, exiting, exitRun; Vector3 exitDest; float exitTime; Quaternion exitFace;
@@ -162,7 +163,7 @@ namespace HordeDefence.Units
                 agent.ResetPath();   // hedefte kalip geri cekmesin: yandan bakma kaymasi agent.Move ile
                 peekSide = 0; peekOffset = 0f; peekVel = 0f;
                 // kisa bir yerlesmeden sonra hemen ileri nisana gecer (cogu zaman nisanda bekler)
-                peekTimer = Random.Range(0.5f, 1.1f);
+                peekTimer = Random.Range(0.3f, 0.7f);
                 // siperdeki asker baskalarinin kacinmasiyla itilmez, kendisi de komsusunu itmez
                 agent.obstacleAvoidanceType = ObstacleAvoidanceType.NoObstacleAvoidance;
                 agent.avoidancePriority = 10;
@@ -195,7 +196,7 @@ namespace HordeDefence.Units
                 {
                     // donus klibinin dogal hizina yakin, sonda yavaslayan donus (ayak kaymasin)
                     float err = Quaternion.Angle(before, face);
-                    float rate = Mathf.Lerp(30f, animator.GetBool(CrouchHash) ? 110f : 140f, Mathf.InverseLerp(5f, 60f, err));
+                    float rate = Mathf.Lerp(40f, animator.GetBool(CrouchHash) ? 150f : 190f, Mathf.InverseLerp(5f, 60f, err));
                     transform.rotation = Quaternion.RotateTowards(before, face, rate * Time.deltaTime);
                 }
                 else
@@ -219,7 +220,7 @@ namespace HordeDefence.Units
                 bool still = agent.velocity.magnitude < 0.3f && (!agent.hasPath || agent.remainingDistance < 0.3f) && !exiting && !animator.GetBool(StrafingHash) && !WallCovered;
                 turning = still && Mathf.Abs(turnRateS) > (turning ? 10f : 25f);
                 animator.SetBool(TurningHash, turning);
-                float natural = animator.GetBool(CrouchHash) ? 70f : 90f;
+                float natural = animator.GetBool(CrouchHash) ? 112f : 145f;   // klip dogal hizi x 1.6 (timeScale)
                 animator.SetFloat(TurnRateHash, Mathf.Clamp(turnRateS / natural, -1f, 1f), 0.08f, dt);
             }
             // yerde kaymasin: donerken ve yana kayarken yuruyus adimi oynat
@@ -307,6 +308,8 @@ namespace HordeDefence.Units
                 if (peekSide == 0)
                 {
                     peekSide = nextSide != 0 ? nextSide : (cover.peekRight > 0f ? 1 : -1);
+                    if (WallCovered) peekHold = 0.28f;
+                    else if (cover.HidesCrouched) peekHold = 0.22f;   // diz cokmeden once govde kalkar, sonra yana kayar
                     peekTimer = Random.Range(8f, 14f);   // cogunlukla siperin yanindan ileri nisanda
                 }
                 else { peekSide = 0; peekTimer = Random.Range(1.5f, 3f); }
@@ -319,22 +322,29 @@ namespace HordeDefence.Units
                 }
             }
             float goal = peekSide > 0 ? cover.peekRight : peekSide < 0 ? -cover.peekLeft : 0f;
+            if (peekHold > 0f) { peekHold -= Time.deltaTime; goal = 0f; }
             float prev = peekOffset;
-            peekOffset = Mathf.SmoothDamp(peekOffset, goal, ref peekVel, 0.6f, 1.1f);
+            peekOffset = Mathf.SmoothDamp(peekOffset, goal, ref peekVel, 0.36f, 1.9f);   // hizli ama yumusak (hizlanip yavaslar)
             stepDrive = Mathf.Max(stepDrive, Mathf.Min(Mathf.Abs(peekVel) * 1.8f, 1.1f));
             if (agent.isOnNavMesh) agent.Move(cover.transform.right * (peekOffset - prev));
             // yana kayarken yan adim (Mixamo strafe); comelikken (kose) normal adim
             if (hasStrafe)
             {
-                bool strafing = Mathf.Abs(peekVel) > 0.08f;   // ayakta: strafe, comelik (kose): comelik yan adim
+                // histerezis: baslangic/bitiste durum titremesin
+                bool was = animator.GetBool(StrafingHash);
+                bool strafing = (peekHold > 0f && !WallCovered) || Mathf.Abs(peekVel) > (was ? 0.05f : 0.15f);   // ayakta: strafe, comelik (kose): comelik yan adim
                 animator.SetBool(StrafingHash, strafing);
-                animator.SetFloat(SideHash, Mathf.Clamp(peekVel / 0.8f, -1f, 1f), 0.1f, Time.deltaTime);
+                // adim hizi kayma hizina esit (klip hizi x timeScale): ayak kaymaz
+                float clipV = animator.GetBool(CrouchHash) ? 1.1f : 1.26f;
+                animator.SetFloat(SideHash, Mathf.Clamp(peekVel / clipV, -1f, 1f), 0.05f, Time.deltaTime);
                 if (strafing) stepDrive = 0f;
             }
             float max = Mathf.Max(cover.peekLeft, cover.peekRight, 0.01f);
             PeekLean = Mathf.Clamp(peekOffset / max, -1f, 1f);
             // saklanirken duvara yaslanir; bakmaya karar verince yaslanmayi birakip yana cikar
-            SetWall(peekSide == 0 && Mathf.Abs(PeekLean) < 0.15f && !cover.HidesCrouched);   // kosede comelik bekler
+            // yan adim tamamen bitince yaslan (iki hareket ust uste binmesin); bakmaya karar verince hemen birak
+            bool settled = Mathf.Abs(peekOffset) < 0.03f && Mathf.Abs(peekVel) < 0.06f;
+            SetWall(peekSide == 0 && settled && !cover.HidesCrouched);   // kosede comelik bekler
         }
     }
 }
