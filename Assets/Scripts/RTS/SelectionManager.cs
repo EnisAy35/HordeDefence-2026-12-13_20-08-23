@@ -60,6 +60,8 @@ namespace HordeDefence.RTS
             bool shift = kb != null && kb.shiftKey.isPressed;
             bool overUI = IsPointerOverUI != null && IsPointerOverUI(mp);
             UpdatePreview(mp, overUI);
+            // G: ana kapiyi ac/kapat (askerler disari cikar; acikken zombiler de iceri girer)
+            if (kb != null && kb.gKey.wasPressedThisFrame && Combat.Structure.LiveGate is Combat.Structure gt) gt.ToggleOpen();
             if (overUI && !pressing) return;
 
             // ---- sol tik / kutu secimi
@@ -69,7 +71,7 @@ namespace HordeDefence.RTS
             {
                 pressing = false;
                 if (dragging) BoxSelect(dragStart, mp, shift);
-                else if (!ClickSpawnPad(mp)) ClickSelect(mp, shift);
+                else if (!ClickSpawnPad(mp) && !ClickGate(mp)) ClickSelect(mp, shift);
                 dragging = false;
             }
 
@@ -217,6 +219,16 @@ namespace HordeDefence.RTS
             var pad = hit.collider.GetComponentInParent<Combat.ZombieSpawnPad>();
             if (pad == null) return false;
             pad.Spawn();
+            return true;
+        }
+
+        /// <summary>Kapiya tik: ac/kapat.</summary>
+        bool ClickGate(Vector2 mp)
+        {
+            if (!Physics.Raycast(cam.ScreenPointToRay(mp), out var hit, 1000f, ~0, QueryTriggerInteraction.Ignore)) return false;
+            var st = hit.collider.GetComponentInParent<Combat.Structure>();
+            if (st == null || st.kind != Combat.StructureKind.Gate || !st.Alive) return false;
+            st.ToggleOpen();
             return true;
         }
 

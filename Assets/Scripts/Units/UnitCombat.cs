@@ -155,6 +155,27 @@ namespace HordeDefence.Units
             Target = null; Forced = false; shotsLeft = 0;
         }
 
+        /// <summary>Sur ustunde: duvar dibindeki hedefe parapetin ustunden sarkarak ates ediyor (WeaponHolder govdeyi one eger).</summary>
+        public bool LeanOver { get; private set; }
+        float leanHold;
+
+        /// <summary>Parapetin dis kenarinin ustunden bakis noktasi (gogus parapette, bas ve namlu disarida).</summary>
+        Vector3 LeanEye => transform.position + unit.Cover.Facing * 1.05f + Vector3.up * 1.3f;
+
+        /// <summary>Hedef siperin onunde ve dik asagida mi (sur dibi): sarkarak gorulebilir.</summary>
+        bool CanLeanAt(Vector3 p)
+        {
+            if (!unit.InCover || unit.Cover == null || p.y > transform.position.y - 1.5f) return false;
+            if (holder != null && holder.LeanBlocked) return false;   // bu siperden sarkilamiyor (mazgal disi)
+            Vector3 to = p - transform.position; to.y = 0f;
+            return to.sqrMagnitude > 0.01f && Vector3.Dot(unit.Cover.Facing, to.normalized) > 0.25f;
+        }
+
+        /// <summary>Gorus: gozden ya da (sur dibindeyse) sarkma noktasindan.</summary>
+        bool Sees(Health h, Vector3 eye) =>
+            Health.LineOfSight(eye, h.AimPoint, transform, h.transform) ||
+            (CanLeanAt(h.AimPoint) && Health.LineOfSight(LeanEye, h.AimPoint, transform, h.transform));
+
         Vector3 Eye => transform.position + Vector3.up * (unit.InCover && unit.Cover != null && unit.Cover.height == CoverHeight.Low ? 1.45f : 1.55f);
 
         void Update()
@@ -169,7 +190,11 @@ namespace HordeDefence.Units
             if (scanTimer <= 0f)
             {
                 scanTimer = 0.2f;
-                bool sees = Target != null && Health.LineOfSight(Eye, Target.AimPoint, transform, Target.transform);
+                bool sees = Target != null && Sees(Target, Eye);
+                // sarkma: hedef sur dibinde, gozden gorunmuyor ama parapetin ustunden gorunuyor (1 s tutulur)
+                bool lean = Health.Alive(Target) && CanLeanAt(Target.AimPoint) && !Health.LineOfSight(Eye, Target.AimPoint, transform, Target.transform);
+                leanHold = lean ? 1f : leanHold - 0.2f;
+                LeanOver = leanHold > 0f && Health.Alive(Target) && unit.InCover;
                 noSightTime = sees ? 0f : noSightTime + 0.2f;
                 // otomatik kilit: uzun sure gorulmeyen hedef (araba arkasinda vb.) gorulen bir zombiye devredilir
                 if (Target == null || (!Forced && noSightTime > 4f)) Acquire();
@@ -300,24 +325,61 @@ namespace HordeDefence.Units
                     Vector3 to = z.transform.position - transform.position; to.y = 0f;
                     if (Vector3.Angle(transform.forward, to) > 100f) continue;
                 }
-                if (!Health.LineOfSight(eye, z.AimPoint, transform, z.transform)) continue;
+                if (!Sees(z, eye)) continue;
                 best = z; bd = d;
             }
             if (best != null) { Target = best; Forced = false; noSightTime = 0f; TargetPoint = best.AimPoint; }
         }
 
+        [Header("Yakin dovus (dipcik)")]
+        public float meleeRange = 1.1f, meleeDamage = 30f, meleeCooldown = 1.3f;
+        float meleeCd; bool meleeHit;
+
+        /// <summary>Dibe giren zombiye dipcik darbesi: geri iter, saldirisini keser; sonra ates surer.</summary>
+        void UpdateMelee(float dt)
+        {
+            meleeCd -= dt;
+            if (holder == null) return;
+            float ph = holder.JabPhase;
+            if (ph >= 0f)
+            {
+                if (!meleeHit && ph >= 0.45f)
+                {
+                    meleeHit = true;
+                    if (Health.Alive(Target) && Dist(Target) < meleeRange + 0.5f)
+                    {
+                        Vector3 dir = Target.transform.position - transform.position; dir.y = 0f;
+                        Target.Damage(meleeDamage, gameObject, Target.AimPoint);
+                        Target.GetComponent<ZombieAI>()?.Shove(dir);
+                        Bleed(Target.AimPoint, dir.normalized);
+                    }
+                }
+                return;
+            }
+            if (meleeCd > 0f || Reloading || !Health.Alive(Target) || Dist(Target) > meleeRange || unit.Speed > 1.5f || LeanOver) return;
+            Vector3 to = Target.transform.position - transform.position; to.y = 0f;
+            if (Vector3.Angle(transform.forward, to) > 50f) return;
+            holder.Jab(); meleeHit = false; meleeCd = meleeCooldown;
+        }
+
         void Fire(float dt)
         {
             shotTimer -= dt;
+            UpdateMelee(dt);
+            if (holder != null && holder.Jabbing) return;
             if (!Engaged || holder == null || holder.muzzle == null) { shotsLeft = 0; return; }
             if (Ammo <= 0) { StartReload(true); return; }
             if (shotTimer > 0f) return;
             if (Dist(Target) > range) return;
             // namlu hedefe donuk ve nisan pozu tam degilse ates etmez
-            if (!holder.AimedAt(TargetPoint, 4.5f)) return;
+            bool aimed = LeanOver ? holder.LeanReady                                   // sarkarken: poz oturunca
+                       : Dist(Target) < 2.2f ? holder.CloseAimed(TargetPoint)            // burun buruna: namlu ucu hedefin icinde olabilir
+                       : holder.AimedAt(TargetPoint, 4.5f);
+            if (!aimed) return;
             if (FriendBlocking()) return;   // dost atesi yok: onumdeki arkadas diz cokene kadar bekle
             Vector3 from = holder.muzzle.position;
-            if (!Health.LineOfSight(from, Target.AimPoint, transform, Target.transform)) return;
+            if (!Health.LineOfSight(from, Target.AimPoint, transform, Target.transform) &&
+                !(LeanOver && Health.LineOfSight(LeanEye, Target.AimPoint, transform, Target.transform))) return;
             if (shotsLeft <= 0) shotsLeft = Random.Range(burst.x, burst.y + 1);
             Shoot(from);
             shotsLeft--;

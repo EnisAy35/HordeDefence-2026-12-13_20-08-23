@@ -87,6 +87,73 @@ namespace HordeDefence.Units
         public float wallBack = 0.32f;
         [Tooltip("Yandan bakarken govdenin o tarafa yatmasi (derece)")]
         public float peekRoll = 13f;
+        [Tooltip("Sur dibine sarkma: govde egilme (derece); silah parapet dis kenarinin ustunden (m) asagi tutulur")]
+        public float leanPitch = 38f;
+        [Tooltip("Sarkarken namlunun en dik asagi acisi (derece); dik altindaki hedefe bu acidan atis")]
+        public float leanMaxDown = 52f;
+        /// <summary>Sarkma pozu oturdu: namlu parapetin disinda, ates edilebilir.</summary>
+        public bool LeanReady => leanBlend > 0.85f && edgeOk;
+        float leanBlend, leanVel;
+        // parapet: dis kenar (dunya), arka yuze mesafe; siper degisince yeniden olculur
+        Vector3 edgePoint, edgeFrom; float edgeBack; bool edgeOk; HordeDefence.Combat.CoverPoint edgeCover;
+
+        /// <summary>Onumdeki parapetin arka yuzunu, ust yuzunu ve dis kenarini olcer (siper basina bir kez).</summary>
+        public Vector3 LeanEdge => edgePoint;
+        public bool LeanEdgeOk => edgeOk;
+        /// <summary>Bu siperde sarkma denendi ve parapet bulunamadi (ornek: mazgal disi onu).</summary>
+        public bool LeanBlocked => unit != null && unit.InCover && edgeCover == unit.Cover && !edgeOk;
+
+        /// <summary>Onumdeki parapetin arka yuzunu, ust yuzunu ve dis kenarini olcer (siper basina bir kez).
+        /// Tam onu mazgal disiyse siperin bakma tarafindaki bosluk denenir.</summary>
+        bool FindEdge(Vector3 f)
+        {
+            var cov = unit.Cover;
+            if (!unit.InCover) return false;   // siperine varmadan olcme
+            // ayni siper ve asker yerinden kaymadiysa (yana bakma) eski olcum gecerli
+            if (cov == edgeCover && (transform.position - edgeFrom).sqrMagnitude < 0.25f * 0.25f) return edgeOk;
+            edgeCover = cov; edgeOk = false; edgeFrom = transform.position;
+            f.y = 0f; f.Normalize();
+            Vector3 right = Vector3.Cross(Vector3.up, f);
+            var sides = new System.Collections.Generic.List<float> { 0f };
+            sides.Add(0.4f); sides.Add(-0.4f);   // mazgal disinin kenarindaysa kisa kayma
+            foreach (float sd in sides)
+                if (MeasureEdge(f, right * sd)) { edgeOk = true; return true; }
+            return false;
+        }
+
+        bool MeasureEdge(Vector3 f, Vector3 side)
+        {
+            Vector3 o = transform.position + side + Vector3.up * 0.4f;   // askerin su anki yerinden (yana bakmissa mazgal araligi)
+            if (!SolidRay(o, f, 1.4f, out var back)) return false;
+            Vector3 bp = o + f * back.distance;
+            if (!SolidRay(bp + f * 0.03f + Vector3.up * 1.5f, Vector3.down, 2.5f, out var top)) return false;
+            float topY = top.point.y;
+            if (topY - transform.position.y > 1.1f || topY - transform.position.y < 0.45f) return false;   // mazgal disi / alcak engel
+            Vector3 last = bp;
+            for (float d = 0.03f; d < 1.2f; d += 0.04f)
+            {
+                Vector3 q = bp + f * d; q.y = topY + 0.5f;
+                if (!SolidRay(q, Vector3.down, 0.8f, out var h) || h.point.y < topY - 0.25f) break;
+                last = bp + f * d;
+            }
+            // namlu yonunde (dis kenarin ustu) mazgal disi olmamali
+            if (SolidRay(new Vector3(last.x, topY + 0.15f, last.z) - f * 0.3f, f, 0.6f, out _)) return false;
+            edgePoint = new Vector3(last.x, topY, last.z);
+            edgeBack = back.distance;
+            return true;
+        }
+
+        bool SolidRay(Vector3 o, Vector3 d, float len, out RaycastHit best)
+        {
+            best = default; float bd = float.MaxValue;
+            foreach (var h in Physics.RaycastAll(o, d, len, ~0, QueryTriggerInteraction.Ignore))
+            {
+                if (h.collider.transform.IsChildOf(transform) || h.collider.GetComponentInParent<HordeDefence.Combat.Health>() is HordeDefence.Combat.Health hh && hh.team != HordeDefence.Combat.Team.Structure) continue;
+                if (h.distance < bd) { bd = h.distance; best = h; }
+            }
+            return bd < float.MaxValue;
+        }
+
         [Tooltip("Comelmis nisanda govdenin one egimi (negatif = geriye dikelir; comelme klibi cok one egik)")]
         public float crouchAimLean = -14f;
         UnitCombat combat;
@@ -104,8 +171,40 @@ namespace HordeDefence.Units
             return Vector3.Angle(weapon.forward, to) <= tol;
         }
 
+        /// <summary>Burun buruna hedef: namlu ucu hedefin icinde/otesinde kalabilir; silah kalkik ve govdesi hedefe donuk yeter.</summary>
+        public bool CloseAimed(Vector3 point)
+        {
+            if (weapon == null || !targeting || aimBlend < 0.8f) return false;
+            Vector3 f = weapon.forward; f.y = 0f;
+            Vector3 to = point - transform.position; to.y = 0f;
+            return f.sqrMagnitude > 1e-4f && to.sqrMagnitude > 1e-4f && Vector3.Angle(f, to) <= 28f;
+        }
+
         /// <summary>Geri tepme: silah omuza dogru itilir, namlu kalkar; hizla toparlanir.</summary>
         public void Kick(float k) => recoilAmt = Mathf.Min(recoilAmt + k, 1.6f);
+
+        // ---- dipcik darbesi: silah geri cekilir, sonra dipcik/namlu one sert itilir
+        float jabT = -1f;
+        public const float JabDuration = 0.42f;
+        /// <summary>Dipcik darbesi oynuyor mu.</summary>
+        public bool Jabbing => jabT >= 0f;
+        public void Jab() { if (jabT < 0f) jabT = 0f; }
+        /// <summary>Darbe ani (itis en ileride): 0..1 zamaninda ~0.45.</summary>
+        public bool JabImpact(float prevT) => prevT < 0.45f && jabT / JabDuration >= 0.45f;
+        public float JabPhase => jabT < 0f ? -1f : jabT / JabDuration;
+
+        /// <summary>Darbe ofseti: geri cekilme (0-0.3) -> sert itis (0.3-0.5) -> toparlanma.</summary>
+        void JabPose(Quaternion look, ref Vector3 wPos, ref Quaternion wRot)
+        {
+            if (jabT < 0f) return;
+            float u = jabT / JabDuration;
+            float fwd = u < 0.3f ? -0.16f * Mathf.SmoothStep(0, 1, u / 0.3f)
+                      : u < 0.5f ? Mathf.Lerp(-0.16f, 0.34f, Mathf.SmoothStep(0, 1, (u - 0.3f) / 0.2f))
+                      : Mathf.Lerp(0.34f, 0f, Mathf.SmoothStep(0, 1, (u - 0.5f) / 0.5f));
+            float tilt = u < 0.5f ? Mathf.Lerp(0f, -18f, u / 0.5f) : Mathf.Lerp(-18f, 0f, (u - 0.5f) / 0.5f);   // namlu hafif kalkar (dipcik one-asagi)
+            wPos += look * Vector3.forward * fwd + Vector3.up * (fwd * 0.15f);
+            wRot = Quaternion.AngleAxis(tilt, look * Vector3.right) * wRot;
+        }
 
         /// <summary>Olumde silah elden birakilir, fizikle yere duser.</summary>
         public void Drop()
@@ -200,7 +299,8 @@ namespace HordeDefence.Units
                 {
                     targeting = true;
                     targetYaw = Mathf.Clamp(Vector3.SignedAngle(transform.forward, flat, Vector3.up), -75f, 75f);
-                    tPitch = Mathf.Clamp(-Mathf.Atan2(d.y, flat.magnitude) * Mathf.Rad2Deg, -25f, 55f);
+                    // sur dibine sarkarken dik asagi (75 derece) nisan alabilir
+                    tPitch = Mathf.Clamp(-Mathf.Atan2(d.y, flat.magnitude) * Mathf.Rad2Deg, -25f, combat.LeanOver ? leanMaxDown : 55f);
                     amp = 0f;
                 }
             }
@@ -220,6 +320,7 @@ namespace HordeDefence.Units
             if (targeting) scanYaw = Mathf.SmoothDamp(scanYaw, targetYaw, ref yawVel, 0.16f, 240f);
             else scanYaw = Mathf.SmoothDamp(scanYaw, aimT > 0.5f ? yawT : 0f, ref yawVel, 0.5f, 110f);
             recoilAmt = Mathf.MoveTowards(recoilAmt, 0f, dt * 9f);
+            if (jabT >= 0f) { jabT += dt; if (jabT > JabDuration) jabT = -1f; }
             crouchBlend = Mathf.MoveTowards(crouchBlend, animator.GetBool(CrouchHash) ? 1f : 0f, dt * 4f);
 
             Quaternion root = transform.rotation;
@@ -234,6 +335,26 @@ namespace HordeDefence.Units
                 animator.SetIKPositionWeight(AvatarIKGoal.RightFoot, 1f); animator.SetIKRotationWeight(AvatarIKGoal.RightFoot, 1f);
                 animator.SetIKPosition(AvatarIKGoal.LeftFoot, lp + d); animator.SetIKRotation(AvatarIKGoal.LeftFoot, lr);
                 animator.SetIKPosition(AvatarIKGoal.RightFoot, rp + d); animator.SetIKRotation(AvatarIKGoal.RightFoot, rr);
+            }
+            // sur dibine sarkma: gogus parapete yaslanir, govde one-asagi egilir (ayaklar yerinde)
+            bool leanOn = combat != null && combat.LeanOver && unit != null && unit.Cover != null && FindEdge(unit.Cover.Facing);
+            leanBlend = Mathf.SmoothDamp(leanBlend, leanOn ? 1f : 0f, ref leanVel, 0.3f);
+            if (leanBlend > 0.001f && unit != null && unit.Cover != null && edgeOk)
+            {
+                Vector3 f = unit.Cover.Facing;
+                float leanReach = Mathf.Clamp(Vector3.Dot(edgePoint - transform.position, f) - 0.5f, 0f, 0.55f);   // kalca parapete dayanir, gogus ustune yatar
+                var lp = animator.GetIKPosition(AvatarIKGoal.LeftFoot); var lr = animator.GetIKRotation(AvatarIKGoal.LeftFoot);
+                var rp = animator.GetIKPosition(AvatarIKGoal.RightFoot); var rr = animator.GetIKRotation(AvatarIKGoal.RightFoot);
+                // mazgal disinin yanindaki bosluga dogru govde yana da kayar (bakma kaymasi zaten yaklastirmis olabilir)
+                Vector3 side = Vector3.Project(edgePoint - transform.position, Vector3.Cross(Vector3.up, f));
+                side = Vector3.ClampMagnitude(side, 0.35f);
+                animator.bodyPosition += (f * leanReach + side * 0.8f + Vector3.down * 0.1f) * leanBlend;
+                Vector3 axis = Vector3.Cross(Vector3.up, f);
+                animator.bodyRotation = Quaternion.AngleAxis(leanPitch * leanBlend, axis) * animator.bodyRotation;
+                animator.SetIKPositionWeight(AvatarIKGoal.LeftFoot, 1f); animator.SetIKRotationWeight(AvatarIKGoal.LeftFoot, 1f);
+                animator.SetIKPositionWeight(AvatarIKGoal.RightFoot, 1f); animator.SetIKRotationWeight(AvatarIKGoal.RightFoot, 1f);
+                animator.SetIKPosition(AvatarIKGoal.LeftFoot, lp); animator.SetIKRotation(AvatarIKGoal.LeftFoot, lr);
+                animator.SetIKPosition(AvatarIKGoal.RightFoot, rp); animator.SetIKRotation(AvatarIKGoal.RightFoot, rr);
             }
             Vector3 body = animator.bodyPosition;
 
@@ -283,6 +404,7 @@ namespace HordeDefence.Units
 
             Vector3 wPos = Vector3.Lerp(cPos, aPos, aimBlend); Quaternion wRot = Quaternion.Slerp(cRot, aRot, aimBlend);
             ReloadWeaponPose(body, root, ref wPos, ref wRot);
+            JabPose(look, ref wPos, ref wRot);
             weapon.SetPositionAndRotation(wPos, wRot);
 
             // govde one egilir, bas nisangaha (yanak dipcige) egilir
@@ -437,7 +559,7 @@ namespace HordeDefence.Units
 
         void Foot(AvatarIKGoal g, Vector3 p, Quaternion r)
         {
-            float w = Mathf.Max(aimBlend, unit != null ? Mathf.Abs(unit.PeekLean) : 0f);
+            float w = Mathf.Max(Mathf.Max(aimBlend, leanBlend), unit != null ? Mathf.Abs(unit.PeekLean) : 0f);
             animator.SetIKPositionWeight(g, w);
             animator.SetIKRotationWeight(g, w);
             animator.SetIKPosition(g, p);
