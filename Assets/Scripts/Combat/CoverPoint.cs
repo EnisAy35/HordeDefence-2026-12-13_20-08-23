@@ -20,6 +20,9 @@ namespace HordeDefence.Combat
     public class CoverPoint : MonoBehaviour
     {
         public static readonly List<CoverPoint> All = new List<CoverPoint>();
+        // Domain reload kapali (hizli Play): statik liste onceki oturumdan kalmasin
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() { All.Clear(); }
 
         public CoverHeight height = CoverHeight.Low;
         [Tooltip("Su an bu noktayi tutan asker (bos ise null)")]

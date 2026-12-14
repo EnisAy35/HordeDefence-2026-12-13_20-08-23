@@ -72,7 +72,20 @@ namespace HordeDefence.RTS
             }
 
             // ---- sag tik: yuru, cift sag tik: kos
-            if (mouse.rightButton.wasPressedThisFrame && selected.Count > 0)
+            // olen askerler secimden duser
+            if (selected.RemoveAll(u => u == null || u.IsDead) > 0) SelectionChanged?.Invoke();
+
+            if (mouse.rightButton.wasPressedThisFrame && selected.Count > 0 && ZombieUnderCursor(mp) is Combat.Health zt)
+            {
+                // sag tik zombiye: secili askerler yalnizca ona nisan alir (olene ya da yeni emre kadar)
+                foreach (var u in selected)
+                {
+                    var c = u.GetComponent<UnitCombat>();
+                    if (c != null) c.ForceTarget(zt);
+                }
+                MoveMarker.Spawn(zt.transform.position, new Color(1f, 0.25f, 0.2f, 1f));
+            }
+            else if (mouse.rightButton.wasPressedThisFrame && selected.Count > 0)
             {
                 bool run = Time.unscaledTime - lastRightClick < doubleClickTime;
                 lastRightClick = Time.unscaledTime;
@@ -90,6 +103,20 @@ namespace HordeDefence.RTS
                 if (kb.ctrlKey.isPressed) groups[i] = new List<UnitController>(selected);
                 else if (groups.TryGetValue(i, out var g)) { g.RemoveAll(u => u == null); SetSelection(g, shift); }
             }
+        }
+
+        Combat.Health ZombieUnderCursor(Vector2 mp)
+        {
+            var ray = cam.ScreenPointToRay(mp);
+            var hits = Physics.SphereCastAll(ray, 0.35f, 500f, ~0, QueryTriggerInteraction.Ignore);
+            Combat.Health best = null; float bd = float.MaxValue;
+            foreach (var h in hits)
+            {
+                var hp = h.collider.GetComponentInParent<Combat.Health>();
+                if (!Combat.Health.Alive(hp) || hp.team != Combat.Team.Zombie) continue;
+                if (h.distance < bd) { bd = h.distance; best = hp; }
+            }
+            return best;
         }
 
         void ClickSelect(Vector2 mp, bool additive)

@@ -7,6 +7,9 @@ namespace HordeDefence.Units
     public class Squad : MonoBehaviour
     {
         public static readonly List<Squad> All = new List<Squad>();
+        // Domain reload kapali (hizli Play): statik liste onceki oturumdan kalmasin
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() { All.Clear(); }
 
         public string squadName = "Alfa";
         public UnitController leader;
@@ -18,7 +21,7 @@ namespace HordeDefence.Units
         /// <summary>Hayattaki uyeler (yok edilmis olanlar atlanir).</summary>
         public IEnumerable<UnitController> Alive()
         {
-            foreach (var m in members) if (m != null) yield return m;
+            foreach (var m in members) if (m != null && !m.IsDead) yield return m;
         }
     }
 }

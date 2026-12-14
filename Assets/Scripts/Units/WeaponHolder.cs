@@ -89,6 +89,43 @@ namespace HordeDefence.Units
         public float peekRoll = 13f;
         [Tooltip("Comelmis nisanda govdenin one egimi (negatif = geriye dikelir; comelme klibi cok one egik)")]
         public float crouchAimLean = -14f;
+        UnitCombat combat;
+        bool targeting;          // bu kare kilitli hedefe nisan aliyor
+        float targetYaw, recoilAmt;
+
+        /// <summary>Namlu verilen noktaya (derece toleransla) donuk ve nisan pozu tam mi.</summary>
+        public bool AimedAt(Vector3 point, float tolerance)
+        {
+            if (weapon == null || !targeting || aimBlend < 0.9f) return false;
+            Vector3 from = muzzle != null ? muzzle.position : weapon.position;
+            Vector3 to = point - from;
+            // yakinda hedefin govdesi daha genis aci kaplar
+            float tol = Mathf.Max(tolerance, Mathf.Atan2(0.35f, Mathf.Max(0.3f, to.magnitude)) * Mathf.Rad2Deg);
+            return Vector3.Angle(weapon.forward, to) <= tol;
+        }
+
+        /// <summary>Geri tepme: silah omuza dogru itilir, namlu kalkar; hizla toparlanir.</summary>
+        public void Kick(float k) => recoilAmt = Mathf.Min(recoilAmt + k, 1.6f);
+
+        /// <summary>Olumde silah elden birakilir, fizikle yere duser.</summary>
+        public void Drop()
+        {
+            enabled = false;
+            ikWeight = 0f;
+            if (weapon == null) return;
+            weapon.SetParent(null, true);
+            if (weapon.GetComponent<Collider>() == null)
+            {
+                var bc = weapon.gameObject.AddComponent<BoxCollider>();
+                bc.size = new Vector3(0.06f, 0.18f, 0.8f); bc.center = new Vector3(0, 0, 0.15f);
+            }
+            var rb = weapon.gameObject.AddComponent<Rigidbody>();
+            rb.mass = 4f;
+            rb.AddForce(transform.forward * 0.6f + Vector3.up * 0.4f, ForceMode.VelocityChange);
+            Destroy(weapon.gameObject, 30f);
+            weapon = null;
+        }
+
         Transform shR, shL;
         Vector3 shRLocal, shLLocal; bool hasShoulders;
 
@@ -96,6 +133,7 @@ namespace HordeDefence.Units
         {
             animator = GetComponent<Animator>();
             if (unit == null) unit = GetComponent<UnitController>();
+            combat = GetComponent<UnitCombat>();
             right = MakeHand(AvatarIKGoal.RightHand, false);
             left = MakeHand(AvatarIKGoal.LeftHand, true);
             seed = Random.value * 100f;
@@ -144,6 +182,23 @@ namespace HordeDefence.Units
             if (unit.Exiting) aim = 0f;   // duvara yaslanmis: silah gogus onunde
             // comelmisken sadece koseden bakarken nisan alir
             if (animator.GetBool(CrouchHash) && Mathf.Abs(unit.PeekLean) < 0.5f) aim = 0f;
+            // kilitli hedef: kolacan yok, namlu hedefe (yatay ve dikey)
+            targeting = false;
+            if (aim > 0.5f && combat != null && combat.Engaged)
+            {
+                // namlu ekseni sag omuzdaki dipcikten gecer: aci omuzdan olculur (yakinda govde merkezinden olcmek iskalatir)
+                Vector3 from = hasShoulders ? transform.TransformPoint(shRLocal)
+                                            : transform.position + Vector3.up * (animator.GetBool(CrouchHash) ? 1.05f : 1.45f);
+                Vector3 d = combat.TargetPoint - from;
+                Vector3 flat = Vector3.ProjectOnPlane(d, Vector3.up);
+                if (flat.sqrMagnitude > 0.04f)
+                {
+                    targeting = true;
+                    targetYaw = Mathf.Clamp(Vector3.SignedAngle(transform.forward, flat, Vector3.up), -75f, 75f);
+                    tPitch = Mathf.Clamp(-Mathf.Atan2(d.y, flat.magnitude) * Mathf.Rad2Deg, -25f, 55f);
+                    amp = 0f;
+                }
+            }
         }
 
         void OnAnimatorIK(int layerIndex)
@@ -153,11 +208,13 @@ namespace HordeDefence.Units
             Targets(out float aimT, out float pitchT, out float amp, out float speed);
             // yumusak gecisler (SmoothDamp: hizlanip yavaslayarak)
             aimBlend = Mathf.Clamp01(Mathf.SmoothDamp(aimBlend, aimT, ref aimVel, 0.2f));
-            pitch = Mathf.SmoothDamp(pitch, pitchT, ref pitchVel, 0.25f);
+            pitch = Mathf.SmoothDamp(pitch, pitchT, ref pitchVel, targeting ? 0.1f : 0.25f);
             float t = Time.time * speed + seed;
             float yawT = amp * (Mathf.PerlinNoise(t, seed) * 2f - 1f) * 1.4f;
             yawT = Mathf.Clamp(yawT, -amp, amp);
-            scanYaw = Mathf.SmoothDamp(scanYaw, aimT > 0.5f ? yawT : 0f, ref yawVel, 0.5f, 110f);
+            if (targeting) scanYaw = Mathf.SmoothDamp(scanYaw, targetYaw, ref yawVel, 0.16f, 240f);
+            else scanYaw = Mathf.SmoothDamp(scanYaw, aimT > 0.5f ? yawT : 0f, ref yawVel, 0.5f, 110f);
+            recoilAmt = Mathf.MoveTowards(recoilAmt, 0f, dt * 9f);
             crouchBlend = Mathf.MoveTowards(crouchBlend, animator.GetBool(CrouchHash) ? 1f : 0f, dt * 4f);
 
             Quaternion root = transform.rotation;
@@ -191,7 +248,7 @@ namespace HordeDefence.Units
 
             // nisan pozu: kalca saga donuk (bladed) ve one egik, ayaklar animasyondaki yerinde kalir
             Quaternion look = root * Quaternion.Euler(0f, scanYaw, 0f);
-            Quaternion aRot = look * Quaternion.Euler(pitch, 0f, 0f);
+            Quaternion aRot = look * Quaternion.Euler(pitch - recoilAmt * 2.2f, 0f, 0f);
             float lean = unit != null ? unit.PeekLean : 0f;
             float footW = Mathf.Max(aimBlend, Mathf.Abs(lean));
             if (footW > 0.001f)
@@ -217,7 +274,7 @@ namespace HordeDefence.Units
                 ? transform.TransformPoint(shRLocal) + look * pocketOffset
                 : body + look * (aimPivot + aimShoulder);
             Vector3 buttLocal = butt != null ? butt.localPosition : new Vector3(0, 0.012f, -0.325f);
-            Vector3 aPos = shoulder - aRot * buttLocal;
+            Vector3 aPos = shoulder - aRot * buttLocal - aRot * Vector3.forward * (0.03f * recoilAmt);
 
             weapon.SetPositionAndRotation(Vector3.Lerp(cPos, aPos, aimBlend), Quaternion.Slerp(cRot, aRot, aimBlend));
 

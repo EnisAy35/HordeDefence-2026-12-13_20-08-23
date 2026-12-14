@@ -109,7 +109,14 @@ Ayrı silah klibi yok; Quaternius UAL hareket klipleri + Humanoid IK (`WeaponHol
 - Dünyada seçilen asker panelde yeşil yanar. Tim tamamen seçiliyse buton ve lider işareti yeşile döner.
 - Liderin başının üstünde tıklanabilir "A" işareti tüm timi seçer.
 
-Sonra eklenecek: saldırı emri, çömel/yat emri, birden fazla tim, doğrudan kontrol (C seçeneği).
+### 4.4 Hedefleme ve Ateş (uygulandı)
+- **Otomatik kilit:** asker menzilindeki (Tüfekçi 35 m, Ağır Silahçı 40 m, Mühendis 30 m) ve **gördüğü** (görüş ışını, siper/araç keser) en yakın zombiye kilitlenir. Kilit; zombi **ölene**, **menzilden çıkana** ya da oyuncu **yeni emir** (yürü, siper, dur) verene kadar sürer. Bu sırada daha yakın zombi gelse de hedef değişmez. Hedef 4 s'den uzun süre görünmezse görünen bir zombiye devreder.
+- **Zorunlu hedef:** askerler seçiliyken bir zombiye **sağ tık**: o zombiye kilitlenirler (kırmızı işaret). Yalnızca zombi ölünce ya da yeni emirle biter; menzil şartı yoktur.
+- **Nişan:** durgun asker gövdesini hedefe çevirir (dönme klibiyle). Siperde gövde siper yönünde kalır, silah ±75° içinde hedefe döner. Yürürken ateş eder (isabet ×0,7), koşarken etmez.
+- **Ateş:** namlu hedefe dönükken seri atış; namlu alevi + ışık, iz mermisi, geri tepme, isabette kan. İsabet mesafeyle düşer (Tüfekçi %70 → %30).
+- **Durum:** panelde "Çatışmada" / "Hedefe ateş" / "Öldü".
+
+Sonra eklenecek: çömel/yat emri, birden fazla tim, doğrudan kontrol (C seçeneği).
 
 ## 5. Birimler
 
@@ -133,6 +140,15 @@ Askerlerin **deneyim (rütbe)**, **yorgunluk** ve **can** değeri var; ölürse 
 | Tükürücü (Spitter) | Uzaktan asit, mevzideki askerlere |
 | Tırmanıcı (Crawler/Climber) | Duvarı aşmaya çalışır |
 | **Sürü Lideri** (boss) | Büyük dalgalarda, diğerlerini hızlandırır |
+
+**Uygulanan ilk 3 zombi** (Blender MPFB + prosedürel çürüme/kan dokusu, `Tools/Blender/build_zombies.py`; Mixamo zombi animasyonları):
+| Zombi | Can | Hız | Hasar | Not |
+|---|---|---|---|---|
+| Yürüyen (yaşlı erkek, çizgili gömlek) | 180 | 0,6 m/s (aksayarak yürüme) | 15 | Sık sendeler |
+| Kaba (iri, iş tulumu) | 450 | 0,5 m/s | 30 | Az sendeler |
+| Koşucu (kadın, spor kıyafet) | 120 | 2,6 m/s (koşu) | 10 | Hızlı saldırı |
+
+Davranış: idle'da bekler (seğirme). 18 m'de asker fark eder ya da vurulunca saldırana yönelir, en yakın askere yürür ve pençeyle saldırır (darbe klibin %40'ında). Askere yol yoksa (sur üstü) yolun sonunda engeli döver. Vurulunca sendeleyebilir; ölümde öne/arkaya boş tarafa düşer, ceset 25 s kalır. Askerler 100 can; zombi pençesiyle ölebilir (Mixamo Death, silah yere düşer). Test: **Z tuşu** imlecin altına rastgele zombi koyar (dalga sistemi gelene kadar).
 
 ### 5.3 Araçlar (Garaj/Atölye'de üretilir)
 | Araç | Rol |
@@ -297,6 +313,7 @@ LOD Group ve uzak birimlerde düşük güncelleme sıklığı.
 | 2026-12-13 | Unity 6 + URP, Blender, GitHub + LFS; PC; ortak Humanoid rig; proje `C:\Users\enisa\HordeDefence` (OneDrive dışı) |
 | 2026-12-13 | v0.1 low-poly askerler "fazla yapay" bulundu → yarı-gerçekçi stile geçiş önerildi (MPFB2 + PBR) |
 | 2026-12-14 | Stil: modern özel kuvvet operatörleri (özgün tasarım). MPFB2 + MakeHuman CC0 paketi + Poly Haven dokuları kuruldu; 3 operatör v0.2 üretildi. Optimizasyon bütçesi §9.2 |
+| 2026-12-14 | Zombiler (Yürüyen, Kaba, Koşucu) + çatışma: askerler en yakın görünen zombiye kilitlenir (ölene / menzilden çıkana / yeni emre kadar), sağ tıkla zorunlu hedef; seri atış, iz mermisi, kan; zombi yakın dövüşü, can ve ölüm |
 | 2026-12-14 | Operatörler v0.4: combat shirt referansı (haki gövde + raglan multicam kollar, yaka), yeni plaka taşıyıcı tasarımı, tüm askerler beyaz tenli, Ağır Silahçı'da kar maskesi |
 | 2026-12-14 | Operatörler v0.3 (referans görsele göre): gri combat shirt, ranger green MOLLE yelek, dörtlü NVG / maske, kir; LOD0 bütçesi 25k'ya güncellendi, LOD1 8k |
 | 2026-12-14 | Yandan bakarken komşu askere en az 0,75 m boşluk: dolu tarafa çıkılmaz, boş taraf seçilir (iç içe girme giderildi) |

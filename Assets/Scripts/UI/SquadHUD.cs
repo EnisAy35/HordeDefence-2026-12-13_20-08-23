@@ -236,6 +236,9 @@ namespace HordeDefence.UI
 
         static string Status(UnitController u)
         {
+            if (u.IsDead) return "Öldü";
+            var c = u.GetComponent<UnitCombat>();
+            if (c != null && c.Engaged) return c.Forced ? "Hedefe ateş" : "Çatışmada";
             if (u.InCover) return "Siperde";
             if (u.Speed > 0.3f) return u.IsRunning ? "Koşuyor" : "İlerliyor";
             return "Hazır";

@@ -265,7 +265,13 @@ PrefabInstance:
       addedObject: {fileID: 8001455959949699665}
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 8d43161dafe521c42b485e759c4ca623, type: 3}
       insertIndex: -1
+      addedObject: {fileID: 2700121677904038211}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 8d43161dafe521c42b485e759c4ca623, type: 3}
+      insertIndex: -1
       addedObject: {fileID: 1804319009155736513}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 8d43161dafe521c42b485e759c4ca623, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6785257131931954387}
   m_SourcePrefab: {fileID: 100100000, guid: 8d43161dafe521c42b485e759c4ca623, type: 3}
 --- !u!4 &7196319413691078126 stripped
 Transform:
@@ -379,6 +385,21 @@ MonoBehaviour:
   wallBack: 0.32
   peekRoll: 13
   crouchAimLean: -14
+--- !u!114 &2700121677904038211
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7536112953523539796}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e7c544ceacafedb4e91269f3feea9117, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HordeDefence.Combat.Health
+  team: 0
+  maxHp: 100
+  aimHeight: 1.3
 --- !u!114 &1804319009155736513
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -397,6 +418,29 @@ MonoBehaviour:
   selectionRing: {fileID: 2604802747665006181}
   ghostPrefab: {fileID: 7442397031497226834, guid: c084e2c4bdb3c4841af76d81f47fe5d7, type: 3}
   exitDuration: 1.15
+--- !u!114 &6785257131931954387
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7536112953523539796}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d89daf6fa2189014ebb237cea8814362, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HordeDefence.Units.UnitCombat
+  range: 40
+  damage: 16
+  shotInterval: 0.08
+  burst: {x: 6, y: 9}
+  burstPause: {x: 0.6, y: 1}
+  accuracyNear: 0.6
+  accuracyFar: 0.25
+  recoil: 1.25
+  flashMaterial: {fileID: 2100000, guid: 55689fe27a82ef5409496594d1528f28, type: 2}
+  tracerMaterial: {fileID: 2100000, guid: 383d9c45935b5914094806dcd709d4e1, type: 2}
+  bloodMaterial: {fileID: 2100000, guid: c92a13752b6483c42a3dd9a2f57b7066, type: 2}
 --- !u!1001 &7925697203925655839
 PrefabInstance:
   m_ObjectHideFlags: 0

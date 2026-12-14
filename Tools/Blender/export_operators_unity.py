@@ -12,7 +12,10 @@ import os
 import bpy
 from mathutils import Matrix
 
-OUT = r"C:\Users\enisa\HordeDefence\Assets\Art\Characters\Operators"
+# Zombiler icin: exec oncesi HD_PREFIX="ZB_", HD_NAME="Zombie", HD_OUT=...Characters\Zombies tanimla
+OUT = globals().get("HD_OUT", r"C:\Users\enisa\HordeDefence\Assets\Art\Characters\Operators")
+PREFIX = globals().get("HD_PREFIX", "OP_")
+NAME = globals().get("HD_NAME", "Operator")
 TEX_RES = 2048
 SKIP = ("eyebrow", "eyelashes", "short", "afro", "long", "bob", "braid", "ponytail")
 
@@ -77,7 +80,7 @@ def bake_basecolor(ob, img):
 
 
 def export_one(rig, coll, dg):
-    key = rig.get("hd_class", rig.name.replace("OP_", ""))
+    key = rig.get("hd_class", rig.name.replace(PREFIX, ""))
     srcs = [c for c in rig.children if c.type == "MESH" and not c.hide_render
             and not any(k in c.name.split(".")[-1] for k in SKIP)]
     parts = [baked_copy(o, coll, dg) for o in srcs]
@@ -86,7 +89,7 @@ def export_one(rig, coll, dg):
     with bpy.context.temp_override(active_object=base, selected_editable_objects=parts, selected_objects=parts):
         bpy.ops.object.join()
     ob = base
-    ob.name = f"SK_Operator_{key}"
+    ob.name = f"SK_{NAME}_{key}"
     ob.data.name = ob.name
     # rig uzayina al (rig orijini = ayak arasi zemin)
     ob.data.transform(rig.matrix_world.inverted())
@@ -113,18 +116,18 @@ def export_one(rig, coll, dg):
     bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.004, area_weight=0.0, scale_to_bounds=True)
     bpy.ops.object.mode_set(mode="OBJECT")
 
-    img = bpy.data.images.get(f"T_Operator_{key}_BaseColor")
+    img = bpy.data.images.get(f"T_{NAME}_{key}_BaseColor")
     if img:
         bpy.data.images.remove(img)
-    img = bpy.data.images.new(f"T_Operator_{key}_BaseColor", TEX_RES, TEX_RES, alpha=False)
+    img = bpy.data.images.new(f"T_{NAME}_{key}_BaseColor", TEX_RES, TEX_RES, alpha=False)
     bake_basecolor(ob, img)
-    tex_path = os.path.join(OUT, "Textures", f"T_Operator_{key}_BaseColor.png")
+    tex_path = os.path.join(OUT, "Textures", f"T_{NAME}_{key}_BaseColor.png")
     img.filepath_raw = tex_path
     img.file_format = "PNG"
     img.save()
 
     # tek materyal, tek UV
-    mat = bpy.data.materials.get(f"M_Operator_{key}") or bpy.data.materials.new(f"M_Operator_{key}")
+    mat = bpy.data.materials.get(f"M_{NAME}_{key}") or bpy.data.materials.new(f"M_{NAME}_{key}")
     mat.use_nodes = True
     nt = mat.node_tree
     bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
@@ -151,7 +154,7 @@ def export_one(rig, coll, dg):
     rig.select_set(True)
     ob.select_set(True)
     bpy.context.view_layer.objects.active = rig
-    path = os.path.join(OUT, f"SK_Operator_{key}.fbx")
+    path = os.path.join(OUT, f"SK_{NAME}_{key}.fbx")
     bpy.ops.export_scene.fbx(filepath=path, use_selection=True, object_types={"ARMATURE", "MESH"},
                              apply_scale_options="FBX_SCALE_ALL", axis_forward="-Z", axis_up="Y",
                              add_leaf_bones=False, use_armature_deform_only=True, bake_anim=False,
@@ -173,7 +176,7 @@ def main():
     dg = bpy.context.evaluated_depsgraph_get()
     out = []
     engine = bpy.context.scene.render.engine
-    for rig in [o for o in bpy.data.objects if o.type == "ARMATURE" and o.name.startswith("OP_")]:
+    for rig in [o for o in bpy.data.objects if o.type == "ARMATURE" and o.name.startswith(PREFIX)]:
         out.append(export_one(rig, coll, dg))
     for o in list(coll.objects):
         bpy.data.objects.remove(o, do_unlink=True)
