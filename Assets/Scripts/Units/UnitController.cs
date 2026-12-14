@@ -50,6 +50,8 @@ namespace HordeDefence.Units
         float stepDrive;
         static readonly int MirrorHash = Animator.StringToHash("WallMirror");
         static readonly int ExitHash = Animator.StringToHash("CoverExit");
+        static readonly int SideHash = Animator.StringToHash("Side"), StrafingHash = Animator.StringToHash("Strafing");
+        bool hasStrafe;
         bool hasExit, exiting, exitRun; Vector3 exitDest; float exitTime; Quaternion exitFace;
         [Tooltip("Siperden cikis klibinin oynatilan kismi (sn); sonra yola devam")]
         public float exitDuration = 1.15f;
@@ -62,6 +64,7 @@ namespace HordeDefence.Units
             {
                 if (p.nameHash == WallHash) hasWall = true;
                 if (p.nameHash == ExitHash) hasExit = true;
+                if (p.nameHash == StrafingHash) hasStrafe = true;
             }
             agent = GetComponent<NavMeshAgent>();
             animator = GetComponentInChildren<Animator>();
@@ -122,6 +125,7 @@ namespace HordeDefence.Units
             InCover = false;
             peekSide = 0; peekOffset = 0f; peekVel = 0f; PeekLean = 0f; PoppedUp = false;
             SetWall(false);
+            if (hasStrafe && animator != null) animator.SetBool(StrafingHash, false);
             if (animator != null) animator.SetBool(CrouchHash, false);
             DestroyGhost();
         }
@@ -276,6 +280,14 @@ namespace HordeDefence.Units
             peekOffset = Mathf.SmoothDamp(peekOffset, goal, ref peekVel, 0.6f, 1.1f);
             stepDrive = Mathf.Max(stepDrive, Mathf.Min(Mathf.Abs(peekVel) * 1.8f, 1.1f));
             if (agent.isOnNavMesh) agent.Move(cover.transform.right * (peekOffset - prev));
+            // yana kayarken yan adim (Mixamo strafe); comelikken (kose) normal adim
+            if (hasStrafe)
+            {
+                bool strafing = Mathf.Abs(peekVel) > 0.08f && !animator.GetBool(CrouchHash);
+                animator.SetBool(StrafingHash, strafing);
+                animator.SetFloat(SideHash, Mathf.Clamp(peekVel / 0.8f, -1f, 1f), 0.1f, Time.deltaTime);
+                if (strafing) stepDrive = 0f;
+            }
             float max = Mathf.Max(cover.peekLeft, cover.peekRight, 0.01f);
             PeekLean = Mathf.Clamp(peekOffset / max, -1f, 1f);
             // saklanirken duvara yaslanir; bakmaya karar verince yaslanmayi birakip yana cikar
