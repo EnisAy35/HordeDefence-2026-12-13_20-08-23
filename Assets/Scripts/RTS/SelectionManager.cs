@@ -137,6 +137,12 @@ namespace HordeDefence.RTS
         /// </summary>
         void Dispatch(Dictionary<UnitController, System.Action> orders, Vector3 point, bool run)
         {
+            // kacinma sirasi: hedefe en yakin en onemli (40), arkadakiler sirayla ona yol verir
+            var ranked = new List<UnitController>();
+            foreach (var kv in orders) if (kv.Key != null) ranked.Add(kv.Key);
+            ranked.Sort((a, b) => (a.transform.position - point).sqrMagnitude.CompareTo((b.transform.position - point).sqrMagnitude));
+            for (int i = 0; i < ranked.Count; i++) ranked[i].SetMovePriority(40 + i);
+
             var queue = new List<UnitController>();
             foreach (var kv in orders)
             {
