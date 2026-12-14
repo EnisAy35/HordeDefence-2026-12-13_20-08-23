@@ -27,6 +27,10 @@ namespace HordeDefence.Combat
 
         [Tooltip("Yandan bakma: askerin sola / saga kayacagi mesafe (m). 0 = o taraftan bakamaz")]
         public float peekLeft, peekRight;
+        [Tooltip("Kose siperi: asker comelerek bekler ve comelmis halde yandan egilip bakar")]
+        public bool crouch;
+        /// <summary>Askerin bu siperde saklanirken comelip comelmeyecegi.</summary>
+        public bool HidesCrouched => height == CoverHeight.Low || crouch;
 
         public bool IsFree => occupant == null;
         public bool CanPeek => peekLeft > 0f || peekRight > 0f;

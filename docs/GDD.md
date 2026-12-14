@@ -85,6 +85,9 @@ Teknik: NavMeshAgent (AI Navigation) + Humanoid Animator blend tree (Quaternius 
 - **Önizleme:** Fareyle siperin üstünde gezinirken soluk hayaletler (alfa 0,2), sağ tıktan sonra hedefte hayalet (alfa 0,38) görünür. Hayalet asker yerine varınca ya da seçim bırakılınca kaybolur.
 - **Varış:** Asker siperin `Facing` yönüne (zombi tarafı) döner ve "Siperde" durumuna geçer.
 - **Siperde duruş (CQB):** Alçak siperde ayakta nişan alıp namluyla sağı solu kolaçan eder. Yüksek siperde (mazgal dişinin arkasında) namlu aşağıda (low ready) bekler. Çömelme klibi ateş altı için saklı.
+- **Alçak siper (kum torbası, parapet arası):** Asker arkasında çömelip saklanır; ara ara doğrulup siperin üstünden nişan alır, sonra yine çömelir.
+- **Köşe siperi:** Asker çömelerek bekler, çömelik halde köşeden eğilip nişan alır.
+- **Hayalet:** Askerin siperdeki bekleme duruşunu (çömelik ya da ayakta) gösterir.
 - **Yandan bakma (peek):** Yüksek siperde asker belli aralıklarla yana kayıp gövdesini o tarafa yatırır, nişan alıp kolaçan eder, sonra geri çekilir. Kayarken ve yerinde dönerken bacaklar adım atar.
 - **İki kişilik siper:** Kapının üstündeki (x=1,5) mazgal dişi 2 m genişliğinde ve iki kişilik: soldaki asker soldan, sağdaki sağdan bakar. Diğer dişler 1 m ve tek kişilik; asker iki yandan da bakabilir.
 - **Köşe siperi:** Kapı geçidinin iç köşelerinde; asker duvar köşesinden geçide doğru eğilip bakar.

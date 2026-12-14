@@ -388,6 +388,7 @@ MonoBehaviour:
   leftPalmAim: {x: 0.6, y: 0.8, z: 0}
   ikWeight: 1
   peekRoll: 13
+  crouchAimLean: -14
 --- !u!114 &7302362436188859329
 MonoBehaviour:
   m_ObjectHideFlags: 0
