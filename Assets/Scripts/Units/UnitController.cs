@@ -28,6 +28,7 @@ namespace HordeDefence.Units
         public GameObject ghostPrefab;
 
         NavMeshAgent agent;
+        ObstacleAvoidanceType avoidType; int avoidPrio;
         Animator animator;
         float animSpeed;
         CoverPoint cover;
@@ -51,7 +52,9 @@ namespace HordeDefence.Units
         static readonly int MirrorHash = Animator.StringToHash("WallMirror");
         static readonly int ExitHash = Animator.StringToHash("CoverExit");
         static readonly int SideHash = Animator.StringToHash("Side"), StrafingHash = Animator.StringToHash("Strafing");
-        bool hasStrafe;
+        bool hasStrafe, hasTurn;
+        static readonly int TurningHash = Animator.StringToHash("Turning"), TurnRateHash = Animator.StringToHash("TurnRate");
+        float lastYaw, turnRateS; bool turning;
         bool hasExit, exiting, exitRun; Vector3 exitDest; float exitTime; Quaternion exitFace;
         [Tooltip("Siperden cikis klibinin oynatilan kismi (sn); sonra yola devam")]
         public float exitDuration = 1.15f;
@@ -65,8 +68,10 @@ namespace HordeDefence.Units
                 if (p.nameHash == WallHash) hasWall = true;
                 if (p.nameHash == ExitHash) hasExit = true;
                 if (p.nameHash == StrafingHash) hasStrafe = true;
+                if (p.nameHash == TurningHash) hasTurn = true;
             }
             agent = GetComponent<NavMeshAgent>();
+            avoidType = agent.obstacleAvoidanceType; avoidPrio = agent.avoidancePriority;
             animator = GetComponentInChildren<Animator>();
             SetSelected(false);
         }
@@ -126,6 +131,8 @@ namespace HordeDefence.Units
             peekSide = 0; peekOffset = 0f; peekVel = 0f; PeekLean = 0f; PoppedUp = false;
             SetWall(false);
             if (hasStrafe && animator != null) animator.SetBool(StrafingHash, false);
+            // siperden cikinca normal kacinma geri gelir
+            if (agent != null) { agent.obstacleAvoidanceType = avoidType; agent.avoidancePriority = avoidPrio; }
             if (animator != null) animator.SetBool(CrouchHash, false);
             DestroyGhost();
         }
@@ -153,13 +160,22 @@ namespace HordeDefence.Units
                 InCover = true;
                 agent.updateRotation = false;
                 agent.ResetPath();   // hedefte kalip geri cekmesin: yandan bakma kaymasi agent.Move ile
-                peekSide = 0; peekOffset = 0f; peekVel = 0f; peekTimer = Random.Range(1.2f, 2.5f);
+                peekSide = 0; peekOffset = 0f; peekVel = 0f;
+                // kisa bir yerlesmeden sonra hemen ileri nisana gecer (cogu zaman nisanda bekler)
+                peekTimer = Random.Range(0.5f, 1.1f);
+                // siperdeki asker baskalarinin kacinmasiyla itilmez, kendisi de komsusunu itmez
+                agent.obstacleAvoidanceType = ObstacleAvoidanceType.NoObstacleAvoidance;
+                agent.avoidancePriority = 10;
                 nextSide = cover.peekLeft > 0f && cover.peekRight > 0f ? (Random.value < 0.5f ? -1 : 1) : (cover.peekRight > 0f ? 1 : -1);
                 if (hasWall) animator.SetBool(MirrorHash, nextSide > 0);
                 DestroyGhost();
                 // alcak siper / kose: comelip saklanir; yuksek siper: ayakta
-                PoppedUp = false;
-                if (animator != null) animator.SetBool(CrouchHash, cover.HidesCrouched);
+                // alcak siper: dogrudan ayakta, siperin ustunden ileri nisanda baslar (ara ara kisa saklanir)
+                // kose: comelik; yuksek siper: ayakta
+                bool low = cover.height == CoverHeight.Low;
+                PoppedUp = low;
+                if (low) peekTimer = Random.Range(8f, 14f);
+                if (animator != null) animator.SetBool(CrouchHash, cover.HidesCrouched && !low);
             }
             if (exiting)
             {
@@ -175,13 +191,37 @@ namespace HordeDefence.Units
                 // yumusak donus: hizli baslar, sona dogru yavaslar
                 var face = Quaternion.LookRotation(cover.Facing, Vector3.up);
                 var before = transform.rotation;
-                transform.rotation = Quaternion.Slerp(before, face, 1f - Mathf.Exp(-5f * Time.deltaTime));
-                float turnRate = Quaternion.Angle(before, transform.rotation) / Mathf.Max(Time.deltaTime, 1e-4f);
-                stepDrive = Mathf.Max(stepDrive, Mathf.Min(turnRate * 0.008f, 1.1f));
+                if (hasTurn)
+                {
+                    // donus klibinin dogal hizina yakin, sonda yavaslayan donus (ayak kaymasin)
+                    float err = Quaternion.Angle(before, face);
+                    float rate = Mathf.Lerp(30f, animator.GetBool(CrouchHash) ? 110f : 140f, Mathf.InverseLerp(5f, 60f, err));
+                    transform.rotation = Quaternion.RotateTowards(before, face, rate * Time.deltaTime);
+                }
+                else
+                {
+                    transform.rotation = Quaternion.Slerp(before, face, 1f - Mathf.Exp(-5f * Time.deltaTime));
+                    float turnRate = Quaternion.Angle(before, transform.rotation) / Mathf.Max(Time.deltaTime, 1e-4f);
+                    stepDrive = Mathf.Max(stepDrive, Mathf.Min(turnRate * 0.008f, 1.1f));
+                }
                 UpdatePeek();
             }
 
             if (animator == null) return;
+            if (hasTurn)
+            {
+                // yerinde donus: durgunken govde donuyorsa Mixamo donus klibi (ayaklar adim atar)
+                float yaw = transform.eulerAngles.y;
+                float dt = Mathf.Max(Time.deltaTime, 1e-4f);
+                float rateNow = Mathf.DeltaAngle(lastYaw, yaw) / dt;
+                lastYaw = yaw;
+                turnRateS = Mathf.Lerp(turnRateS, rateNow, 1f - Mathf.Exp(-10f * dt));
+                bool still = agent.velocity.magnitude < 0.3f && (!agent.hasPath || agent.remainingDistance < 0.3f) && !exiting && !animator.GetBool(StrafingHash) && !WallCovered;
+                turning = still && Mathf.Abs(turnRateS) > (turning ? 10f : 25f);
+                animator.SetBool(TurningHash, turning);
+                float natural = animator.GetBool(CrouchHash) ? 70f : 90f;
+                animator.SetFloat(TurnRateHash, Mathf.Clamp(turnRateS / natural, -1f, 1f), 0.08f, dt);
+            }
             // yerde kaymasin: donerken ve yana kayarken yuruyus adimi oynat
             float target = Mathf.Max(agent.velocity.magnitude, stepDrive);
             stepDrive = 0f;
@@ -244,6 +284,8 @@ namespace HordeDefence.Units
 
         void UpdatePeek()
         {
+            // once siper yonune donmeyi bitir, sonra bakma/saklanma zamanlayicisi isler
+            if (Vector3.Angle(transform.forward, cover.Facing) > 8f) return;
             if (cover.height == CoverHeight.Low)
             {
                 // alcak siper: comelmis saklan, ara ara dogrulup ustunden nisan al
@@ -252,7 +294,8 @@ namespace HordeDefence.Units
                 if (peekTimer <= 0f)
                 {
                     PoppedUp = !PoppedUp;
-                    peekTimer = PoppedUp ? Random.Range(3.5f, 7f) : Random.Range(2.5f, 5f);
+                    // cogunlukla dogrulmus, ileri nisanda; kisa sureli saklanma
+                    peekTimer = PoppedUp ? Random.Range(8f, 14f) : Random.Range(1.5f, 3f);
                     if (animator != null) animator.SetBool(CrouchHash, !PoppedUp);
                 }
                 return;
@@ -264,9 +307,9 @@ namespace HordeDefence.Units
                 if (peekSide == 0)
                 {
                     peekSide = nextSide != 0 ? nextSide : (cover.peekRight > 0f ? 1 : -1);
-                    peekTimer = Random.Range(3.5f, 7f);
+                    peekTimer = Random.Range(8f, 14f);   // cogunlukla siperin yanindan ileri nisanda
                 }
-                else { peekSide = 0; peekTimer = Random.Range(2f, 4.5f); }
+                else { peekSide = 0; peekTimer = Random.Range(1.5f, 3f); }
                 // bir sonraki bakis tarafini simdiden sec: yaslanma pozu o tarafa donuk (sag icin aynalanir)
                 if (peekSide == 0)
                 {
@@ -291,7 +334,7 @@ namespace HordeDefence.Units
             float max = Mathf.Max(cover.peekLeft, cover.peekRight, 0.01f);
             PeekLean = Mathf.Clamp(peekOffset / max, -1f, 1f);
             // saklanirken duvara yaslanir; bakmaya karar verince yaslanmayi birakip yana cikar
-            SetWall(peekSide == 0 && Mathf.Abs(PeekLean) < 0.15f);
+            SetWall(peekSide == 0 && Mathf.Abs(PeekLean) < 0.15f && !cover.HidesCrouched);   // kosede comelik bekler
         }
     }
 }

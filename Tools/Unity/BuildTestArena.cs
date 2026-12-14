@@ -474,6 +474,63 @@ public static class BuildTestArena
         toStand.AddCondition(AnimatorConditionMode.IfNot, 0, "Crouch");
         toStand.hasExitTime = false; toStand.duration = 0.25f;
         toCrouch.duration = toStand.duration = 0.4f;   // yumusak comel / kalk
+        // Yerinde comelme / kalkma (Mixamo CrouchToStand ve ters cevrilmis kopyasi): dururken klip, yururken blend
+        if (clips.TryGetValue("Mx:CrouchToStand", out var c2s))
+        {
+            var s2c = ReverseClip(c2s, MixamoDir + "/StandToCrouch_Rev.anim");
+            toCrouch.AddCondition(AnimatorConditionMode.Greater, 0.3f, "Speed");
+            toStand.AddCondition(AnimatorConditionMode.Greater, 0.3f, "Speed");
+            var up = ctrl.layers[0].stateMachine.AddState("StandUp");
+            up.motion = c2s; up.speed = 1.15f;
+            var down = ctrl.layers[0].stateMachine.AddState("SitDown");
+            down.motion = s2c; down.speed = 1.3f;
+            var cu = crouch.AddTransition(up);
+            cu.AddCondition(AnimatorConditionMode.IfNot, 0, "Crouch"); cu.AddCondition(AnimatorConditionMode.Less, 0.3f, "Speed");
+            cu.hasExitTime = false; cu.duration = 0.2f;
+            var ue = up.AddTransition(stand); ue.hasExitTime = true; ue.exitTime = 0.8f; ue.duration = 0.25f;
+            var ub = up.AddTransition(down);   // kalkarken yeniden comel emri
+            ub.AddCondition(AnimatorConditionMode.If, 0, "Crouch"); ub.hasExitTime = false; ub.duration = 0.2f;
+            var sd = stand.AddTransition(down);
+            sd.AddCondition(AnimatorConditionMode.If, 0, "Crouch"); sd.AddCondition(AnimatorConditionMode.Less, 0.3f, "Speed");
+            sd.hasExitTime = false; sd.duration = 0.2f;
+            var de = down.AddTransition(crouch); de.hasExitTime = true; de.exitTime = 0.8f; de.duration = 0.3f;
+            var db = down.AddTransition(up);
+            db.AddCondition(AnimatorConditionMode.IfNot, 0, "Crouch"); db.hasExitTime = false; db.duration = 0.2f;
+        }
+        // Yerinde donus (Mixamo Turn 90): TurnRate -1 sol .. +1 sag, Turning iken
+        if (clips.TryGetValue("Mx:TurnL_Loop", out var tl) && clips.TryGetValue("Mx:TurnR_Loop", out var tr))
+        {
+            ctrl.AddParameter("Turning", AnimatorControllerParameterType.Bool);
+            ctrl.AddParameter("TurnRate", AnimatorControllerParameterType.Float);
+            AnimatorState TurnTree(string name, AnimationClip l, AnimationClip mid, AnimationClip rr)
+            {
+                var st = ctrl.CreateBlendTreeInController(name, out var t, 0);
+                t.blendType = BlendTreeType.Simple1D; t.blendParameter = "TurnRate"; t.useAutomaticThresholds = false;
+                t.children = new[]
+                {
+                    new ChildMotion { motion = l, threshold = -1f, timeScale = 1f },
+                    new ChildMotion { motion = mid, threshold = 0f, timeScale = 1f },
+                    new ChildMotion { motion = rr, threshold = 1f, timeScale = 1f },
+                };
+                return st;
+            }
+            var idleMx = clips.TryGetValue("Mx:RifleIdle_Loop", out var ri2) ? ri2 : clips["Idle_Loop"];
+            var turn = TurnTree("Turn", tl, idleMx, tr);
+            var tIn = ctrl.layers[0].stateMachine.AddAnyStateTransition(turn);
+            tIn.AddCondition(AnimatorConditionMode.If, 0, "Turning"); tIn.AddCondition(AnimatorConditionMode.IfNot, 0, "Crouch");
+            tIn.canTransitionToSelf = false; tIn.hasExitTime = false; tIn.duration = 0.25f;
+            var tOut = turn.AddTransition(stand); tOut.AddCondition(AnimatorConditionMode.IfNot, 0, "Turning"); tOut.hasExitTime = false; tOut.duration = 0.3f;
+            var tOutC = turn.AddTransition(crouch); tOutC.AddCondition(AnimatorConditionMode.If, 0, "Crouch"); tOutC.hasExitTime = false; tOutC.duration = 0.35f;
+            if (clips.TryGetValue("Mx:CrouchTurnL_Loop", out var ctl) && clips.TryGetValue("Mx:CrouchTurnR_Loop", out var ctr))
+            {
+                var cturn = TurnTree("CrouchTurn", ctl, clips.TryGetValue("Mx:KneelIdle_Loop", out var kn) ? kn : ctl, ctr);
+                var cIn = ctrl.layers[0].stateMachine.AddAnyStateTransition(cturn);
+                cIn.AddCondition(AnimatorConditionMode.If, 0, "Turning"); cIn.AddCondition(AnimatorConditionMode.If, 0, "Crouch");
+                cIn.canTransitionToSelf = false; cIn.hasExitTime = false; cIn.duration = 0.25f;
+                var cOut = cturn.AddTransition(crouch); cOut.AddCondition(AnimatorConditionMode.IfNot, 0, "Turning"); cOut.hasExitTime = false; cOut.duration = 0.3f;
+                var cOutS = cturn.AddTransition(stand); cOutS.AddCondition(AnimatorConditionMode.IfNot, 0, "Crouch"); cOutS.hasExitTime = false; cOutS.duration = 0.35f;
+            }
+        }
         // Yan adim (siperden yana kayarken): Side -1 sol .. +1 sag (Mixamo strafe, yerel kopya)
         if (clips.TryGetValue("Mx:Strafe", out var strafeR) && clips.TryGetValue("Mx:Strafe2", out var strafeL))
         {
@@ -582,6 +639,30 @@ public static class BuildTestArena
         EditorUtility.SetDirty(ctrl);
         log.Add($"animator={ControllerPath} durumlar=Locomotion+Crouch, IK, Fingers katmani (kutuphanede {clips.Count} klip)");
         return ctrl;
+    }
+
+    /// <summary>Insansi klibi tersten oynatan kopya (.anim) uretir: ayrik comelme klibi olmadan CrouchToStand'in tersi.</summary>
+    static AnimationClip ReverseClip(AnimationClip src, string path)
+    {
+        var dst = new AnimationClip { name = System.IO.Path.GetFileNameWithoutExtension(path) };
+        float len = src.length;
+        foreach (var b in AnimationUtility.GetCurveBindings(src))
+        {
+            var c = AnimationUtility.GetEditorCurve(src, b);
+            var k = c.keys; var nk = new Keyframe[k.Length];
+            for (int i = 0; i < k.Length; i++)
+            {
+                var o = k[k.Length - 1 - i];
+                nk[i] = new Keyframe(len - o.time, o.value, -o.outTangent, -o.inTangent);
+            }
+            AnimationUtility.SetEditorCurve(dst, b, new AnimationCurve(nk));
+        }
+        var set = AnimationUtility.GetAnimationClipSettings(src);
+        set.loopTime = false;
+        AnimationUtility.SetAnimationClipSettings(dst, set);
+        AssetDatabase.DeleteAsset(path);
+        AssetDatabase.CreateAsset(dst, path);
+        return dst;
     }
 
     static AnimatorState Tree(AnimatorController ctrl, string name, (string clip, float speed, float timeScale)[] list,
