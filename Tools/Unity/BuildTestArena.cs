@@ -45,6 +45,7 @@ public static class BuildTestArena
     const float WalkSpeed = 2.0f, RunSpeed = 4.2f;
     /// <summary>Tim halinde taktik (CQB) yuruyus hizi: govde gozetleme yonune bakarken.</summary>
     const float TacticalSpeed = 1.5f;
+    const float NavAgentRadius = 0.3f;
 
     // Silahlar (Blender: Tools/Blender/build_weapons.py). Unity silah uzayi: namlu +Z, ust +Y, orijin kabza.
     const string WeaponDir = "Assets/Art/Weapons";
@@ -631,6 +632,16 @@ public static class BuildTestArena
 
         Dir(Path.GetDirectoryName(ScenePath));
         EditorSceneManager.SaveScene(scene, ScenePath);
+        // NavMesh kenar payi: 0.3 m (askerler siper noktalarina - torbaya ~0.4 m - ulasabilsin)
+        {
+            var navSettings = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/NavMeshAreas.asset");
+            if (navSettings.Length > 0)
+            {
+                var so = new SerializedObject(navSettings[0]);
+                var rad = so.FindProperty("m_Settings.Array.data[0].agentRadius");
+                if (rad != null && !Mathf.Approximately(rad.floatValue, NavAgentRadius)) { rad.floatValue = NavAgentRadius; so.ApplyModifiedPropertiesWithoutUndo(); }
+            }
+        }
         surface.BuildNavMesh();
 
         // Test zombi kapisi: kontrol merkezi onunde (bizim arka taraf) tiklaninca bir zombi cikarir.
