@@ -360,7 +360,8 @@ namespace HordeDefence.Units
                 bool low = cover.height == CoverHeight.Low;
                 PoppedUp = low;
                 if (low) peekTimer = Random.Range(8f, 14f);
-                if (animator != null) animator.SetBool(CrouchHash, cover.HidesCrouched && !low);
+                // diz boyu torba: diz cokup ustunden nisan; korkuluk: ayakta
+                if (animator != null) animator.SetBool(CrouchHash, (cover.HidesCrouched && !low) || cover.KneelFire);
             }
             if (exiting)
             {
@@ -495,7 +496,8 @@ namespace HordeDefence.Units
                     PoppedUp = !PoppedUp;
                     // cogunlukla dogrulmus, ileri nisanda; kisa sureli saklanma
                     peekTimer = PoppedUp ? Random.Range(8f, 14f) : Random.Range(1.5f, 3f);
-                    if (animator != null) animator.SetBool(CrouchHash, !PoppedUp);
+                    // diz boyu torbada saklanma da nisan da diz cokuk (saklanirken namlu asagi)
+                    if (animator != null) animator.SetBool(CrouchHash, !PoppedUp || cover.KneelFire);
                 }
                 return;
             }
