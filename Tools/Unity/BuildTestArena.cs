@@ -632,6 +632,25 @@ public static class BuildTestArena
         Dir(Path.GetDirectoryName(ScenePath));
         EditorSceneManager.SaveScene(scene, ScenePath);
         surface.BuildNavMesh();
+
+        // Test zombi kapisi: kontrol merkezi onunde (bizim arka taraf) tiklaninca bir zombi cikarir.
+        // env disinda: NavMesh'e girmez, yalniz tiklama icin collider.
+        {
+            var zGate = new GameObject("ZombieSpawnPad");
+            zGate.transform.position = new Vector3(0f, 0f, 42.5f);
+            zGate.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+            var padMat = M("SpawnPad", 0.25f, 0.03f, 0.03f, 0.3f);
+            padMat.EnableKeyword("_EMISSION"); padMat.SetColor("_EmissionColor", new Color(1f, 0.12f, 0.08f) * 1.6f);
+            var ringMat = M("SpawnPadRing", 0.08f, 0.08f, 0.08f, 0.4f, 0.6f);
+            Prim(PrimitiveType.Cylinder, "Pad", zGate.transform, zGate.transform.position + Vector3.up * 0.03f, new Vector3(3f, 0.03f, 3f), padMat);
+            Prim(PrimitiveType.Cylinder, "Ring", zGate.transform, zGate.transform.position + Vector3.up * 0.02f, new Vector3(3.5f, 0.02f, 3.5f), ringMat);
+            var post = Prim(PrimitiveType.Cube, "Post", zGate.transform, zGate.transform.position + new Vector3(2.1f, 0.9f, 0f), new Vector3(0.15f, 1.8f, 0.15f), ringMat);
+            Prim(PrimitiveType.Cube, "Sign", zGate.transform, zGate.transform.position + new Vector3(2.1f, 1.7f, 0f), new Vector3(0.6f, 0.35f, 0.05f), padMat);
+            var lgo = new GameObject("Glow"); lgo.transform.SetParent(zGate.transform, false); lgo.transform.localPosition = Vector3.up * 0.8f;
+            var glow = lgo.AddComponent<Light>(); glow.type = LightType.Point; glow.color = new Color(1f, 0.15f, 0.1f); glow.range = 5f; glow.intensity = 2f;
+            var zPad = zGate.AddComponent<ZombieSpawnPad>();
+            zPad.prefabs = zPrefabs.ToArray(); zPad.glow = glow; zPad.spawnOffset = Vector3.zero;
+        }
         string navDir = ScenePath.Replace(".unity", "");
         Dir(navDir);
         string navPath = $"{navDir}/NavMesh-Environment.asset";
