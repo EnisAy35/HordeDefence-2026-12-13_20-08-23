@@ -180,6 +180,8 @@ namespace HordeDefence.Units
             else if (moving) { tPitch = pitchWalk; amp = scanWalk; speed = scanSpeedWalk; }
             else { tPitch = pitchIdle; amp = scanIdle; speed = scanSpeedIdle; }
             if (unit.Exiting) aim = 0f;   // duvara yaslanmis: silah gogus onunde
+            // duvar dibi dizilme: ondeki gecide nisanda, digerleri namlu asagi (low ready) bekler
+            if (unit.Stacked && !unit.StackLead && !moving && (combat == null || !combat.Engaged)) aim = 0f;
             // comelmisken sadece koseden bakarken nisan alir
             if (unit.InCover && animator.GetBool(CrouchHash) && Mathf.Abs(unit.PeekLean) < 0.5f
                 && !(unit.PoppedUp && unit.Cover != null && unit.Cover.KneelFire)) aim = 0f;   // diz boyu torbada diz cokmus nisan
@@ -292,6 +294,101 @@ namespace HordeDefence.Units
             Quaternion hintBasis = Quaternion.Slerp(carry, look, aimBlend);
             Hint(AvatarIKHint.RightElbow, body + hintBasis * Vector3.Lerp(rightElbowHint, rightElbowAim, aimBlend));
             Hint(AvatarIKHint.LeftElbow, body + hintBasis * Vector3.Lerp(leftElbowHint, leftElbowAim, aimBlend));
+            ApplyTap(root);
+        }
+
+        // ---- omuz vurma (tap): sol el kisa bir an ondeki arkadasin omzuna
+        Transform tapTarget;
+        float tapT = -1f;
+        [Tooltip("Omuz vurma suresi (s): uzan + vur + geri don")]
+        public float tapDuration = 0.4f;
+        /// <summary>Omuz vurma suruyor mu.</summary>
+        public bool Tapping => tapT >= 0f;
+
+        /// <summary>Sol eliyle 'other' askerin yakin omzuna hizlica vurur (cikis isareti).</summary>
+        public void TapShoulder(UnitController other)
+        {
+            if (other == null || animator == null || !animator.isHuman) return;
+            var oa = other.GetComponent<Animator>();
+            if (oa == null || !oa.isHuman) return;
+            var l = oa.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+            var r = oa.GetBoneTransform(HumanBodyBones.RightUpperArm);
+            if (l == null || r == null) return;
+            Vector3 me = transform.position;
+            tapTarget = (l.position - me).sqrMagnitude < (r.position - me).sqrMagnitude ? l : r;
+            tapT = 0f;
+        }
+
+        /// <summary>0..1 agirlik: hizla uzanir, kisa vurur, geri doner.</summary>
+        static float TapWeight(float k)
+        {
+            const float reach = 0.38f;
+            if (k < reach) return Mathf.SmoothStep(0f, 1f, k / reach);
+            if (k > 1f - reach) return Mathf.SmoothStep(0f, 1f, (1f - k) / reach);
+            return 1f;
+        }
+
+        /// <summary>Hedef omuza dogru govde hafifce doner (sol el yetissin), sol el omza konar.</summary>
+        void ApplyTap(Quaternion root)
+        {
+            if (tapT < 0f) return;
+            tapT += Time.deltaTime;
+            float k = tapT / Mathf.Max(0.05f, tapDuration);
+            if (k >= 1f || tapTarget == null || left.bone == null) { tapT = -1f; tapTarget = null; return; }
+            float w = TapWeight(k);
+            // vurus ani: el omuzda kisa asagi-yukari
+            float pat = (k > 0.38f && k < 0.62f) ? Mathf.Sin((k - 0.38f) / 0.24f * Mathf.PI) * 0.035f : 0f;
+            Vector3 target = tapTarget.position + Vector3.up * (0.07f - pat);
+
+            // govde: hedef sol-onde kalsin diye donus (kol capraz gitmesin)
+            Vector3 flat = Vector3.ProjectOnPlane(target - transform.position, Vector3.up);
+            if (flat.sqrMagnitude > 1e-4f)
+            {
+                float a = Vector3.SignedAngle(transform.forward, flat, Vector3.up);
+                float twist = Mathf.Clamp(a + 15f, -45f, 60f) * w;
+                animator.bodyRotation = root * Quaternion.Euler(0f, twist, 0f) * Quaternion.Inverse(root) * animator.bodyRotation;
+            }
+
+            // el: avuc asagi, parmaklar hedefe; omzun biraz ustu (bilek avucun gerisinde)
+            Vector3 shPos = hasShoulders ? transform.TransformPoint(shLLocal) : transform.position + Vector3.up * 1.4f;
+            Vector3 F = Vector3.ProjectOnPlane(target - shPos, Vector3.up);
+            F = F.sqrMagnitude > 1e-4f ? F.normalized : transform.forward;
+            Vector3 P = Vector3.down;
+            Vector3 wrist = target - P * palmOut - F * wristBack;
+            float reachMax = armReach * 1.05f;
+            // uzaktaysa govde hedefe dogru egilir (ayaklar yerinde): diz cokmus siperde arkadas 1 m otede
+            float excess = (wrist - shPos).magnitude - reachMax * 0.92f;
+            if (excess > 0f)
+            {
+                Vector3 shift = F * (Mathf.Min(excess, 0.5f) * w);
+                var lf = (animator.GetIKPosition(AvatarIKGoal.LeftFoot), animator.GetIKRotation(AvatarIKGoal.LeftFoot));
+                var rf = (animator.GetIKPosition(AvatarIKGoal.RightFoot), animator.GetIKRotation(AvatarIKGoal.RightFoot));
+                animator.bodyPosition += shift;
+                shPos += shift;
+                float fw = Mathf.Max(w, animator.GetIKPositionWeight(AvatarIKGoal.LeftFoot));
+                animator.SetIKPositionWeight(AvatarIKGoal.LeftFoot, fw); animator.SetIKRotationWeight(AvatarIKGoal.LeftFoot, fw);
+                animator.SetIKPositionWeight(AvatarIKGoal.RightFoot, fw); animator.SetIKRotationWeight(AvatarIKGoal.RightFoot, fw);
+                animator.SetIKPosition(AvatarIKGoal.LeftFoot, lf.Item1); animator.SetIKRotation(AvatarIKGoal.LeftFoot, lf.Item2);
+                animator.SetIKPosition(AvatarIKGoal.RightFoot, rf.Item1); animator.SetIKRotation(AvatarIKGoal.RightFoot, rf.Item2);
+            }
+            // kol boyunu asma (uzaktaysa yetisebildigi yere kadar)
+            if ((wrist - shPos).magnitude > reachMax) wrist = shPos + (wrist - shPos).normalized * reachMax;
+
+            Quaternion tapRot = left.calibrated
+                ? Quaternion.LookRotation(F, P) * Quaternion.Inverse(Quaternion.LookRotation(left.fingersLocal, left.palmLocal)) * left.goalToBone
+                : animator.GetIKRotation(left.goal);
+            Vector3 gripPos = animator.GetIKPosition(left.goal);
+            Quaternion gripRot = left.lastGoal;
+            Quaternion rot = Quaternion.Slerp(gripRot, tapRot, w);
+            animator.SetIKPositionWeight(left.goal, ikWeight);
+            animator.SetIKRotationWeight(left.goal, ikWeight);
+            animator.SetIKPosition(left.goal, Vector3.Lerp(gripPos, wrist, w));
+            animator.SetIKRotation(left.goal, rot);
+            left.lastGoal = rot;
+            // dirsek: disari-asagi
+            Vector3 elbow = Vector3.Lerp(shPos, wrist, 0.5f) + Vector3.down * 0.25f + Vector3.Cross(Vector3.up, F) * -0.15f;
+            animator.SetIKHintPositionWeight(AvatarIKHint.LeftElbow, ikWeight * 0.8f);
+            animator.SetIKHintPosition(AvatarIKHint.LeftElbow, Vector3.Lerp(animator.GetIKHintPosition(AvatarIKHint.LeftElbow), elbow, w));
         }
 
         /// <summary>El kundagi hattinda sol kolun yetisebildigi en on nokta (gercek atislardaki gibi uca yakin tutus).</summary>

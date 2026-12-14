@@ -95,7 +95,7 @@ namespace HordeDefence.RTS
             }
 
             if (kb == null) return;
-            if (kb.xKey.wasPressedThisFrame) foreach (var u in selected) u.Stop();
+            if (kb.xKey.wasPressedThisFrame) { CancelStagger(); foreach (var u in selected) u.Stop(); }
 
             // ---- kontrol gruplari
             for (int i = 1; i <= 9; i++)
@@ -105,6 +105,103 @@ namespace HordeDefence.RTS
                 if (kb.ctrlKey.isPressed) groups[i] = new List<UnitController>(selected);
                 else if (groups.TryGetValue(i, out var g)) { g.RemoveAll(u => u == null); SetSelection(g, shift); }
             }
+        }
+
+        // ================= emir dagitimi: siperden sirali cikis (omuz vurarak) =================
+        [Tooltip("Sirali cikista bir askerin cikisindan sonraki askerin omuz vurusuna kadar bekleme (s)")]
+        public float staggerGap = 0.12f;
+        [Tooltip("Omuz vurulabilecek en uzak arkadas (m, merkezden merkeze)")]
+        public float tapRange = 1.4f;
+        [Tooltip("Tiklanan nokta duvar dibi dizilme hattina bu kadar yakinsa tim duvara dizilir (m)")]
+        public float stackSnapRadius = 1.0f;
+
+        Dictionary<UnitController, System.Action> pending;
+        Coroutine stagger;
+
+        /// <summary>Emir toplanirken birikir (asker basina sirali), toplama yoksa hemen uygulanir.</summary>
+        void Order(UnitController u, System.Action a)
+        {
+            if (pending == null) { a(); return; }
+            pending[u] = pending.TryGetValue(u, out var prev) ? prev + a : a;
+        }
+
+        void CancelStagger()
+        {
+            if (stagger != null) StopCoroutine(stagger);
+            stagger = null;
+        }
+
+        /// <summary>
+        /// Yuruyerek (tek tik) siperden/dizilmeden cikan askerler sirayla cikar: hedefe en uzak olan once,
+        /// her biri cikmadan once siradaki (hedefe daha yakin) arkadasin omzuna vurur. Kosuda (cift tik) hepsi hemen.
+        /// </summary>
+        void Dispatch(Dictionary<UnitController, System.Action> orders, Vector3 point, bool run)
+        {
+            var queue = new List<UnitController>();
+            foreach (var kv in orders)
+            {
+                var u = kv.Key;
+                if (!run && u != null && (u.InCover || u.Stacked)) queue.Add(u);
+                else kv.Value();
+            }
+            if (queue.Count == 0) return;
+            if (queue.Count == 1) { orders[queue[0]](); return; }
+            queue.Sort((a, b) => (b.transform.position - point).sqrMagnitude.CompareTo((a.transform.position - point).sqrMagnitude));
+            stagger = StartCoroutine(Staggered(queue, orders));
+        }
+
+        System.Collections.IEnumerator Staggered(List<UnitController> queue, Dictionary<UnitController, System.Action> orders)
+        {
+            for (int i = 0; i < queue.Count; i++)
+            {
+                var u = queue[i];
+                if (u == null || u.IsDead) continue;
+                UnitController next = null;
+                for (int j = i + 1; j < queue.Count && next == null; j++)
+                    if (queue[j] != null && !queue[j].IsDead) next = queue[j];
+                var wh = u.GetComponent<WeaponHolder>();
+                if (next != null && wh != null && wh.enabled &&
+                    Vector3.Distance(u.transform.position, next.transform.position) <= tapRange)
+                {
+                    wh.TapShoulder(next);
+                    // el omza degdigi an cikis baslar (vurus ayni zamanda 'git' isareti)
+                    yield return new WaitForSeconds(wh.tapDuration * 0.6f);
+                }
+                if (u != null && !u.IsDead) orders[u]();
+                if (i < queue.Count - 1) yield return new WaitForSeconds(staggerGap);
+            }
+            stagger = null;
+        }
+
+        // ================= duvar dibi dizilme (stack) =================
+        /// <summary>Tiklama bir dizilme hattina yakinsa secililer duvara dizilir; sigmayanlar geri doner.</summary>
+        List<UnitController> AssignStack(Vector3 point, List<UnitController> units, bool run)
+        {
+            var plan = PlanStack(point, units, out var line);
+            if (plan.Count == 0) return units;
+            var rest = new List<UnitController>(units);
+            for (int i = 0; i < plan.Count; i++)
+            {
+                var (u, slot) = plan[i]; bool lead = i == 0;
+                rest.Remove(u);
+                Order(u, () => u.StackAt(line.Slot(slot), line.Facing, lead, run));
+            }
+            return rest;
+        }
+
+        /// <summary>Dizilme plani: gecide en yakin adam onde; askerler duvar boyunca kendi siralarina gore eslenir.</summary>
+        List<(UnitController unit, int slot)> PlanStack(Vector3 point, List<UnitController> units, out StackLine line)
+        {
+            var plan = new List<(UnitController, int)>();
+            line = StackLine.Near(point, stackSnapRadius);
+            if (line == null || units.Count == 0) return plan;
+            int n = Mathf.Min(units.Count, line.Capacity);
+            var ln = line;
+            // gecide (hattin onune) en yakin olan one: yollari kesismesin
+            var sorted = new List<UnitController>(units);
+            sorted.Sort((a, b) => (a.transform.position - ln.Slot(0)).sqrMagnitude.CompareTo((b.transform.position - ln.Slot(0)).sqrMagnitude));
+            for (int i = 0; i < n; i++) plan.Add((sorted[i], i));
+            return plan;
         }
 
         /// <summary>Test zombi kapisina tiklandi mi: tiklandiysa bir zombi cikarir (secim degismez).</summary>
@@ -196,8 +293,15 @@ namespace HordeDefence.RTS
         {
             selected.RemoveAll(u => u == null);
             if (selected.Count == 0) return;
-            var rest = AssignCover(point, run);
+            CancelStagger();
+            pending = new Dictionary<UnitController, System.Action>();
+            // duvar dibine tik: dizilme (kose siperinden once gelir); degilse siper
+            var rest = StackLine.Near(point, stackSnapRadius) != null
+                ? AssignStack(point, new List<UnitController>(selected), run)
+                : AssignCover(point, run);
             if (rest.Count > 0) Formation(rest, point, run);
+            var orders = pending; pending = null;
+            Dispatch(orders, point, run);
         }
 
         /// <summary>
@@ -243,7 +347,7 @@ namespace HordeDefence.RTS
         List<UnitController> AssignCover(Vector3 point, bool run)
         {
             var plan = PlanCover(point, out var rest);
-            foreach (var (u, c) in plan) u.TakeCover(c, run);
+            foreach (var (u, c) in plan) { var uu = u; var cc = c; Order(uu, () => uu.TakeCover(cc, run)); }
             CoverSectors(plan, run);
             HidePreview();
             return rest;
@@ -281,7 +385,7 @@ namespace HordeDefence.RTS
                 int j = k; while (j < n && Rank(secs[j]) == Rank(secs[k])) j++;
                 var grp = units.GetRange(k, j - k);
                 grp.Sort((a, b) => Vector3.Dot(a.transform.position, right).CompareTo(Vector3.Dot(b.transform.position, right)));
-                for (int i = 0; i < grp.Count; i++) grp[i].SetSector(secs[k + i], fwd, true);
+                for (int i = 0; i < grp.Count; i++) { var uu = grp[i]; float sec = secs[k + i]; Order(uu, () => uu.SetSector(sec, fwd, true)); }
                 k = j;
             }
         }
@@ -291,8 +395,24 @@ namespace HordeDefence.RTS
         {
             selected.RemoveAll(u => u == null);
             if (selected.Count == 0 || dragging || overUI || !Application.isFocused || !GroundPoint(mp, out var point)) { HidePreview(); return; }
-            var plan = PlanCover(point, out _);
+            bool stackHover = StackLine.Near(point, stackSnapRadius) != null;
+            List<UnitController> restP;
+            List<(UnitController unit, CoverPoint cover)> plan;
+            if (stackHover) { plan = new List<(UnitController unit, CoverPoint cover)>(); restP = new List<UnitController>(selected); }
+            else plan = PlanCover(point, out restP);
             var shown = new HashSet<UnitController>();
+            if (stackHover)
+            {
+                var sp = PlanStack(point, restP, out var line);
+                foreach (var (u, slot) in sp)
+                {
+                    if (u.Stacked && (u.transform.position - line.Slot(slot)).sqrMagnitude < 0.04f) continue;
+                    if (!previewGhosts.TryGetValue(u, out var g) || g == null)
+                        previewGhosts[u] = g = CoverGhost.Create(u.ghostPrefab, $"{u.name}_PreviewGhost");
+                    CoverGhost.PlaceAt(g, line.Slot(slot), Quaternion.LookRotation(line.Facing, Vector3.up), previewAlpha);
+                    shown.Add(u);
+                }
+            }
             foreach (var (u, c) in plan)
             {
                 if (u.Cover == c) continue;   // zaten oraya gidiyor/orada
@@ -395,8 +515,8 @@ namespace HordeDefence.RTS
                     var sl = rowSlots[i];
                     Vector3 pos = point + right * sl.x + fwd * (sl.z - zMid);
                     if (NavMesh.SamplePosition(pos, out var hit, 2f, NavMesh.AllAreas)) pos = hit.position;
-                    rowUnits[i].SetSector(sl.sector, fwd, n >= 2 && !run);
-                    rowUnits[i].MoveTo(pos, run);
+                    var uu = rowUnits[i]; float sec = sl.sector; bool tac = n >= 2 && !run; var pp = pos;
+                    Order(uu, () => { uu.SetSector(sec, fwd, tac); uu.MoveTo(pp, run); });
                 }
                 k = j;
             }
