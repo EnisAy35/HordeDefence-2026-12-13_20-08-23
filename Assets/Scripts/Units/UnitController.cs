@@ -130,20 +130,26 @@ namespace HordeDefence.Units
         /// Mazgal disi arkasinda catisma varken iki yandan da bakamiyorsa (yandaki mazgal araliginda arkadas var)
         /// 1.5 s sonra yakindaki bos ve ates edilebilir bir siper noktasina (bos mazgal araligi vb.) gecer.
         /// </summary>
+        /// Hedef 3 s'dir hic gorulmuyorsa (sur dibinde, yandan acida) 12 m icinde onu gorebilecegi bos sipere kayar.
         bool RelocateIfBlocked()
         {
-            bool contact = combat != null && (combat.Target != null || combat.InContact);
-            if (!contact || Usable(-1) || Usable(1)) { blockedTime = 0f; return false; }
+            if (combat == null || Exiting) { blockedTime = 0f; return false; }
+            var threat = combat.Forced ? null : combat.HiddenThreat;
+            bool unseen = threat != null;
+            bool peekBlocked = cover.height == CoverHeight.High && (combat.Target != null || combat.InContact) && !Usable(-1) && !Usable(1);
+            if (!unseen && !peekBlocked) { blockedTime = 0f; return false; }
             blockedTime += Time.deltaTime;
             if (blockedTime < 1.5f) return false;
             blockedTime = 0f;
-            CoverPoint best = null; float bd = 4f * 4f;
+            float range = unseen ? 12f : 4f;
+            CoverPoint best = null; float bd = range * range;
             foreach (var c in CoverPoint.All)
             {
                 if (c == cover || !c.IsFree || Mathf.Abs(c.transform.position.y - cover.transform.position.y) > 0.6f) continue;
                 if (Vector3.Dot(c.Facing, cover.Facing) < 0.9f) continue;
                 float d = (c.transform.position - transform.position).sqrMagnitude;
                 if (d >= bd || !CanFireFrom(c)) continue;
+                if (unseen && !combat.CouldSeeFrom(c, threat)) continue;
                 best = c; bd = d;
             }
             if (best == null) return false;
@@ -446,9 +452,31 @@ namespace HordeDefence.Units
         /// <summary>Sirada bekleme acik mi (test/karsilastirma icin kapatilabilir).</summary>
         public static bool QueueFollow = true;
 
+        float jamTime; bool ghosting;
+
+        /// <summary>
+        /// Dar yolda (sur ustu) duran bir arkadasa takilip ilerleyemeyen asker yerinde yuruyup kalmasin:
+        /// 1 s takilirsa kacinmayi kapatip yanindan suzulerek gecer; yol bitince kacinma geri gelir.
+        /// </summary>
+        void UpdateJam()
+        {
+            if (agent == null || !agent.isOnNavMesh) return;
+            bool moving = agent.hasPath && !agent.pathPending && !InCover && !exiting && agent.remainingDistance > 0.6f;
+            if (ghosting && !moving)
+            {
+                ghosting = false; jamTime = 0f;
+                if (!InCover) agent.obstacleAvoidanceType = avoidType;
+                return;
+            }
+            if (!moving || ghosting) { jamTime = 0f; return; }
+            jamTime = agent.velocity.magnitude < 0.35f * agent.speed ? jamTime + Time.deltaTime : 0f;
+            if (jamTime > 1f) { ghosting = true; agent.obstacleAvoidanceType = ObstacleAvoidanceType.NoObstacleAvoidance; }
+        }
+
         void Update()
         {
             UpdateQueue();
+            UpdateJam();
             // siper yakininda takildiysa (komsu ya da kenar) bekleyip yerlesir; sonra tam noktaya kayar
             if (cover != null && !InCover && !exiting && agent.isOnNavMesh)
             {
@@ -610,6 +638,7 @@ namespace HordeDefence.Units
             {
                 // alcak siper: comelmis saklan, ara ara dogrulup ustunden nisan al
                 PeekLean = 0f;
+                if (RelocateIfBlocked()) return;
                 peekTimer -= Time.deltaTime;
                 if (!PoppedUp && combat != null && combat.LeanOver) peekTimer = 0f;   // sur dibine sarkarken saklanmaz
                 if (PoppedUp && combat != null && combat.LeanOver) peekTimer = Mathf.Max(peekTimer, 1f);

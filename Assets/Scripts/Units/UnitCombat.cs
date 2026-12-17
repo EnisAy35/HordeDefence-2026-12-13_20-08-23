@@ -176,6 +176,27 @@ namespace HordeDefence.Units
             Health.LineOfSight(eye, h.AimPoint, transform, h.transform) ||
             (CanLeanAt(h.AimPoint) && Health.LineOfSight(LeanEye, h.AimPoint, transform, h.transform));
 
+        /// <summary>Kilitli hedef 3 s'dir gorulmuyor (ornek: sur dibinde, yandan bakilamayan acida).</summary>
+        public bool TargetUnseen => Health.Alive(Target) && noSightTime >= 3f;
+
+        /// <summary>
+        /// Gorulemeyen tehdit: kilitli hedef 3 s'dir gorulmuyorsa o; hedef yoksa menzildeki gorulmeyen en yakin zombi
+        /// (3 s boyunca). Siperdeki asker onu gorebilecegi sipere kayar.
+        /// </summary>
+        public Health HiddenThreat => TargetUnseen ? Target : (Target == null && hiddenTime >= 3f && Health.Alive(hidden) ? hidden : null);
+        Health hidden; float hiddenTime;
+
+        /// <summary>Verilen siper noktasina gecsem hedefi (ayakta ya da sur dibine sarkarak) gorur muyum.</summary>
+        public bool CouldSeeFrom(CoverPoint c, Health h)
+        {
+            if (!Health.Alive(h)) return false;
+            Vector3 p = c.transform.position, aim = h.AimPoint;
+            if (Health.LineOfSight(p + Vector3.up * (c.height == CoverHeight.Low ? 1.45f : 1.55f), aim, transform, h.transform)) return true;
+            Vector3 to = aim - p; to.y = 0f;
+            if (aim.y > p.y - 1.5f || to.sqrMagnitude < 0.01f || Vector3.Dot(c.Facing, to.normalized) <= 0.25f) return false;
+            return Health.LineOfSight(p + c.Facing * 1.05f + Vector3.up * 1.3f, aim, transform, h.transform);
+        }
+
         Vector3 Eye => transform.position + Vector3.up * (unit.InCover && unit.Cover != null && unit.Cover.height == CoverHeight.Low ? 1.45f : 1.55f);
 
         void Update()
@@ -311,14 +332,15 @@ namespace HordeDefence.Units
 
         void Acquire()
         {
-            Health best = null;
-            float bd = range;
+            Health best = null, unseen = null;
+            float bd = range, ud = range;
             Vector3 eye = Eye;
             foreach (var z in Health.Zombies)
             {
                 if (!Health.Alive(z)) continue;
                 float d = Dist(z);
                 if (d >= bd) continue;
+                if (d < ud && !Sees(z, eye)) { unseen = z; ud = d; continue; }
                 // tim yuruyusunde herkes kendi bolgesini kollar: arka emniyet arkayi birakmaz
                 if (unit.TacticalMoving && unit.HasSector)
                 {
@@ -329,6 +351,9 @@ namespace HordeDefence.Units
                 best = z; bd = d;
             }
             if (best != null) { Target = best; Forced = false; noSightTime = 0f; TargetPoint = best.AimPoint; }
+            // gorulmeyen tehdit hafizasi (Acquire 0.2 s'de bir cagrilir)
+            if (best == null && unseen != null) { hiddenTime = unseen == hidden ? hiddenTime + 0.2f : 0f; hidden = unseen; }
+            else { hidden = null; hiddenTime = 0f; }
         }
 
         [Header("Yakin dovus (dipcik)")]
