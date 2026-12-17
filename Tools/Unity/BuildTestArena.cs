@@ -220,6 +220,9 @@ public static class BuildTestArena
             ai.impactTime = ZombieImpact;
             var gore = go.AddComponent<ZombieGore>();
             gore.bloodMaterial = Fx.blood; gore.decalMaterial = goreMats.decal; gore.fleshMaterial = goreMats.flesh;
+            var rag = go.AddComponent<ZombieRagdoll>();   // olumde fizikli dusus (kemikler Humanoid avatardan)
+            rag.girth = z.key == "Fat" ? 1.45f : z.key == "Brute" ? 1.2f : z.key == "Female" || z.key == "Runner" ? 0.9f : 1f;
+            rag.totalMass = 70f * rag.girth;
             string pp = $"{PrefabDir}/Zombie_{z.key}.prefab";
             PrefabUtility.SaveAsPrefabAsset(go, pp);
             Object.DestroyImmediate(go);

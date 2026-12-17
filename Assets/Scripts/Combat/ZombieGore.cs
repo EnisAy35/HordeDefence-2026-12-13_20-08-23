@@ -25,11 +25,13 @@ namespace HordeDefence.Combat
 
         [Header("Isabet")]
         [Tooltip("Bolge secme agirliklari: govde, kafa, sol kol, sag kol, sol bacak, sag bacak")]
-        public float[] zoneWeights = { 0.42f, 0.16f, 0.11f, 0.11f, 0.1f, 0.1f };
+        public float[] zoneWeights = { 0.36f, 0.16f, 0.13f, 0.13f, 0.11f, 0.11f };
         public float headMultiplier = 2f, limbMultiplier = 0.75f;
         [Tooltip("Kolun kopmasi icin o kola gelen toplam hasar")]
-        public float armSeverDamage = 60f;
-        [Range(0, 1)] public float limbOnDeathChance = 0.75f;
+        public float armSeverDamage = 40f;
+        [Range(0, 1)] public float limbOnDeathChance = 0.92f;
+        [Tooltip("Govdeye olumcul isabette rastgele bir uzvun da kopma olasiligi")]
+        [Range(0, 1)] public float torsoDeathLimbChance = 0.2f;
 
         [Header("Sureler")]
         public float pieceLife = 25f;
@@ -66,6 +68,9 @@ namespace HordeDefence.Combat
         Transform B(HumanBodyBones b) => animator != null && animator.isHuman ? animator.GetBoneTransform(b) : null;
 
         public bool Severed(GoreZone z) => zoneGone[(int)z];
+        /// <summary>Son isabetin bolgesi ve yonu (ragdoll olumde itkiyi buna gore verir).</summary>
+        public GoreZone LastZone => lastZone;
+        public Vector3 LastDir => lastDir;
 
         public float Multiplier(GoreZone z) => z == GoreZone.Head ? headMultiplier : z == GoreZone.Torso ? 1f : limbMultiplier;
 
@@ -127,6 +132,13 @@ namespace HordeDefence.Combat
                     if (!zoneGone[(int)lastZone] && Random.value < limbOnDeathChance) Sever(lastZone, Random.value < 0.5f); break;
                 case GoreZone.LegL: case GoreZone.LegR:
                     if (Random.value < limbOnDeathChance) Sever(lastZone, Random.value < 0.6f); break;
+                default:
+                    if (Random.value < torsoDeathLimbChance)
+                    {
+                        var z = (GoreZone)Random.Range(2, 6);
+                        if (!zoneGone[(int)z]) Sever(z, Random.value < 0.6f);
+                    }
+                    break;
             }
             StartCoroutine(DeathPool());
         }
@@ -180,6 +192,13 @@ namespace HordeDefence.Combat
             // arkadaki duvar/zemine sicrama
             if (Physics.Raycast(center, lastDir, out var h, 4f, ~0, QueryTriggerInteraction.Ignore) && !h.collider.transform.IsChildOf(transform))
                 SpawnSplat(h.point + h.normal * 0.01f, h.normal, Random.Range(0.6f, 1.1f));
+        }
+
+        /// <summary>Kemik (ya da bir atasi) koparildi mi? Ragdoll o kemige govde koymaz.</summary>
+        public bool IsCollapsed(Transform bone)
+        {
+            foreach (var c in collapsed) if (c != null && (bone == c || bone.IsChildOf(c))) return true;
+            return false;
         }
 
         /// <summary>Kopan kemik alt agacini her karede sifira olcekle (Animator olcek yazmaz ama emin olmak icin LateUpdate).</summary>

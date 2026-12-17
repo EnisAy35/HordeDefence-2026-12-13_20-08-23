@@ -121,7 +121,9 @@ namespace HordeDefence.Units
             if (agent.isOnNavMesh) agent.ResetPath();
             agent.enabled = false;
             foreach (var c in GetComponentsInChildren<Collider>()) c.enabled = false;
-            if (animator != null)
+            var ragdoll = GetComponent<ZombieRagdoll>();
+            if (ragdoll != null && ragdoll.enabled) { }   // ragdoll bedeni fizikle dusurur (olum klibi yok)
+            else if (animator != null)
             {
                 // DeathBack (0) arkaya, DeathFwd (1) one duser: bos tarafi sec, ikisi de doluysa bedeni cevir
                 int idx = Random.Range(0, 2);
