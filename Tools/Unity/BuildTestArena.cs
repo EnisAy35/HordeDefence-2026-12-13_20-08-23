@@ -89,6 +89,7 @@ public static class BuildTestArena
         ("Fat",    320f, 0.45f, 22f, 1.0f, 0.15f),  // yavas, dayanikli, sert vurur
     };
     const string ZombieDir = "Assets/Art/Characters/Zombies";
+    static float[] ZombieRunSpeeds = { 2.85f };   // ZombieController doldurur (kosu klip cesitlerinin dogal hizlari)
     const string ZombieControllerPath = "Assets/Art/Animations/AC_Zombie.controller";
     const string FxDir = "Assets/Art/Materials/Fx";
     static (Material flash, Material tracer, Material blood, Material smoke, Material fire) Fx;
@@ -220,6 +221,8 @@ public static class BuildTestArena
             ai.impactTime = ZombieImpact;
             var gore = go.AddComponent<ZombieGore>();
             gore.bloodMaterial = Fx.blood; gore.decalMaterial = goreMats.decal; gore.fleshMaterial = goreMats.flesh;
+            var gait = go.AddComponent<ZombieGait>();     // kisiye ozel deli kosu (tempo, zikzak, beden, tokezleme)
+            gait.runClipSpeeds = ZombieRunSpeeds;
             var rag = go.AddComponent<ZombieRagdoll>();   // olumde fizikli dusus (kemikler Humanoid avatardan)
             rag.girth = z.key == "Fat" ? 1.45f : z.key == "Brute" ? 1.2f : z.key == "Female" || z.key == "Runner" ? 0.9f : 1f;
             rag.totalMass = 70f * rag.girth;
@@ -252,18 +255,36 @@ public static class BuildTestArena
         ctrl.AddParameter("Hit", AnimatorControllerParameterType.Trigger);
         ctrl.AddParameter("Dead", AnimatorControllerParameterType.Bool);
         ctrl.AddParameter("DeathIdx", AnimatorControllerParameterType.Int);
+        ctrl.AddParameter(new AnimatorControllerParameter { name = "Tempo", type = AnimatorControllerParameterType.Float, defaultFloat = 1f });
+        ctrl.AddParameter("RunStyle", AnimatorControllerParameterType.Float);
         var sm = ctrl.layers[0].stateMachine;
 
         // yurume klibinin dogal hizi ~0.33 m/s: hizlandirilarak 0.6 m/s'ye
         float walkV = Mathf.Max(0.1f, clips["Zombie_Walk_Loop"].averageSpeed.magnitude);
         float runV = Mathf.Max(0.5f, clips["Zombie_Run_Loop"].averageSpeed.magnitude);
+        // kosu cesitleri: Zombie_Run_Loop + Zombie_Run2_Loop, Zombie_Run3_Loop... (Mixamo yerel kopya); ZombieGait RunStyle secer
+        var runs = new List<AnimationClip> { clips["Zombie_Run_Loop"] };
+        for (int k = 2; k < 10; k++) if (clips.TryGetValue($"Zombie_Run{k}_Loop", out var rc)) runs.Add(rc);
+        ZombieRunSpeeds = runs.ConvertAll(c => Mathf.Max(0.5f, c.averageSpeed.magnitude)).ToArray();
+        Motion runMotion = runs[0];
+        if (runs.Count > 1)
+        {
+            var rt = new BlendTree { name = "RunStyles", blendType = BlendTreeType.Simple1D, blendParameter = "RunStyle", useAutomaticThresholds = false, hideFlags = HideFlags.HideInHierarchy };
+            AssetDatabase.AddObjectToAsset(rt, ctrl);
+            var ch = new ChildMotion[runs.Count];
+            // her cesit kendi dogal hizinda; ilk klibin esigine olceklenir (ZombieGait Tempo ile gercek hiza esitler)
+            for (int k = 0; k < runs.Count; k++) ch[k] = new ChildMotion { motion = runs[k], threshold = k, timeScale = 1f };
+            rt.children = ch;
+            runMotion = rt;
+        }
         var loco = ctrl.CreateBlendTreeInController("Locomotion", out var tree, 0);
+        loco.speedParameterActive = true; loco.speedParameter = "Tempo";
         tree.blendType = BlendTreeType.Simple1D; tree.blendParameter = "Speed"; tree.useAutomaticThresholds = false;
         tree.children = new[]
         {
             new ChildMotion { motion = clips["Zombie_Idle_Loop"], threshold = 0f, timeScale = 1f },
             new ChildMotion { motion = clips["Zombie_Walk_Loop"], threshold = 0.6f, timeScale = 0.6f / walkV },
-            new ChildMotion { motion = clips["Zombie_Run_Loop"], threshold = runV, timeScale = 1f },
+            new ChildMotion { motion = runMotion, threshold = runV, timeScale = 1f },
         };
         loco.cycleOffsetParameterActive = true; loco.cycleOffsetParameter = "Cycle";
         sm.defaultState = loco;
@@ -288,7 +309,7 @@ public static class BuildTestArena
             td.hasExitTime = false; td.duration = 0.15f; td.canTransitionToSelf = false;
         }
         EditorUtility.SetDirty(ctrl);
-        log.Add($"zombi animator={ZombieControllerPath} walkV={walkV:F2} runV={runV:F2} darbe={ZombieImpact:F2}");
+        log.Add($"zombi animator={ZombieControllerPath} walkV={walkV:F2} runV={runV:F2} kosuCesidi={runs.Count} darbe={ZombieImpact:F2}");
         return ctrl;
     }
 

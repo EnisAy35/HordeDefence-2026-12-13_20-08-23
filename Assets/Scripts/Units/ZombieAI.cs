@@ -74,7 +74,13 @@ namespace HordeDefence.Units
         public void Alert() { Aggro = true; thinkTimer = 0f; }
 
         /// <summary>Yurume/kosma hizi (dalga zombileri kosar).</summary>
-        public void SetSpeed(float s) { moveSpeed = s; if (agent != null) agent.speed = s; }
+        public void SetSpeed(float s)
+        {
+            moveSpeed = s;
+            if (agent != null) agent.speed = s;
+            var gait = GetComponent<ZombieGait>();
+            if (gait != null) gait.OnSpeedChanged(s);   // kisilik temposu
+        }
 
         void SetTarget(Health h)
         {

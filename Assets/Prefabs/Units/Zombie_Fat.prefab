@@ -85,6 +85,9 @@ PrefabInstance:
       addedObject: {fileID: 378483686959170708}
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 9e8f0556f6be1b64ab7cbc1ccfb6f4b9, type: 3}
       insertIndex: -1
+      addedObject: {fileID: 4580316027852252689}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 9e8f0556f6be1b64ab7cbc1ccfb6f4b9, type: 3}
+      insertIndex: -1
       addedObject: {fileID: 2144519497240510139}
   m_SourcePrefab: {fileID: 100100000, guid: 9e8f0556f6be1b64ab7cbc1ccfb6f4b9, type: 3}
 --- !u!1 &5391709685753401203 stripped
@@ -202,6 +205,21 @@ MonoBehaviour:
   torsoDeathLimbChance: 0.2
   pieceLife: 25
   spurtTime: 3.5
+--- !u!114 &4580316027852252689
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5391709685753401203}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c6d5456d96faf7e438a256cbafd16a49, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HordeDefence.Units.ZombieGait
+  runClipSpeeds:
+  - 2.8500443
+  craziness: 0.75
 --- !u!114 &2144519497240510139
 MonoBehaviour:
   m_ObjectHideFlags: 0
