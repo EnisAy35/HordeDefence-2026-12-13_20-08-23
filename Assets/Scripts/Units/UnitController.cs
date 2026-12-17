@@ -124,6 +124,61 @@ namespace HordeDefence.Units
             return want > 0f && Room(side) >= Mathf.Max(0.25f, want * 0.7f);
         }
 
+        float blockedTime;
+
+        /// <summary>
+        /// Mazgal disi arkasinda catisma varken iki yandan da bakamiyorsa (yandaki mazgal araliginda arkadas var)
+        /// 1.5 s sonra yakindaki bos ve ates edilebilir bir siper noktasina (bos mazgal araligi vb.) gecer.
+        /// </summary>
+        bool RelocateIfBlocked()
+        {
+            bool contact = combat != null && (combat.Target != null || combat.InContact);
+            if (!contact || Usable(-1) || Usable(1)) { blockedTime = 0f; return false; }
+            blockedTime += Time.deltaTime;
+            if (blockedTime < 1.5f) return false;
+            blockedTime = 0f;
+            CoverPoint best = null; float bd = 4f * 4f;
+            foreach (var c in CoverPoint.All)
+            {
+                if (c == cover || !c.IsFree || Mathf.Abs(c.transform.position.y - cover.transform.position.y) > 0.6f) continue;
+                if (Vector3.Dot(c.Facing, cover.Facing) < 0.9f) continue;
+                float d = (c.transform.position - transform.position).sqrMagnitude;
+                if (d >= bd || !CanFireFrom(c)) continue;
+                best = c; bd = d;
+            }
+            if (best == null) return false;
+            TakeCover(best, false);
+            return true;
+        }
+
+        /// <summary>Siper noktasindan (alcak: ustunden, yuksek: bos bir yanindan) diger askerlere carpmadan ates edilebilir mi.</summary>
+        bool CanFireFrom(CoverPoint c)
+        {
+            if (c.height == CoverHeight.Low) return FreeSpot(c.transform.position);
+            for (int s = -1; s <= 1; s += 2)
+            {
+                float peek = s > 0 ? c.peekRight : c.peekLeft;
+                if (peek > 0f && FreeSpot(c.transform.position + c.transform.right * (s * peek))) return true;
+            }
+            return false;
+        }
+
+        bool FreeSpot(Vector3 p)
+        {
+            foreach (var u in All)
+            {
+                if (u == this || u.IsDead || !u.isActiveAndEnabled) continue;
+                foreach (var q in new[] { u.transform.position, u.InCover ? u.PeekTarget : u.transform.position })
+                {
+                    Vector3 d = q - p;
+                    if (Mathf.Abs(d.y) > 1f) continue;
+                    d.y = 0f;
+                    if (d.magnitude < BodyGap) return false;
+                }
+            }
+            return true;
+        }
+
         int PickSide()
         {
             bool l = Usable(-1), rr = Usable(1);
@@ -569,6 +624,7 @@ namespace HordeDefence.Units
                 return;
             }
             if (!cover.CanPeek) { PeekLean = 0f; SetWall(true); return; }
+            if (peekSide == 0 && RelocateIfBlocked()) return;
             peekTimer -= Time.deltaTime;
             if (peekTimer <= 0f)
             {
