@@ -190,8 +190,8 @@ namespace HordeDefence.Combat
             Burst(center, lastDir, 70, 5.5f);
             Burst(center, Vector3.up, 35, 3f);
             // arkadaki duvar/zemine sicrama
-            if (Physics.Raycast(center, lastDir, out var h, 4f, ~0, QueryTriggerInteraction.Ignore) && !h.collider.transform.IsChildOf(transform))
-                SpawnSplat(h.point + h.normal * 0.01f, h.normal, Random.Range(0.6f, 1.1f));
+            if (SurfaceRay(center, lastDir, 4f, out var h))
+                Stick(SpawnSplat(h.point + h.normal * 0.01f, h.normal, Random.Range(0.6f, 1.1f)), h.collider);
         }
 
         /// <summary>Kemik (ya da bir atasi) koparildi mi? Ragdoll o kemige govde koymaz.</summary>
@@ -459,15 +459,51 @@ namespace HordeDefence.Combat
         public void SpawnPool(Vector3 at, float size, float grow)
         {
             if (decalMaterial == null) return;
-            if (!Physics.Raycast(at + Vector3.up * 0.5f, Vector3.down, out var h, 3f, ~0, QueryTriggerInteraction.Ignore)) return;
-            int guard = 0;
-            while (h.collider.GetComponentInParent<Health>() is Health hh && hh.team != Team.Structure && guard++ < 3)
-                if (!Physics.Raycast(h.point - Vector3.up * 0.01f, Vector3.down, out h, 3f, ~0, QueryTriggerInteraction.Ignore)) return;
+            if (!SurfaceRay(at + Vector3.up * 0.5f, Vector3.down, 3.5f, out var h)) return;
+            if (h.normal.y < 0.6f) return;   // golu yalniz yatay zemin tasir
             var q = Splat(h.point + h.normal * (0.004f + Random.value * 0.004f), h.normal, size);
             q.AddComponent<PoolGrow>().Init(size, grow);
+            Stick(q, h.collider);
         }
 
-        void SpawnSplat(Vector3 at, Vector3 normal, float size) => Splat(at, normal, size);
+        static readonly RaycastHit[] RayBuf = new RaycastHit[16];
+
+        /// <summary>
+        /// Kan izi tasiyabilecek ilk yuzey: sabit ve gorunur olmali. Zombi/asker, kopuk parca, ragdoll,
+        /// dusen silah (Rigidbody'li her sey) ve gorunmez carpisma kutulari atlanir; yoksa leke, o sey
+        /// gidince havada kalir.
+        /// </summary>
+        static bool SurfaceRay(Vector3 from, Vector3 dir, float dist, out RaycastHit hit)
+        {
+            int n = Physics.RaycastNonAlloc(from, dir, RayBuf, dist, ~0, QueryTriggerInteraction.Ignore);
+            System.Array.Sort(RayBuf, 0, n, HitCmp);
+            for (int i = 0; i < n; i++)
+            {
+                var c = RayBuf[i].collider;
+                if (c == null || c.attachedRigidbody != null) continue;
+                var hh = c.GetComponentInParent<Health>();
+                if (hh != null && hh.team != Team.Structure) continue;
+                if (c.GetComponentInParent<UnityEngine.AI.NavMeshAgent>() != null) continue;
+                var r = c.GetComponent<Renderer>();
+                if (r == null) r = c.GetComponentInParent<Renderer>();
+                if (r == null || !r.enabled) continue;   // gorunmez carpisma (tetik disi yardimci kutular)
+                hit = RayBuf[i];
+                return true;
+            }
+            hit = default;
+            return false;
+        }
+
+        static readonly System.Comparison<RaycastHit> HitCmpFn = (a, b) => a.distance.CompareTo(b.distance);
+        static readonly System.Collections.Generic.IComparer<RaycastHit> HitCmp = Comparer<RaycastHit>.Create(HitCmpFn);
+
+        /// <summary>Leke, tasiyan yuzeyle birlikte kaybolur (kirilan kapi, yikilan yapi).</summary>
+        static void Stick(GameObject decal, Collider surface)
+        {
+            if (decal != null && surface != null) decal.AddComponent<DecalAnchor>().anchor = surface;
+        }
+
+        GameObject SpawnSplat(Vector3 at, Vector3 normal, float size) => Splat(at, normal, size);
 
         GameObject Splat(Vector3 at, Vector3 normal, float size)
         {
@@ -507,6 +543,19 @@ namespace HordeDefence.Combat
             if (t >= life) Destroy(gameObject);
         }
         void OnDestroy() { if (mesh != null) Destroy(mesh); }
+    }
+
+    /// <summary>Kan izi, uzerinde durdugu yuzey yok olur ya da kapanirsa silinir (havada asili kalmaz).</summary>
+    public class DecalAnchor : MonoBehaviour
+    {
+        public Collider anchor;
+        float next;
+        void Update()
+        {
+            if (Time.time < next) return;
+            next = Time.time + 0.5f;
+            if (anchor == null || !anchor.enabled || !anchor.gameObject.activeInHierarchy) Destroy(gameObject);
+        }
     }
 
     /// <summary>Kan golu: hizla yayilip yavaslar; uzun sure sonra soner.</summary>
