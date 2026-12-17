@@ -37,7 +37,17 @@ ZOMBIES = {
     "Female": dict(x=1.3, macro=dict(gender=0.0, age=0.5, muscle=0.45, weight=0.45, height=0.5, proportions=0.6,
                                      race=dict(caucasian=0.6, african=0.1, asian=0.3)),
                    skin="young_asian_female", eyes="lightblue", clothes=("female_sportsuit01", "shoes01"), seed=37),
+    # genc, ince, atletik: hizli kosucu (zayif)
+    "Runner": dict(x=2.6, macro=dict(gender=1.0, age=0.4, muscle=0.6, weight=0.25, height=0.6, proportions=0.6,
+                                     race=dict(caucasian=0.2, african=0.7, asian=0.1)),
+                   skin="young_african_male", eyes="brown", clothes=("male_casualsuit05", "shoes03"), seed=51),
+    # sisman, orta yasli: yavas, dayanikli
+    "Fat": dict(x=3.9, macro=dict(gender=1.0, age=0.62, muscle=0.3, weight=1.0, height=0.5, proportions=0.4,
+                                  race=dict(caucasian=0.7, african=0.1, asian=0.2)),
+                skin="middleage_caucasian_male", eyes="grey", clothes=("male_casualsuit06", "shoes06"), seed=67),
 }
+# Yalniz bazi turleri kurmak icin exec oncesi HD_ONLY = ["Runner", "Fat"] tanimla (bos sahnede export yalniz onlari yazar)
+ONLY = globals().get("HD_ONLY")
 
 
 def clear_prefix(prefix):
@@ -215,7 +225,7 @@ def main():
         bpy.context.scene.collection.children.link(root)
     if getattr(bpy.context, "object", None) and bpy.context.object.mode != "OBJECT":
         bpy.ops.object.mode_set(mode="OBJECT")
-    return [build_zombie(k, c, root) for k, c in ZOMBIES.items()]
+    return [build_zombie(k, c, root) for k, c in ZOMBIES.items() if not ONLY or k in ONLY]
 
 
 result = {"zombies": main()}

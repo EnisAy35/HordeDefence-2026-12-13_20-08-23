@@ -7386,6 +7386,9 @@ MonoBehaviour:
   - {fileID: 1491255637623337906, guid: f1c3dabdc8ad3a94bb3be13b430e05c2, type: 3}
   - {fileID: 5272656702387345962, guid: a0d6adc96c5492e4da424a5169a0ad88, type: 3}
   - {fileID: 8417959399531403153, guid: b457abb0df058fd4fb670dfea75ca210, type: 3}
+  - {fileID: 4862739776610637371, guid: 086d46b98b14b494eab5baa51195d762, type: 3}
+  - {fileID: 5391709685753401203, guid: f3e20b4501adb2544923b69d41cb28fd, type: 3}
+  kinds: []
   spawnCenter: {x: 0, y: 0, z: -55}
   spawnWidth: 14
   firstDelay: 20
@@ -7395,9 +7398,6 @@ MonoBehaviour:
   hpPerWave: 0.08
   nextWaveKey: 28
   restartKey: 32
-  walkerRun: 2.2
-  bruteRun: 1.6
-  femaleRun: 3
 --- !u!4 &239933859
 Transform:
   m_ObjectHideFlags: 0
@@ -39930,6 +39930,8 @@ MonoBehaviour:
   - {fileID: 1491255637623337906, guid: f1c3dabdc8ad3a94bb3be13b430e05c2, type: 3}
   - {fileID: 5272656702387345962, guid: a0d6adc96c5492e4da424a5169a0ad88, type: 3}
   - {fileID: 8417959399531403153, guid: b457abb0df058fd4fb670dfea75ca210, type: 3}
+  - {fileID: 4862739776610637371, guid: 086d46b98b14b494eab5baa51195d762, type: 3}
+  - {fileID: 5391709685753401203, guid: f3e20b4501adb2544923b69d41cb28fd, type: 3}
   spawnRadius: 1.2
   spawnOffset: {x: 0, y: 0, z: 0}
   glow: {fileID: 2755654}
@@ -41720,6 +41722,8 @@ MonoBehaviour:
   - {fileID: 1491255637623337906, guid: f1c3dabdc8ad3a94bb3be13b430e05c2, type: 3}
   - {fileID: 5272656702387345962, guid: a0d6adc96c5492e4da424a5169a0ad88, type: 3}
   - {fileID: 8417959399531403153, guid: b457abb0df058fd4fb670dfea75ca210, type: 3}
+  - {fileID: 4862739776610637371, guid: 086d46b98b14b494eab5baa51195d762, type: 3}
+  - {fileID: 5391709685753401203, guid: f3e20b4501adb2544923b69d41cb28fd, type: 3}
   key: 40
 --- !u!4 &1368564321
 Transform:

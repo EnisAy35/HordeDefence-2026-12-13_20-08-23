@@ -114,6 +114,8 @@ namespace HordeDefence.Combat
                 if (self != null && t.IsChildOf(self)) continue;
                 if (target != null && t.IsChildOf(target)) continue;
                 if (IsUnit(hits[i].collider)) continue;   // baska birimler gorusu kesmez (yapilar keser)
+                var rb = hits[i].collider.attachedRigidbody;
+                if (rb != null && !rb.isKinematic) continue;   // ucan/yerdeki parcalar, dusen silahlar gorusu kesmez
                 return false;
             }
             return true;

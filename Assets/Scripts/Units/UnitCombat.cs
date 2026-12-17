@@ -418,12 +418,19 @@ namespace HordeDefence.Units
             float acc = Mathf.Lerp(accuracyNear, accuracyFar, Mathf.InverseLerp(5f, range, d));
             if (unit.Speed > 0.3f) acc *= 0.7f;     // yururken ates daha az isabetli
             bool hit = Random.value < acc;
-            Vector3 aim = Target.AimPoint + new Vector3(Random.Range(-0.15f, 0.15f), Random.Range(-0.35f, 0.3f), Random.Range(-0.15f, 0.15f));
+            // parcalanabilir zombi: isabet bir govde bolgesine (kafa, kol, bacak, govde) duser
+            var gore = Target.GetComponent<ZombieGore>();
+            GoreZone zone = GoreZone.Torso;
+            Vector3 aim = gore != null
+                ? gore.PickHitPoint(out zone) + Random.insideUnitSphere * 0.04f
+                : Target.AimPoint + new Vector3(Random.Range(-0.15f, 0.15f), Random.Range(-0.35f, 0.3f), Random.Range(-0.15f, 0.15f));
             Vector3 end;
             if (hit)
             {
                 end = aim;
-                Target.Damage(damage * Random.Range(0.85f, 1.15f), gameObject, end);
+                float dmg = damage * Random.Range(0.85f, 1.15f);
+                if (gore != null) { dmg *= gore.Multiplier(zone); gore.PreHit(zone, dmg, end - from); }
+                Target.Damage(dmg, gameObject, end);
                 Bleed(end, (end - from).normalized);
             }
             else

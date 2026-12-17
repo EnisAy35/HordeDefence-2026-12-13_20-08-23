@@ -80,6 +80,15 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: e57a5cebae15a28439de782a600c5b57, type: 3}
       insertIndex: -1
       addedObject: {fileID: 4675504485326819864}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: e57a5cebae15a28439de782a600c5b57, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 4730008632919004695}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: e57a5cebae15a28439de782a600c5b57, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 559403073198173543}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: e57a5cebae15a28439de782a600c5b57, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 361647728509523908}
   m_SourcePrefab: {fileID: 100100000, guid: e57a5cebae15a28439de782a600c5b57, type: 3}
 --- !u!1 &8417959399531403153 stripped
 GameObject:
@@ -167,3 +176,64 @@ MonoBehaviour:
   attackCooldown: 0.5
   flinchChance: 0.4
   corpseTime: 25
+--- !u!114 &4730008632919004695
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8417959399531403153}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c7f93abe2019d8f45a4b375dfd5a85a8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HordeDefence.Combat.ZombieGore
+  bloodMaterial: {fileID: 2100000, guid: c92a13752b6483c42a3dd9a2f57b7066, type: 2}
+  decalMaterial: {fileID: 2100000, guid: ad2a9aa74d9fd8142be96808c16cb0c4, type: 2}
+  fleshMaterial: {fileID: 2100000, guid: eeae1697d1855ff4b9db19fc2186f3a2, type: 2}
+  zoneWeights:
+  - 0.36
+  - 0.16
+  - 0.13
+  - 0.13
+  - 0.11
+  - 0.11
+  headMultiplier: 2
+  limbMultiplier: 0.75
+  armSeverDamage: 40
+  limbOnDeathChance: 0.92
+  torsoDeathLimbChance: 0.2
+  pieceLife: 25
+  spurtTime: 3.5
+--- !u!114 &559403073198173543
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8417959399531403153}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c6d5456d96faf7e438a256cbafd16a49, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HordeDefence.Units.ZombieGait
+  runClipSpeeds:
+  - 2.8500443
+  craziness: 0.75
+--- !u!114 &361647728509523908
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8417959399531403153}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 35b2719ace62dba4da55ea59623ea4c5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HordeDefence.Combat.ZombieRagdoll
+  totalMass: 63
+  hitImpulse: 1.4
+  carryMomentum: 0.9
+  settleTime: 7
+  girth: 0.9

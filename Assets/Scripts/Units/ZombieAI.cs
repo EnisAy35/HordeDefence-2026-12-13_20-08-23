@@ -74,7 +74,13 @@ namespace HordeDefence.Units
         public void Alert() { Aggro = true; thinkTimer = 0f; }
 
         /// <summary>Yurume/kosma hizi (dalga zombileri kosar).</summary>
-        public void SetSpeed(float s) { moveSpeed = s; if (agent != null) agent.speed = s; }
+        public void SetSpeed(float s)
+        {
+            moveSpeed = s;
+            if (agent != null) agent.speed = s;
+            var gait = GetComponent<ZombieGait>();
+            if (gait != null) gait.OnSpeedChanged(s);   // kisilik temposu
+        }
 
         void SetTarget(Health h)
         {
@@ -121,7 +127,9 @@ namespace HordeDefence.Units
             if (agent.isOnNavMesh) agent.ResetPath();
             agent.enabled = false;
             foreach (var c in GetComponentsInChildren<Collider>()) c.enabled = false;
-            if (animator != null)
+            var ragdoll = GetComponent<ZombieRagdoll>();
+            if (ragdoll != null && ragdoll.enabled) { }   // ragdoll bedeni fizikle dusurur (olum klibi yok)
+            else if (animator != null)
             {
                 // DeathBack (0) arkaya, DeathFwd (1) one duser: bos tarafi sec, ikisi de doluysa bedeni cevir
                 int idx = Random.Range(0, 2);

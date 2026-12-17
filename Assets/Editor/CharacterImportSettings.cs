@@ -23,7 +23,7 @@ namespace HordeDefence.EditorTools
             mi.importCameras = false;
             mi.importLights = false;
             mi.importVisibility = false;
-            mi.isReadable = false;
+            mi.isReadable = assetPath.Contains("/Zombies/");   // ZombieGore kopan parcayi kemik agirliklarindan uretir
             mi.meshCompression = ModelImporterMeshCompression.Low;
         }
 

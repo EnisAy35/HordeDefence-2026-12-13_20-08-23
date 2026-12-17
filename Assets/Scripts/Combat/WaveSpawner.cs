@@ -10,15 +10,28 @@ namespace HordeDefence.Combat
     /// <summary>
     /// Zombi dalgalari: sokagin uzak ucundan (karsidan) gruplar halinde cikar, us kapisina kosarlar.
     ///  Geri sayim -> dogum -> catisma (dalga zombileri olene kadar) -> ara -> sonraki dalga.
-    ///  Her dalga daha kalabalik ve dayanikli; 3. dalgadan sonra iri (Brute) zombiler katilir.
+    ///  Her dalga daha kalabalik ve dayanikli; turler (ZombieKind) dalgaya gore katilir: Runner/Fat 2., Brute 3. dalgadan.
     ///  N: sonraki dalgayi hemen baslat. Ana us kamyonu (HQ) yikilirsa oyun biter (R: yeniden).
     /// </summary>
     public class WaveSpawner : MonoBehaviour
     {
         public enum Phase { Countdown, Spawning, Fighting, GameOver }
 
-        [Tooltip("Walker, Brute, Female (ada gore ayrilir)")]
+        /// <summary>Dalgada cikabilecek zombi turu: hangi dalgadan itibaren, ne siklikla, hangi kosu hiziyla.</summary>
+        [System.Serializable]
+        public class ZombieKind
+        {
+            public GameObject prefab;
+            [Tooltip("Dalgada kosu hizi (m/s)")] public float runSpeed = 2.2f;
+            [Tooltip("Bu dalgadan itibaren cikar")] public int fromWave = 1;
+            [Tooltip("Secilme agirligi; her dalgada artis ve ust sinir")] public float weight = 1f, weightPerWave = 0f, maxWeight = 1f;
+            public float WeightAt(int wave) => wave < fromWave ? 0f : Mathf.Min(weight + weightPerWave * (wave - fromWave), Mathf.Max(weight, maxWeight));
+        }
+
+        [Tooltip("Zombi prefablari. 'kinds' bossa her biri adina gore varsayilan ayarla eklenir (yeni tur = prefab ekle)")]
         public GameObject[] prefabs;
+        [Tooltip("Istege bagli: tur basina ayar (bossa prefablardan uretilir)")]
+        public List<ZombieKind> kinds = new List<ZombieKind>();
         [Tooltip("Dogum hatti merkezi (sokagin uzak ucu)")]
         public Vector3 spawnCenter = new Vector3(0f, 0f, -56f);
         public float spawnWidth = 16f;
@@ -31,9 +44,6 @@ namespace HordeDefence.Combat
         public Key nextWaveKey = Key.N;
         public Key restartKey = Key.R;
 
-        [Header("Kosu hizlari (m/s)")]
-        public float walkerRun = 2.2f, bruteRun = 1.6f, femaleRun = 3.0f;
-
         public Phase State { get; private set; } = Phase.Countdown;
         public int Wave { get; private set; }
         public float Countdown { get; private set; }
@@ -44,18 +54,23 @@ namespace HordeDefence.Combat
 
         readonly List<Health> alive = new List<Health>();
         int toSpawn;
-        GameObject walker, brute, female;
 
         void Awake()
         {
-            foreach (var p in prefabs)
-            {
-                if (p == null) continue;
-                if (p.name.Contains("Brute")) brute = p;
-                else if (p.name.Contains("Female")) female = p;
-                else walker = p;
-            }
+            if (kinds.Count == 0 && prefabs != null)
+                foreach (var p in prefabs) if (p != null) kinds.Add(DefaultKind(p));
             Countdown = firstDelay;
+        }
+
+        /// <summary>Bilinen turlerin varsayilan dalga ayarlari (GDD 4.7); bilinmeyen tur Walker gibi davranir.</summary>
+        public static ZombieKind DefaultKind(GameObject p)
+        {
+            string n = p.name;
+            if (n.Contains("Brute"))  return new ZombieKind { prefab = p, runSpeed = 1.6f, fromWave = 3, weight = 0.1f, weightPerWave = 0.03f, maxWeight = 0.3f };
+            if (n.Contains("Female")) return new ZombieKind { prefab = p, runSpeed = 3.0f, fromWave = 1, weight = 0.33f };
+            if (n.Contains("Runner")) return new ZombieKind { prefab = p, runSpeed = 3.6f, fromWave = 2, weight = 0.15f, weightPerWave = 0.03f, maxWeight = 0.35f };
+            if (n.Contains("Fat"))    return new ZombieKind { prefab = p, runSpeed = 1.3f, fromWave = 2, weight = 0.12f, weightPerWave = 0.02f, maxWeight = 0.25f };
+            return new ZombieKind { prefab = p, runSpeed = 2.2f, fromWave = 1, weight = 1f };
         }
 
         void OnEnable() => Structure.Destroyed += OnStructureDestroyed;
@@ -135,20 +150,25 @@ namespace HordeDefence.Combat
             }
         }
 
-        GameObject Pick(int wave)
+        ZombieKind Pick(int wave)
         {
-            float r = Random.value;
-            float bruteP = wave >= 3 ? Mathf.Min(0.08f + 0.02f * (wave - 3), 0.2f) : 0f;
-            float femaleP = 0.25f;
-            if (brute != null && r < bruteP) return brute;
-            if (female != null && r < bruteP + femaleP) return female;
-            return walker != null ? walker : (female != null ? female : brute);
+            float sum = 0f;
+            foreach (var k in kinds) if (k.prefab != null) sum += k.WeightAt(wave);
+            if (sum <= 0f) return null;
+            float r = Random.value * sum;
+            foreach (var k in kinds)
+            {
+                if (k.prefab == null) continue;
+                if ((r -= k.WeightAt(wave)) <= 0f) return k;
+            }
+            return null;
         }
 
         bool SpawnOne(int wave, float laneX)
         {
-            var pf = Pick(wave);
-            if (pf == null) return false;
+            var kind = Pick(wave);
+            if (kind == null) return false;
+            var pf = kind.prefab;
             Vector3 p = spawnCenter + new Vector3(laneX + Random.Range(-1.2f, 1.2f), 0f, Random.Range(-2f, 2f));
             if (!NavMesh.SamplePosition(p, out var nh, 4f, NavMesh.AllAreas)) return false;
             var z = ZombieSpawner.Spawn(pf, nh.position, 0f);   // yuz: +Z (usse dogru)
@@ -162,7 +182,7 @@ namespace HordeDefence.Combat
             }
             if (ai != null)
             {
-                ai.SetSpeed(pf == brute ? bruteRun : pf == female ? femaleRun : walkerRun);
+                ai.SetSpeed(kind.runSpeed);
                 ai.Alert();
             }
             return true;
