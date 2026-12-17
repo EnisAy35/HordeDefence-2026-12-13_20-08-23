@@ -1,0 +1,200 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &5049197867337544226
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: -8679921383154817045, guid: 9e8f0556f6be1b64ab7cbc1ccfb6f4b9, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 9e8f0556f6be1b64ab7cbc1ccfb6f4b9, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 9e8f0556f6be1b64ab7cbc1ccfb6f4b9, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 9e8f0556f6be1b64ab7cbc1ccfb6f4b9, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 9e8f0556f6be1b64ab7cbc1ccfb6f4b9, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 9e8f0556f6be1b64ab7cbc1ccfb6f4b9, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 9e8f0556f6be1b64ab7cbc1ccfb6f4b9, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 9e8f0556f6be1b64ab7cbc1ccfb6f4b9, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 9e8f0556f6be1b64ab7cbc1ccfb6f4b9, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 9e8f0556f6be1b64ab7cbc1ccfb6f4b9, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: 9e8f0556f6be1b64ab7cbc1ccfb6f4b9, type: 3}
+      propertyPath: m_Name
+      value: Zombie_Fat
+      objectReference: {fileID: 0}
+    - target: {fileID: 3553374250753252173, guid: 9e8f0556f6be1b64ab7cbc1ccfb6f4b9, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 29c06f10d921cb848859afe01f2559a9, type: 2}
+    - target: {fileID: 5866666021909216657, guid: 9e8f0556f6be1b64ab7cbc1ccfb6f4b9, type: 3}
+      propertyPath: m_Controller
+      value: 
+      objectReference: {fileID: 9100000, guid: 19261effb90a97447a2f54ca46ce8043, type: 2}
+    - target: {fileID: 5866666021909216657, guid: 9e8f0556f6be1b64ab7cbc1ccfb6f4b9, type: 3}
+      propertyPath: m_ApplyRootMotion
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 9e8f0556f6be1b64ab7cbc1ccfb6f4b9, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 9074344057987237865}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 9e8f0556f6be1b64ab7cbc1ccfb6f4b9, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 511548067408125837}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 9e8f0556f6be1b64ab7cbc1ccfb6f4b9, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 4818716383035485304}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 9e8f0556f6be1b64ab7cbc1ccfb6f4b9, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 4677002327285692721}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 9e8f0556f6be1b64ab7cbc1ccfb6f4b9, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 378483686959170708}
+  m_SourcePrefab: {fileID: 100100000, guid: 9e8f0556f6be1b64ab7cbc1ccfb6f4b9, type: 3}
+--- !u!1 &5391709685753401203 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 9e8f0556f6be1b64ab7cbc1ccfb6f4b9, type: 3}
+  m_PrefabInstance: {fileID: 5049197867337544226}
+  m_PrefabAsset: {fileID: 0}
+--- !u!136 &9074344057987237865
+CapsuleCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5391709685753401203}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 2
+  m_Radius: 0.3
+  m_Height: 1.8
+  m_Direction: 1
+  m_Center: {x: 0, y: 0.9, z: 0}
+--- !u!195 &511548067408125837
+NavMeshAgent:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5391709685753401203}
+  m_Enabled: 1
+  m_AgentTypeID: 0
+  m_Radius: 0.32
+  m_Speed: 0.45
+  m_Acceleration: 4
+  avoidancePriority: 60
+  m_AngularSpeed: 300
+  m_StoppingDistance: 0.9
+  m_AutoTraverseOffMeshLink: 1
+  m_AutoBraking: 1
+  m_AutoRepath: 1
+  m_Height: 1.8
+  m_BaseOffset: 0
+  m_WalkableMask: 4294967295
+  m_ObstacleAvoidanceType: 1
+--- !u!114 &4818716383035485304
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5391709685753401203}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e7c544ceacafedb4e91269f3feea9117, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HordeDefence.Combat.Health
+  team: 1
+  maxHp: 320
+  aimHeight: 1.2
+--- !u!114 &4677002327285692721
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5391709685753401203}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 096c678d623185c4bab9da04da2443a8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HordeDefence.Units.ZombieAI
+  moveSpeed: 0.45
+  detectRange: 18
+  loseRange: 60
+  damage: 22
+  attackRange: 1.35
+  impactTime: 0.4
+  attackCooldown: 1
+  flinchChance: 0.15
+  corpseTime: 25
+--- !u!114 &378483686959170708
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5391709685753401203}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c7f93abe2019d8f45a4b375dfd5a85a8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HordeDefence.Combat.ZombieGore
+  bloodMaterial: {fileID: 2100000, guid: c92a13752b6483c42a3dd9a2f57b7066, type: 2}
+  decalMaterial: {fileID: 2100000, guid: ad2a9aa74d9fd8142be96808c16cb0c4, type: 2}
+  fleshMaterial: {fileID: 2100000, guid: eeae1697d1855ff4b9db19fc2186f3a2, type: 2}
+  zoneWeights:
+  - 0.42
+  - 0.16
+  - 0.11
+  - 0.11
+  - 0.1
+  - 0.1
+  headMultiplier: 2
+  limbMultiplier: 0.75
+  armSeverDamage: 60
+  limbOnDeathChance: 0.75
+  pieceLife: 25
+  spurtTime: 3.5

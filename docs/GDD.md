@@ -146,7 +146,7 @@ Sonra eklenecek: çömel/yat emri, birden fazla tim, doğrudan kontrol (C seçen
 - Kod: `Combat/WeaponData` (ScriptableObject, `Assets/Data/Weapons/WD_*`), `Combat/AttachmentData`, `Combat/WeaponInstance`, `Units/WeaponHolder.Reload.cs`; noktalar `Assets/Art/Weapons/WeaponPoints.json` (Blender yazar).
 
 ### 4.7 Dalgalar, Kapı ve Üs Savunması (uygulandı)
-- **Dalgalar:** zombiler sokağın uzak ucundan (z ≈ -55) 2-4'lük gruplarla çıkar ve üsse **koşar** (Walker 2,2 / Female 3,0 / Brute 1,6 m/s). İlk dalga 20 s sonra, dalgalar arası 25 s; **N** sonraki dalgayı hemen başlatır. Sayı 8 + 4·(dalga−1); can her dalga +%8; Female ~%25, Brute 3. dalgadan itibaren (%8 → en çok %20).
+- **Dalgalar:** zombiler sokağın uzak ucundan (z ≈ -55) 2-4'lük gruplarla çıkar ve üsse **koşar** (Walker 2,2 / Female 3,0 / Runner 3,6 / Fat 1,3 / Brute 1,6 m/s). İlk dalga 20 s sonra, dalgalar arası 25 s; **N** sonraki dalgayı hemen başlatır. Sayı 8 + 4·(dalga−1); can her dalga +%8; tür seçimi ağırlıklı (`WaveSpawner.ZombieKind`): Runner ve Fat 2., Brute 3. dalgadan katılır, payları dalgayla artar.
 - **Zombi hedef önceliği:** (1) kapı kapalıyken dışarıdaysa: dışarıdaki yakın asker, yoksa **kapı** (kanat boyunca yayılıp döverler); (2) kapı kırık/açık ya da içerideyse: **en yakın asker**; (3) asker kalmadıysa: **en yakın üs yapısı** (Kontrol Merkezi, Ana Üs Kamyonu).
 - **Yapılar (`Structure` + `Health`, takım Structure):** Kapı 2500, Kontrol Merkezi 6000, Ana Üs Kamyonu 3000 can. Yapılar görüş ve mermiyi keser. Yarı canın altında duman; yıkılınca kararır ve yanar. Kapı kırılınca içeri devrilir, NavMesh açılır.
 - **Kapıyı açma:** **G** ya da kapıya sol tık → kanat yana, duvarın içine kayar (2,2 s). Açıkken askerler dışarıdaki **ileri mevzilere** (jersey bariyerlerin arkası) çıkabilir, **zombiler de içeri girebilir**. Kapanırken geçitte biri varsa bekler ("geçit dolu"). Kapalı kapıdan asker geçemez.
@@ -178,12 +178,16 @@ Askerlerin **deneyim (rütbe)**, **yorgunluk** ve **can** değeri var; ölürse 
 | Tırmanıcı (Crawler/Climber) | Duvarı aşmaya çalışır |
 | **Sürü Lideri** (boss) | Büyük dalgalarda, diğerlerini hızlandırır |
 
-**Uygulanan ilk 3 zombi** (Blender MPFB + prosedürel çürüme/kan dokusu, `Tools/Blender/build_zombies.py`; Mixamo zombi animasyonları):
+**Uygulanan 5 zombi** (Blender MPFB + prosedürel çürüme/kan dokusu, `Tools/Blender/build_zombies.py`; Mixamo zombi animasyonları):
 | Zombi | Can | Hız | Hasar | Not |
 |---|---|---|---|---|
 | Yürüyen (yaşlı erkek, çizgili gömlek) | 180 | 0,6 m/s (aksayarak yürüme) | 15 | Sık sendeler |
 | Kaba (iri, iş tulumu) | 450 | 0,5 m/s | 30 | Az sendeler |
 | Koşucu (kadın, spor kıyafet) | 120 | 2,6 m/s (koşu) | 10 | Hızlı saldırı |
+| Atlet (genç, ince, ceket) | 100 | 3,6 m/s dalgada | 8 | 2. dalgadan; en hızlı, en zayıf |
+| Şişman (orta yaşlı, tişört) | 320 | 1,3 m/s dalgada | 22 | 2. dalgadan; yavaş, dayanıklı |
+
+**Gore (parçalanma):** `Combat/ZombieGore`, model bağımsız (kemikleri Humanoid avatardan bulur; yeni zombi modeline ayar gerekmez). Mermi bölgeye göre isabet eder (gövde/kafa/kollar/bacaklar); kafa ×2, uzuv ×0,75 hasar. Kola 60 hasar birikirse zombi yaşarken kol (ya da ön kol) kopar. Ölümcül kafa isabetinde kafa patlar (et parçaları, kan fışkırması, yakın duvara kan lekesi); ölümcül uzuv isabetinde %75 o uzuv kopar. Kopan parça fizikli düşer (25 s), güdükten kan fışkırır, yerde kan gölü yayılır. Sınırlar: en çok 40 parça, 50 kan gölü. Zombi FBX'leri Read/Write açık içe alınır (`CharacterImportSettings`).
 
 Davranış: idle'da bekler (seğirme). 18 m'de asker fark eder ya da vurulunca saldırana yönelir, en yakın askere yürür ve pençeyle saldırır (darbe klibin %40'ında). Askere yol yoksa (sur üstü) yolun sonunda engeli döver. Vurulunca sendeleyebilir; ölümde öne/arkaya boş tarafa düşer, ceset 25 s kalır. Askerler 100 can; zombi pençesiyle ölebilir (Mixamo Death, silah yere düşer). Test: **Z tuşu** imlecin altına rastgele zombi koyar (dalga sistemi gelene kadar).
 
@@ -376,3 +380,4 @@ LOD Group ve uzak birimlerde düşük güncelleme sıklığı.
 | 2026-12-14 | Kontrol: Men of War tarzı RTS (sol tık seç, sağ tık yürü, çift sağ tık koş). Hareket: NavMesh + Humanoid Animator; DOTween/PrimeTween sadece UI/efekt. Feature branch'ler PR'sız doğrudan `develop`'a merge |
 | 2026-12-14 | Git Flow'a geçildi: `develop` açıldı, her özellik `feature/*` branch'inde, `main` sadece sürümler |
 | 2026-12-14 | Zombi dalgaları + kırılabilir kapı + yapı canları. Kaybetme koşulu **Ana Üs Kamyonu** (Kontrol Merkezi değil). Kapı G/tıkla açılır: açıkken askerler dışarı çıkar, zombiler girer. Duvara atış basamağı (35 cm) eklendi; askerler parapetten sarkıp sur dibine ateş eder. Dibe giren zombiye yakın atış + dipçik darbesi |
+| 2026-12-18 | Zombi gore sistemi (Asset Store paketi yerine kodla, model bağımsız): kafa patlama, kol/bacak kopma, kan fışkırması ve gölü. 5 zombi türü: Atlet (Runner) ve Şişman (Fat) eklendi; dalga türleri veriyle tanımlanıyor (`ZombieKind`) |

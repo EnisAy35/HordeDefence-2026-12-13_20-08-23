@@ -80,6 +80,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 5b5627ae71537f24487c3851604480f5, type: 3}
       insertIndex: -1
       addedObject: {fileID: 7165380277629102459}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 5b5627ae71537f24487c3851604480f5, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1102616233408016149}
   m_SourcePrefab: {fileID: 100100000, guid: 5b5627ae71537f24487c3851604480f5, type: 3}
 --- !u!1 &1491255637623337906 stripped
 GameObject:
@@ -167,3 +170,31 @@ MonoBehaviour:
   attackCooldown: 0.8
   flinchChance: 0.35
   corpseTime: 25
+--- !u!114 &1102616233408016149
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1491255637623337906}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c7f93abe2019d8f45a4b375dfd5a85a8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HordeDefence.Combat.ZombieGore
+  bloodMaterial: {fileID: 2100000, guid: c92a13752b6483c42a3dd9a2f57b7066, type: 2}
+  decalMaterial: {fileID: 2100000, guid: ad2a9aa74d9fd8142be96808c16cb0c4, type: 2}
+  fleshMaterial: {fileID: 2100000, guid: eeae1697d1855ff4b9db19fc2186f3a2, type: 2}
+  zoneWeights:
+  - 0.42
+  - 0.16
+  - 0.11
+  - 0.11
+  - 0.1
+  - 0.1
+  headMultiplier: 2
+  limbMultiplier: 0.75
+  armSeverDamage: 60
+  limbOnDeathChance: 0.75
+  pieceLife: 25
+  spurtTime: 3.5

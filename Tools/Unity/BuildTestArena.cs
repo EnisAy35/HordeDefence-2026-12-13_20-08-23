@@ -85,6 +85,8 @@ public static class BuildTestArena
         ("Walker", 180f, 0.6f, 15f, 0.8f, 0.35f),
         ("Brute",  450f, 0.5f, 30f, 1.2f, 0.12f),
         ("Female", 120f, 2.6f, 10f, 0.5f, 0.4f),
+        ("Runner", 100f, 1.2f,  8f, 0.45f, 0.5f),   // hizli kosucu, zayif
+        ("Fat",    320f, 0.45f, 22f, 1.0f, 0.15f),  // yavas, dayanikli, sert vurur
     };
     const string ZombieDir = "Assets/Art/Characters/Zombies";
     const string ZombieControllerPath = "Assets/Art/Animations/AC_Zombie.controller";
@@ -179,6 +181,7 @@ public static class BuildTestArena
         var log = new List<string>();
         Dir(UnitMatDir); Dir(PrefabDir);
         if (Fx.flash == null) Fx = FxMaterials();
+        var goreMats = GoreMaterials();
         var ctrl = BuildZombieAnimator(log);
         if (ctrl == null) return log;
         var ringMat = RingMaterial();
@@ -215,6 +218,8 @@ public static class BuildTestArena
             var ai = go.AddComponent<ZombieAI>();
             ai.moveSpeed = z.speed; ai.damage = z.dmg; ai.attackCooldown = z.cooldown; ai.flinchChance = z.flinch;
             ai.impactTime = ZombieImpact;
+            var gore = go.AddComponent<ZombieGore>();
+            gore.bloodMaterial = Fx.blood; gore.decalMaterial = goreMats.decal; gore.fleshMaterial = goreMats.flesh;
             string pp = $"{PrefabDir}/Zombie_{z.key}.prefab";
             PrefabUtility.SaveAsPrefabAsset(go, pp);
             Object.DestroyImmediate(go);
@@ -282,6 +287,66 @@ public static class BuildTestArena
         EditorUtility.SetDirty(ctrl);
         log.Add($"zombi animator={ZombieControllerPath} walkV={walkV:F2} runV={runV:F2} darbe={ZombieImpact:F2}");
         return ctrl;
+    }
+
+    /// <summary>
+    /// Gore: kan golu/sicrama (duzensiz kenarli, damlacikli prosedurel doku, alfa) ve kopuk eklem eti (koyu kirmizi, islak).
+    /// </summary>
+    static (Material decal, Material flesh) GoreMaterials()
+    {
+        Dir(FxDir);
+        string texPath = $"{FxDir}/T_BloodSplat.png";
+        if (!File.Exists(texPath))
+        {
+            const int N = 256;
+            var t = new Texture2D(N, N, TextureFormat.RGBA32, false);
+            var r = new System.Random(7);
+            // ana leke + cevresinde damlaciklar
+            var drops = new List<(float x, float y, float rad)>();
+            for (int i = 0; i < 26; i++)
+            {
+                double ang = r.NextDouble() * Mathf.PI * 2, dist = 0.35 + r.NextDouble() * 0.55;
+                drops.Add(((float)(System.Math.Cos(ang) * dist), (float)(System.Math.Sin(ang) * dist), (float)(0.02 + r.NextDouble() * 0.07)));
+            }
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    float u = (x + 0.5f) / N * 2f - 1f, v = (y + 0.5f) / N * 2f - 1f;
+                    float ang = Mathf.Atan2(v, u), d = Mathf.Sqrt(u * u + v * v);
+                    // duzensiz kenar: acida bagli gurultulu yaricap
+                    float edge = 0.48f + 0.1f * Mathf.PerlinNoise(Mathf.Cos(ang) * 2.2f + 5f, Mathf.Sin(ang) * 2.2f + 5f)
+                                       + 0.05f * Mathf.Sin(ang * 7f + 1.3f);
+                    float a = Mathf.Clamp01((edge - d) * 18f);
+                    foreach (var dr in drops)
+                    {
+                        float dd = Mathf.Sqrt((u - dr.x) * (u - dr.x) + (v - dr.y) * (v - dr.y));
+                        a = Mathf.Max(a, Mathf.Clamp01((dr.rad - dd) * 60f));
+                    }
+                    // ic kisim koyu, kenar biraz acik (kuruyan kenar)
+                    float shade = Mathf.Lerp(0.55f, 1f, Mathf.Clamp01(d / 0.55f)) * Mathf.Lerp(0.85f, 1f, Mathf.PerlinNoise(u * 6f, v * 6f));
+                    t.SetPixel(x, y, new Color(shade, shade, shade, a));
+                }
+            File.WriteAllBytes(texPath, t.EncodeToPNG());
+            Object.DestroyImmediate(t);
+            AssetDatabase.ImportAsset(texPath);
+            var ti = (TextureImporter)AssetImporter.GetAtPath(texPath);
+            ti.alphaIsTransparency = true; ti.wrapMode = TextureWrapMode.Clamp;
+            ti.SaveAndReimport();
+        }
+        string decalPath = $"{FxDir}/M_BloodPool.mat";
+        var decal = AssetDatabase.LoadAssetAtPath<Material>(decalPath);
+        if (decal == null) { decal = new Material(Shader.Find("Universal Render Pipeline/Unlit")); AssetDatabase.CreateAsset(decal, decalPath); }
+        decal.SetFloat("_Surface", 1f); decal.SetFloat("_Blend", 0f);
+        decal.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha); decal.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+        decal.SetFloat("_ZWrite", 0f);
+        decal.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        decal.renderQueue = (int)RenderQueue.Transparent - 50;   // parcaciklardan once
+        decal.SetOverrideTag("RenderType", "Transparent");
+        decal.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(texPath));
+        decal.SetColor("_BaseColor", new Color(0.26f, 0.015f, 0.015f, 0.92f));
+        EditorUtility.SetDirty(decal);
+        var flesh = LitMat($"{FxDir}/M_GoreFlesh.mat", new Color(0.2f, 0.015f, 0.015f), 0.55f);
+        return (decal, flesh);
     }
 
     /// <summary>Namlu alevi / iz mermisi (toplamali) ve kan (alfa) icin URP parcacik materyalleri + yumusak nokta dokusu.</summary>
