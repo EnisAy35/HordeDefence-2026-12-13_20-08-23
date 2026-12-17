@@ -353,9 +353,12 @@ namespace HordeDefence.Units
                 animator.bodyRotation = Quaternion.AngleAxis(leanPitch * leanBlend, axis) * animator.bodyRotation;
                 animator.SetIKPositionWeight(AvatarIKGoal.LeftFoot, 1f); animator.SetIKRotationWeight(AvatarIKGoal.LeftFoot, 1f);
                 animator.SetIKPositionWeight(AvatarIKGoal.RightFoot, 1f); animator.SetIKRotationWeight(AvatarIKGoal.RightFoot, 1f);
-                animator.SetIKPosition(AvatarIKGoal.LeftFoot, lp); animator.SetIKRotation(AvatarIKGoal.LeftFoot, lr);
-                animator.SetIKPosition(AvatarIKGoal.RightFoot, rp); animator.SetIKRotation(AvatarIKGoal.RightFoot, rr);
+                // ayaklar govdeyle birlikte biraz one/yana kayar (sabit kalirsa bacaklar geriye gerilir)
+                Vector3 feetShift = (f * leanReach * leanFeetFollow + side * 0.8f) * leanBlend;
+                animator.SetIKPosition(AvatarIKGoal.LeftFoot, lp + feetShift); animator.SetIKRotation(AvatarIKGoal.LeftFoot, lr);
+                animator.SetIKPosition(AvatarIKGoal.RightFoot, rp + feetShift); animator.SetIKRotation(AvatarIKGoal.RightFoot, rr);
             }
+            GroundProbe();
             Vector3 body = animator.bodyPosition;
 
             // tasima pozu
@@ -395,6 +398,7 @@ namespace HordeDefence.Units
                 Foot(AvatarIKGoal.LeftFoot, lf.Item1, lf.Item2);
                 Foot(AvatarIKGoal.RightFoot, rf.Item1, rf.Item2);
             }
+            GroundFeet();
             // dipcik sag omuz cebinde (bir onceki karedeki gercek omuz eklemi, govde uzayinda saklanir)
             Vector3 shoulder = hasShoulders
                 ? transform.TransformPoint(shRLocal) + look * pocketOffset
@@ -555,6 +559,64 @@ namespace HordeDefence.Units
             animator.SetIKRotation(h.goal, goalRot);
             h.lastGoal = goalRot;
             h.hasGoal = true;
+        }
+
+        // ---- ayak zemin IK'si: her ayak altindaki zemine (basamak, kaldirim, merdiven) basar,
+        // kalca alcakta kalan ayaga yetisecek kadar iner; ayak tabani zemin egimine doner.
+        [Header("Ayak zemin IK")]
+        [Tooltip("Ayaklari zemine oturt (basamak/merdiven)")]
+        public bool footGrounding = true;
+        [Tooltip("Ayak-zemin farkinin en fazla duzeltilecegi yukseklik (m)")]
+        public float footMaxStep = 0.45f;
+        [Tooltip("Sur dibine sarkarken ayaklarin govdeyle birlikte one kayma orani (0 = sabit, 1 = tamamen)")]
+        [Range(0f, 1f)] public float leanFeetFollow = 0.6f;
+        float footOffL, footOffR, bodyDrop, bodyDropVel;
+        Vector3 footNL = Vector3.up, footNR = Vector3.up;
+        bool footHitL, footHitR;
+
+        /// <summary>Ayaklarin altindaki zemini olcer ve kalcayi alcaktaki ayaga gore indirir (govde konumu okunmadan once).</summary>
+        void GroundProbe()
+        {
+            if (!footGrounding) { footHitL = footHitR = false; return; }
+            float rootY = transform.position.y;
+            footHitL = ProbeFoot(animator.GetIKPosition(AvatarIKGoal.LeftFoot), rootY, ref footOffL, ref footNL);
+            footHitR = ProbeFoot(animator.GetIKPosition(AvatarIKGoal.RightFoot), rootY, ref footOffR, ref footNR);
+            float want = 0f;
+            if (footHitL && footHitR) want = Mathf.Min(footOffL, footOffR);
+            else if (footHitL) want = Mathf.Min(footOffL, 0f);
+            else if (footHitR) want = Mathf.Min(footOffR, 0f);
+            bodyDrop = Mathf.SmoothDamp(bodyDrop, Mathf.Clamp(want, -footMaxStep, footMaxStep), ref bodyDropVel, 0.08f);
+            animator.bodyPosition += Vector3.up * bodyDrop;
+        }
+
+        bool ProbeFoot(Vector3 foot, float rootY, ref float off, ref Vector3 n)
+        {
+            Vector3 o = new Vector3(foot.x, rootY + footMaxStep + 0.1f, foot.z);
+            if (!SolidRay(o, Vector3.down, footMaxStep * 2f + 0.2f, out var h)) return false;
+            off = Mathf.Clamp(h.point.y - rootY, -footMaxStep, footMaxStep);
+            n = h.normal;
+            return true;
+        }
+
+        /// <summary>Ayak hedeflerini zemin farki kadar kaydirir (animasyondaki ayak kalkisi korunur).</summary>
+        void GroundFeet()
+        {
+            if (!footGrounding) return;
+            GroundFoot(AvatarIKGoal.LeftFoot, footHitL, footOffL, footNL);
+            GroundFoot(AvatarIKGoal.RightFoot, footHitR, footOffR, footNR);
+        }
+
+        void GroundFoot(AvatarIKGoal g, bool hit, float off, Vector3 n)
+        {
+            if (!hit) return;
+            Vector3 p = animator.GetIKPosition(g);
+            Quaternion r = animator.GetIKRotation(g);
+            float lift = p.y - transform.position.y;                     // animasyondaki ayak yuksekligi (adim)
+            p.y += off;
+            float flat = 1f - Mathf.InverseLerp(0.12f, 0.3f, lift);      // yerdeki ayak egime doner, havadaki donmez
+            r = Quaternion.Slerp(r, Quaternion.FromToRotation(Vector3.up, n) * r, flat);
+            animator.SetIKPositionWeight(g, 1f); animator.SetIKRotationWeight(g, 1f);
+            animator.SetIKPosition(g, p); animator.SetIKRotation(g, r);
         }
 
         void Foot(AvatarIKGoal g, Vector3 p, Quaternion r)
