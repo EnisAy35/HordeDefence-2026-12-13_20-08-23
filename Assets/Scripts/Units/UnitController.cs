@@ -99,7 +99,7 @@ namespace HordeDefence.Units
         /// <summary>Siperin bir yaninda (side -1/+1) diger askerlere carpmadan ne kadar kayilabilir.</summary>
         float Room(int side)
         {
-            float want = side > 0 ? cover.peekRight : cover.peekLeft;
+            float want = side > 0 ? cover.PeekRight : cover.PeekLeft;
             if (want <= 0f) return 0f;
             Vector3 o = cover.transform.position, right = cover.transform.right;
             foreach (var u in All)
@@ -120,7 +120,7 @@ namespace HordeDefence.Units
         /// <summary>O taraftan siperin kenarini gecip bakacak kadar bos yer var mi.</summary>
         bool Usable(int side)
         {
-            float want = side > 0 ? cover.peekRight : cover.peekLeft;
+            float want = side > 0 ? cover.PeekRight : cover.PeekLeft;
             return want > 0f && Room(side) >= Mathf.Max(0.25f, want * 0.7f);
         }
 
@@ -136,7 +136,7 @@ namespace HordeDefence.Units
             if (combat == null || Exiting) { blockedTime = 0f; return false; }
             var threat = combat.Forced ? null : combat.HiddenThreat;
             bool unseen = threat != null;
-            bool peekBlocked = cover.height == CoverHeight.High && (combat.Target != null || combat.InContact) && !Usable(-1) && !Usable(1);
+            bool peekBlocked = !cover.IsLow && (combat.Target != null || combat.InContact) && !Usable(-1) && !Usable(1);
             if (!unseen && !peekBlocked) { blockedTime = 0f; return false; }
             blockedTime += Time.deltaTime;
             if (blockedTime < 1.5f) return false;
@@ -160,10 +160,10 @@ namespace HordeDefence.Units
         /// <summary>Siper noktasindan (alcak: ustunden, yuksek: bos bir yanindan) diger askerlere carpmadan ates edilebilir mi.</summary>
         bool CanFireFrom(CoverPoint c)
         {
-            if (c.height == CoverHeight.Low) return FreeSpot(c.transform.position);
+            if (c.IsLow) return FreeSpot(c.transform.position);
             for (int s = -1; s <= 1; s += 2)
             {
-                float peek = s > 0 ? c.peekRight : c.peekLeft;
+                float peek = s > 0 ? c.PeekRight : c.PeekLeft;
                 if (peek > 0f && FreeSpot(c.transform.position + c.transform.right * (s * peek))) return true;
             }
             return false;
@@ -363,6 +363,7 @@ namespace HordeDefence.Units
             bool fromWall = WallCovered && hasExit;
             LeaveCover();
             cover = point;
+            cover.Measure();   // boyu/sekli simdiki haliyle: durus buna gore secilir
             cover.occupant = this;
             if (fromWall || exiting) StartExit(point.transform.position, run);
             else Go(point.transform.position, run);
@@ -497,16 +498,16 @@ namespace HordeDefence.Units
                 // siperdeki asker baskalarinin kacinmasiyla itilmez, kendisi de komsusunu itmez
                 agent.obstacleAvoidanceType = ObstacleAvoidanceType.NoObstacleAvoidance;
                 agent.avoidancePriority = 10;
-                nextSide = cover.peekLeft > 0f && cover.peekRight > 0f ? (Random.value < 0.5f ? -1 : 1) : (cover.peekRight > 0f ? 1 : -1);
+                nextSide = cover.PeekLeft > 0f && cover.PeekRight > 0f ? (Random.value < 0.5f ? -1 : 1) : (cover.PeekRight > 0f ? 1 : -1);
                 if (hasWall) animator.SetBool(MirrorHash, nextSide > 0);
                 DestroyGhost();
                 // alcak siper / kose: comelip saklanir; yuksek siper: ayakta
                 // alcak siper: dogrudan ayakta, siperin ustunden ileri nisanda baslar (ara ara kisa saklanir)
                 // kose: comelik; yuksek siper: ayakta
-                bool low = cover.height == CoverHeight.Low;
+                bool low = cover.IsLow;
                 PoppedUp = low;
                 if (low) peekTimer = Random.Range(8f, 14f);
-                // diz boyu torba: diz cokup ustunden nisan; korkuluk: ayakta
+                // diz boyu: diz cokup ustunden nisan; daha yuksekse ayakta (CoverPoint olcer)
                 if (animator != null) animator.SetBool(CrouchHash, (cover.HidesCrouched && !low) || cover.KneelFire);
             }
             if (exiting)
@@ -634,7 +635,7 @@ namespace HordeDefence.Units
         {
             // once siper yonune donmeyi bitir, sonra bakma/saklanma zamanlayicisi isler
             if (Vector3.Angle(transform.forward, cover.Facing) > 8f) return;
-            if (cover.height == CoverHeight.Low)
+            if (cover.IsLow)
             {
                 // alcak siper: comelmis saklan, ara ara dogrulup ustunden nisan al
                 PeekLean = 0f;
@@ -652,7 +653,13 @@ namespace HordeDefence.Units
                 }
                 return;
             }
-            if (!cover.CanPeek) { PeekLean = 0f; SetWall(true); return; }
+            if (!cover.CanPeek)
+            {
+                // ne ustunden ne yanindan ates edilebiliyor: catisma varsa ates edilebilir bir sipere gecer
+                PeekLean = 0f;
+                if (!RelocateIfBlocked()) SetWall(true);
+                return;
+            }
             if (peekSide == 0 && RelocateIfBlocked()) return;
             peekTimer -= Time.deltaTime;
             if (peekTimer <= 0f)
@@ -671,14 +678,14 @@ namespace HordeDefence.Units
                 // bir sonraki bakis tarafini simdiden sec: yaslanma pozu o tarafa donuk (sag icin aynalanir)
                 if (peekSide == 0)
                 {
-                    bool l = cover.peekLeft > 0f, r = cover.peekRight > 0f;
+                    bool l = cover.PeekLeft > 0f, r = cover.PeekRight > 0f;
                     nextSide = l && r ? (Random.value < 0.5f ? -1 : 1) : (r ? 1 : -1);
                     int f2 = PickSide(); if (f2 != 0) nextSide = f2;
                     if (hasWall) animator.SetBool(MirrorHash, nextSide > 0);
                 }
             }
             // komsuya girmeden: her karede kalan bosluga gore sinirla
-            float goal = peekSide != 0 ? peekSide * Mathf.Min(Room(peekSide), peekSide > 0 ? cover.peekRight : cover.peekLeft) : 0f;
+            float goal = peekSide != 0 ? peekSide * Mathf.Min(Room(peekSide), peekSide > 0 ? cover.PeekRight : cover.PeekLeft) : 0f;
             PeekTarget = cover.transform.position + cover.transform.right * (peekSide != 0 ? goal : peekOffset);
             if (peekHold > 0f) { peekHold -= Time.deltaTime; goal = 0f; }
             float prev = peekOffset;
@@ -697,7 +704,7 @@ namespace HordeDefence.Units
                 animator.SetFloat(SideHash, Mathf.Clamp(peekVel / clipV, -1f, 1f), 0.05f, Time.deltaTime);
                 if (strafing) stepDrive = 0f;
             }
-            float max = Mathf.Max(cover.peekLeft, cover.peekRight, 0.01f);
+            float max = Mathf.Max(cover.PeekLeft, cover.PeekRight, 0.01f);
             PeekLean = Mathf.Clamp(peekOffset / max, -1f, 1f);
             // saklanirken duvara yaslanir; bakmaya karar verince yaslanmayi birakip yana cikar
             // yan adim tamamen bitince yaslan (iki hareket ust uste binmesin); bakmaya karar verince hemen birak

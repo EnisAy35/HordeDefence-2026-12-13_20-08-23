@@ -45,7 +45,14 @@ namespace HordeDefence.Units
                     an.Update(0f);
                 }
             }
+            SetShift(ghost, 0f);
             Tint(ghost, alpha);
+        }
+
+        /// <summary>Hayalet de askerin siper boyuna gore dikelmesini / alcalmasini gosterir.</summary>
+        static void SetShift(GameObject ghost, float shift)
+        {
+            if (ghost.TryGetComponent<WeaponHolder>(out var wh)) wh.ghostShift = shift;
         }
 
         public static void Place(GameObject ghost, CoverPoint cover, float alpha)
@@ -54,10 +61,10 @@ namespace HordeDefence.Units
             ghost.transform.SetPositionAndRotation(cover.transform.position, Quaternion.LookRotation(cover.Facing, Vector3.up));
             var an = ghost.GetComponent<Animator>();
             // hayalet askerin siperdeki bekleme durusunu gosterir: alcak siperde comelik, yuksek siper/kosede duvara yaslanmis
-            bool low = cover.height == CoverHeight.Low;
+            bool low = cover.IsLow;
             bool kneel = cover.KneelFire;   // diz boyu torba: diz cokmus nisan; korkuluk: ayakta nisan
             bool wall = !low && HasParam(an, WallHash);
-            bool mirror = cover.peekRight > 0f && cover.peekLeft <= 0f;
+            bool mirror = cover.PeekRight > 0f && cover.PeekLeft <= 0f;
             if (!ghost.activeSelf || (an != null && (an.GetBool(CrouchHash) != kneel || (wall && an.GetBool(MirrorHash) != mirror))))
             {
                 ghost.SetActive(true);
@@ -69,6 +76,7 @@ namespace HordeDefence.Units
                     an.Update(0f);
                 }
             }
+            SetShift(ghost, cover.AimShift);
             Tint(ghost, alpha);
         }
 
