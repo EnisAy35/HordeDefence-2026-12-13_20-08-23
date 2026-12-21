@@ -44,6 +44,7 @@ namespace HordeDefence.Combat
         bool wantOpen;
         float openAmount;   // 0 kapali, 1 tam acik
         Vector3 closedLocal;
+        Bounds closedBounds;   // kapali kanat (dunya)
 
         /// <summary>Kapali ve ayakta kapi: zombilerin once kirmasi gereken engel (acik/kirik ise null).</summary>
         public static Structure Barrier
@@ -82,6 +83,9 @@ namespace HordeDefence.Combat
             cols = GetComponentsInChildren<Collider>();
             outward.y = 0f; outward = outward.sqrMagnitude > 0.01f ? outward.normalized : Vector3.back;
             closedLocal = transform.localPosition;
+            if (kind != StructureKind.Gate) return;
+            if (cols.Length > 0) closedBounds = cols[0].bounds;
+            if (obstacle != null) obstacle.carveOnlyStationary = false;   // NavMesh kanatla birlikte acilip kapansin
         }
 
         /// <summary>Kapi kanadi: yana, duvarin icine kayar. Kapanirken gecit bos olmali (kimse sikismasin).</summary>
@@ -89,10 +93,11 @@ namespace HordeDefence.Combat
         {
             if (kind != StructureKind.Gate || !Alive) return;
             float goal = wantOpen ? 1f : 0f;
-            ClosingBlocked = false;
+            // tam acikken gecidin tamami, yari yolda yalniz kanadin hatti bos olmali; hatta biri varsa geri acilir
+            ClosingBlocked = goal < openAmount && DoorwayOccupied(openAmount >= 0.999f ? 2.2f : LeafClearance);
+            if (ClosingBlocked) goal = 1f;
             if (goal < openAmount)
             {
-                if (openAmount >= 0.999f && DoorwayOccupied()) { ClosingBlocked = true; return; }
                 if (obstacle != null && !obstacle.enabled) obstacle.enabled = true;   // kapanmaya basladi: gecit kapanir
             }
             if (Mathf.Approximately(goal, openAmount)) return;
@@ -101,20 +106,26 @@ namespace HordeDefence.Combat
             Vector3 right = Vector3.Cross(Vector3.up, outward);
             transform.localPosition = closedLocal;
             transform.position += right * (width + 0.1f) * e;
-            if (obstacle != null && openAmount > 0.6f && obstacle.enabled) obstacle.enabled = false;   // yol acildi
+            if (obstacle != null && openAmount >= 0.999f && obstacle.enabled) obstacle.enabled = false;   // kanat duvarin icinde
         }
 
-        /// <summary>Gecitte asker ya da zombi var mi.</summary>
-        bool DoorwayOccupied()
+        /// <summary>Kanat hattinda duran birim: kanat yarisi (0,125) + NavMesh yaricapi (0,3). Kapaliyken onunde duranlar sayilmaz.</summary>
+        const float LeafClearance = 0.42f;
+
+        /// <summary>Isin kapi acikligindan (kapali kanadin yerinden) maxDist'ten once geciyor mu: acik kapiya tiklama.</summary>
+        public bool DoorwayHit(Ray ray, float maxDist) => closedBounds.IntersectRay(ray, out float d) && d < maxDist;
+
+        /// <summary>Gecitte (kanattan depth m icinde) asker ya da zombi var mi.</summary>
+        bool DoorwayOccupied(float depth)
         {
             Vector3 c = transform.parent != null ? transform.parent.TransformPoint(closedLocal) : closedLocal;
             Vector3 right = Vector3.Cross(Vector3.up, outward);
             foreach (var list in new[] { Health.Soldiers, Health.Zombies })
                 foreach (var h in list)
                 {
-                    if (!Health.Alive(h)) continue;
+                    if (!Health.Alive(h) || h.transform.position.y > closedBounds.center.y) continue;   // kapi ustundeki koprude duran sayilmaz
                     Vector3 d = h.transform.position - c; d.y = 0f;
-                    if (Mathf.Abs(Vector3.Dot(d, right)) < width * 0.5f + 0.4f && Mathf.Abs(Vector3.Dot(d, outward)) < 2.2f) return true;
+                    if (Mathf.Abs(Vector3.Dot(d, right)) < width * 0.5f + 0.4f && Mathf.Abs(Vector3.Dot(d, outward)) < depth) return true;
                 }
             return false;
         }
@@ -218,8 +229,8 @@ namespace HordeDefence.Combat
         /// <summary>Kapi kanadi alt kenari etrafinda iceri devrilir.</summary>
         IEnumerator FallGate()
         {
-            var b = cols.Length > 0 && cols[0] != null ? cols[0].bounds : new Bounds(transform.position, Vector3.one);
-            Vector3 pivot = new Vector3(transform.position.x, b.min.y, transform.position.z) - outward * 0.12f;
+            // collider burada kapali: bounds'u bos doner, alt kenar kapali kanattan okunur
+            Vector3 pivot = new Vector3(transform.position.x, closedBounds.min.y, transform.position.z) - outward * 0.12f;
             Vector3 axis = Vector3.Cross(Vector3.up, -outward);   // ust kenar iceri (-outward) gider
             float ang = 0f, vel = 0f;
             while (ang < 86f)
