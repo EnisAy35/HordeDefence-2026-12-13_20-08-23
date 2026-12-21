@@ -35,7 +35,11 @@ namespace HordeDefence.Combat
 
         public static List<Health> Of(Team t) => t == Team.Soldier ? Soldiers : t == Team.Zombie ? Zombies : Structures;
 
-        void Awake() => Hp = maxHp;
+        float prefabMax;
+        void Awake() => Hp = prefabMax = maxHp;
+
+        /// <summary>Havuza donen birim: prefab canina ve canli duruma doner (listeye OnEnable ekler; nesne kapaliyken cagir).</summary>
+        public void Revive() { IsDead = false; Hp = maxHp = prefabMax; }
 
         /// <summary>Azami cani degistirir ve doldurur (dalga zorlugu).</summary>
         public void SetMax(float hp) { maxHp = hp; if (!IsDead) Hp = hp; }
