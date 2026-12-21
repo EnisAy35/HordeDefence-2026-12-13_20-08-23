@@ -205,7 +205,7 @@ namespace HordeDefence.UI
         // ------------------------------------------------------------------ davranis
         void OnCardClick(Card c)
         {
-            if (selection == null || c.unit == null) return;
+            if (selection == null || c.unit == null || c.unit.IsDead) return;
             var kb = Keyboard.current;
             bool shift = kb != null && kb.shiftKey.isPressed;
             bool dbl = lastClicked == c && Time.unscaledTime - lastClickTime < selection.doubleClickTime;

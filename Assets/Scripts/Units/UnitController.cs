@@ -376,6 +376,13 @@ namespace HordeDefence.Units
             if (combat != null) combat.ClearTarget();
             ClearSector();
             Stacked = false; StackLead = false;
+            if (exiting)
+            {
+                // siperden cikis animasyonu: bekleyen yuruyus de iptal, ayakta durusa doner
+                exiting = false;
+                animator.ResetTrigger(ExitHash);
+                animator.CrossFadeInFixedTime("Locomotion", 0.25f, 0);
+            }
             if (agent.isOnNavMesh) agent.ResetPath();
             if (cover != null && !InCover) LeaveCover();
         }
@@ -485,7 +492,7 @@ namespace HordeDefence.Units
                 coverStuck = off.magnitude < 1.0f && agent.velocity.magnitude < 0.15f ? coverStuck + Time.deltaTime : 0f;
             }
             else coverStuck = 0f;
-            if (cover != null && !InCover && agent.isOnNavMesh && !agent.pathPending &&
+            if (cover != null && !InCover && !exiting && agent.isOnNavMesh && !agent.pathPending &&
                 (agent.remainingDistance <= agent.stoppingDistance + 0.1f || coverStuck > 0.6f))
             {
                 InCover = true;
