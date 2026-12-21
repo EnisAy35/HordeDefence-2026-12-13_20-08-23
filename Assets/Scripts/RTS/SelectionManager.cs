@@ -82,6 +82,7 @@ namespace HordeDefence.RTS
             if (mouse.rightButton.wasPressedThisFrame && selected.Count > 0 && ZombieUnderCursor(mp) is Combat.Health zt)
             {
                 // sag tik zombiye: secili askerler yalnizca ona nisan alir (olene ya da yeni emre kadar)
+                CancelWaiting();
                 foreach (var u in selected)
                 {
                     var c = u.GetComponent<UnitCombat>();
@@ -97,7 +98,7 @@ namespace HordeDefence.RTS
             }
 
             if (kb == null) return;
-            if (kb.xKey.wasPressedThisFrame) { CancelStagger(); foreach (var u in selected) u.Stop(); }
+            if (kb.xKey.wasPressedThisFrame) { CancelWaiting(); foreach (var u in selected) u.Stop(); }
 
             // ---- kontrol gruplari
             for (int i = 1; i <= 9; i++)
@@ -105,7 +106,7 @@ namespace HordeDefence.RTS
                 var key = kb[(Key)((int)Key.Digit1 + i - 1)];
                 if (!key.wasPressedThisFrame) continue;
                 if (kb.ctrlKey.isPressed) groups[i] = new List<UnitController>(selected);
-                else if (groups.TryGetValue(i, out var g)) { g.RemoveAll(u => u == null); SetSelection(g, shift); }
+                else if (groups.TryGetValue(i, out var g)) { g.RemoveAll(u => u == null || u.IsDead); if (g.Count > 0) SetSelection(g, shift); }
             }
         }
 
@@ -118,7 +119,10 @@ namespace HordeDefence.RTS
         public float stackSnapRadius = 1.0f;
 
         Dictionary<UnitController, System.Action> pending;
-        Coroutine stagger;
+        /// <summary>Sirali cikista sirasini bekleyen askerler ve emirleri; siper emriyse gidecekleri siper (baskasina verilmez).</summary>
+        readonly Dictionary<UnitController, System.Action> waiting = new Dictionary<UnitController, System.Action>();
+        readonly Dictionary<UnitController, CoverPoint> waitingCover = new Dictionary<UnitController, CoverPoint>();
+        readonly Dictionary<UnitController, CoverPoint> planned = new Dictionary<UnitController, CoverPoint>();   // son emirde dagitilan siperler
 
         /// <summary>Emir toplanirken birikir (asker basina sirali), toplama yoksa hemen uygulanir.</summary>
         void Order(UnitController u, System.Action a)
@@ -127,10 +131,17 @@ namespace HordeDefence.RTS
             pending[u] = pending.TryGetValue(u, out var prev) ? prev + a : a;
         }
 
-        void CancelStagger()
+        /// <summary>Yalnizca secililerin bekleyen emrini siler; siradaki diger askerler kendi emrine devam eder.</summary>
+        void CancelWaiting()
         {
-            if (stagger != null) StopCoroutine(stagger);
-            stagger = null;
+            foreach (var u in selected) { waiting.Remove(u); waitingCover.Remove(u); }
+        }
+
+        bool ReservedByOther(CoverPoint c)
+        {
+            foreach (var kv in waitingCover)
+                if (kv.Value == c && kv.Key != null && !kv.Key.IsDead && !selected.Contains(kv.Key)) return true;
+            return false;
         }
 
         /// <summary>
@@ -155,18 +166,25 @@ namespace HordeDefence.RTS
             if (queue.Count == 0) return;
             if (queue.Count == 1) { orders[queue[0]](); return; }
             queue.Sort((a, b) => (b.transform.position - point).sqrMagnitude.CompareTo((a.transform.position - point).sqrMagnitude));
-            stagger = StartCoroutine(Staggered(queue, orders));
+            foreach (var u in queue)
+            {
+                waiting[u] = orders[u];
+                if (planned.TryGetValue(u, out var c)) waitingCover[u] = c;
+            }
+            StartCoroutine(Staggered(queue, orders));
         }
 
         System.Collections.IEnumerator Staggered(List<UnitController> queue, Dictionary<UnitController, System.Action> orders)
         {
+            // bu siradaki emri hala bekliyor mu (yeni emir ya da X almadiysa)
+            bool Waits(UnitController u) => u != null && !u.IsDead && waiting.TryGetValue(u, out var a) && a == orders[u];
             for (int i = 0; i < queue.Count; i++)
             {
                 var u = queue[i];
-                if (u == null || u.IsDead) continue;
+                if (!Waits(u)) continue;
                 UnitController next = null;
                 for (int j = i + 1; j < queue.Count && next == null; j++)
-                    if (queue[j] != null && !queue[j].IsDead) next = queue[j];
+                    if (Waits(queue[j])) next = queue[j];
                 var wh = u.GetComponent<WeaponHolder>();
                 if (next != null && wh != null && wh.enabled &&
                     Vector3.Distance(u.transform.position, next.transform.position) <= tapRange)
@@ -175,10 +193,9 @@ namespace HordeDefence.RTS
                     // el omza degdigi an cikis baslar (vurus ayni zamanda 'git' isareti)
                     yield return new WaitForSeconds(wh.tapDuration * 0.6f);
                 }
-                if (u != null && !u.IsDead) orders[u]();
+                if (Waits(u)) { waiting.Remove(u); waitingCover.Remove(u); orders[u](); }
                 if (i < queue.Count - 1) yield return new WaitForSeconds(staggerGap);
             }
-            stagger = null;
         }
 
         // ================= duvar dibi dizilme (stack) =================
@@ -281,6 +298,12 @@ namespace HordeDefence.RTS
 
         void SetSelection(List<UnitController> units, bool additive)
         {
+            // olu asker secilemez; yalniz olu istendiyse mevcut secim bozulmaz
+            if (units != null && units.Count > 0)
+            {
+                units = units.FindAll(u => u != null && !u.IsDead);
+                if (units.Count == 0) return;
+            }
             if (!additive)
             {
                 foreach (var u in selected) if (u != null) u.SetSelected(false);
@@ -295,7 +318,7 @@ namespace HordeDefence.RTS
         /// <summary>Tek askeri secime ekler/cikarir (UI kartina Shift+tik).</summary>
         public void Toggle(UnitController u)
         {
-            if (u == null) return;
+            if (u == null || u.IsDead) return;
             if (selected.Remove(u)) u.SetSelected(false);
             else { selected.Add(u); u.SetSelected(true); }
             SelectionChanged?.Invoke();
@@ -311,9 +334,10 @@ namespace HordeDefence.RTS
 
         void IssueMove(Vector3 point, bool run)
         {
-            selected.RemoveAll(u => u == null);
+            selected.RemoveAll(u => u == null || u.IsDead);
             if (selected.Count == 0) return;
-            CancelStagger();
+            CancelWaiting();
+            planned.Clear();
             pending = new Dictionary<UnitController, System.Action>();
             // duvar dibine tik: dizilme (kose siperinden once gelir); degilse siper
             var rest = StackLine.Near(point, stackSnapRadius) != null
@@ -333,7 +357,7 @@ namespace HordeDefence.RTS
         {
             var plan = new List<(UnitController, CoverPoint)>();
             rest = new List<UnitController>(selected);
-            bool Usable(CoverPoint c) => c.IsFree || selected.Contains(c.occupant);
+            bool Usable(CoverPoint c) => (c.IsFree || selected.Contains(c.occupant)) && !ReservedByOther(c);
             CoverPoint anchor = null; float best = coverSnapRadius * coverSnapRadius;
             foreach (var c in CoverPoint.All)
             {
@@ -367,7 +391,7 @@ namespace HordeDefence.RTS
         List<UnitController> AssignCover(Vector3 point, bool run)
         {
             var plan = PlanCover(point, out var rest);
-            foreach (var (u, c) in plan) { var uu = u; var cc = c; Order(uu, () => uu.TakeCover(cc, run)); }
+            foreach (var (u, c) in plan) { var uu = u; var cc = c; planned[uu] = cc; Order(uu, () => uu.TakeCover(cc, run)); }
             CoverSectors(plan, run);
             HidePreview();
             return rest;
