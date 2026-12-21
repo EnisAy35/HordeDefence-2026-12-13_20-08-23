@@ -222,13 +222,15 @@ namespace HordeDefence.RTS
             return true;
         }
 
-        /// <summary>Kapiya tik: ac/kapat.</summary>
+        /// <summary>Kapiya tik: ac/kapat. Acik kapinin kanadi duvarin icinde: kapi acikligina tik (birim secmiyorsa) sayilir.</summary>
         bool ClickGate(Vector2 mp)
         {
-            if (!Physics.Raycast(cam.ScreenPointToRay(mp), out var hit, 1000f, ~0, QueryTriggerInteraction.Ignore)) return false;
-            var st = hit.collider.GetComponentInParent<Combat.Structure>();
-            if (st == null || st.kind != Combat.StructureKind.Gate || !st.Alive) return false;
-            st.ToggleOpen();
+            var gate = Combat.Structure.LiveGate;
+            var ray = cam.ScreenPointToRay(mp);
+            if (gate == null || !Physics.Raycast(ray, out var hit, 1000f, ~0, QueryTriggerInteraction.Ignore)) return false;
+            if (hit.collider.GetComponentInParent<Combat.Structure>() != gate &&
+                !(gate.IsOpen && gate.DoorwayHit(ray, hit.distance) && UnitUnderCursor(mp) == null)) return false;
+            gate.ToggleOpen();
             return true;
         }
 
