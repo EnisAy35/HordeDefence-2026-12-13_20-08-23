@@ -42,7 +42,24 @@ namespace HordeDefence.Combat
             gore = GetComponent<ZombieGore>();
             smr = GetComponentInChildren<SkinnedMeshRenderer>();
             health.Died += OnDied;
-            lastPos = transform.position;
+        }
+
+        void OnEnable() { lastPos = transform.position; moveVel = Vector3.zero; }
+
+        /// <summary>Havuza donus: olumde eklenen govde, eklem ve collider'lar kalkar, Animator geri acilir.</summary>
+        public void ResetBody()
+        {
+            foreach (var rb in bodies)
+            {
+                if (rb == null) continue;
+                foreach (var j in rb.GetComponents<CharacterJoint>()) Destroy(j);   // Rigidbody'den once
+                foreach (var c in rb.GetComponents<Collider>()) Destroy(c);
+                Destroy(rb);
+            }
+            bodies.Clear(); byBone.Clear();
+            pending = active = false;
+            if (animator != null) animator.enabled = true;
+            if (smr != null) smr.updateWhenOffscreen = false;
         }
 
         void OnDestroy() { if (health != null) health.Died -= OnDied; }

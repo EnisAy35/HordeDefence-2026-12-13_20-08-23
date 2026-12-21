@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using HordeDefence.Units;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.InputSystem;
@@ -5,7 +7,8 @@ using UnityEngine.InputSystem;
 namespace HordeDefence.Combat
 {
     /// <summary>
-    /// Test yardimcisi: Z tusu imlecin altindaki zemine rastgele bir zombi koyar (dalga sistemi gelene kadar).
+    /// Test yardimcisi: Z tusu imlecin altindaki zemine rastgele bir zombi koyar.
+    /// Spawn: butun dogumlarin (dalga, Z, test kapisi) ortak yolu; cesedi silinen zombiler havuzdan yeniden cikar.
     /// </summary>
     public class ZombieSpawner : MonoBehaviour
     {
@@ -26,9 +29,30 @@ namespace HordeDefence.Combat
 
         public static GameObject Spawn(GameObject prefab, Vector3 at, float yaw)
         {
-            var z = Instantiate(prefab, at, Quaternion.Euler(0f, yaw, 0f));
+            var rot = Quaternion.Euler(0f, yaw, 0f);
+            if (Pool.TryGetValue(prefab, out var free))
+                while (free.Count > 0)
+                {
+                    var old = free.Pop();
+                    if (old == null) continue;   // sahne yeniden yuklendi
+                    old.Respawn(at, rot);
+                    return old.gameObject;
+                }
+            var z = Instantiate(prefab, at, rot);
             z.name = prefab.name;
+            if (z.TryGetComponent<ZombieAI>(out var ai)) ai.Prefab = prefab;
             return z;
+        }
+
+        static readonly Dictionary<GameObject, Stack<ZombieAI>> Pool = new Dictionary<GameObject, Stack<ZombieAI>>();
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => Pool.Clear();
+
+        /// <summary>Cesedi kalkan, sifirlanmis zombi (ZombieAI.Release cagirir).</summary>
+        public static void Return(ZombieAI z)
+        {
+            if (!Pool.TryGetValue(z.Prefab, out var free)) Pool[z.Prefab] = free = new Stack<ZombieAI>();
+            free.Push(z);
         }
     }
 }

@@ -177,7 +177,9 @@ namespace HordeDefence.Combat
             if (h != null)
             {
                 h.SetMax(h.maxHp * (1f + hpPerWave * (wave - 1)));
-                h.Died += _ => Kills++;
+                // olumde aboneligi birakir: havuzdan tekrar cikan zombi iki kez sayilmaz
+                void OnKill(GameObject _) { h.Died -= OnKill; Kills++; }
+                h.Died += OnKill;
                 alive.Add(h);
             }
             if (ai != null)

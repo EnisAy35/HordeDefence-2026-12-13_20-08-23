@@ -388,3 +388,4 @@ LOD Group ve uzak birimlerde düşük güncelleme sıklığı.
 | 2026-12-18 | Uzuv kopma oranları artırıldı; zombi ölümleri ölçülü ragdoll ile (`ZombieRagdoll`, ölüm anında kurulur, durunca donar) |
 | 2026-12-18 | Zombi koşu kişiliği (`ZombieGait`): tempo, zikzak, eğilme, yalpalama, kafa seğirmesi, uzanan kollar, tökezleme; ek Mixamo koşu klipleri otomatik dağıtılır. Kan izleri yalnız sabit yüzeylere (havada kalan leke hatası) |
 | 2026-12-21 | Kapı düzeltmeleri: köprüdeki asker kapanmayı engellemez; yarı açık kapı geçittekini ezmez, geri açılır; açık kapı açıklığa tıklayınca kapanır; kırılan kanat havada kalmayıp yere devrilir; NavMesh geçişi kanatla eş zamanlı |
+| 2026-12-21 | Zombi havuzu: dalga, Z tuşu ve test kapısı aynı `ZombieSpawner.Spawn` yolundan doğurur; ceset süresi dolan zombi sıfırlanıp yeniden kullanılır |

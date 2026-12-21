@@ -56,7 +56,7 @@ namespace HordeDefence.Units
                 uaL = animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
                 uaR = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
             }
-            Roll();
+            Begin();
         }
 
         void OnDestroy() { if (health != null) health.Damaged -= OnDamaged; }
@@ -81,17 +81,17 @@ namespace HordeDefence.Units
             runStyle = runClipSpeeds != null && runClipSpeeds.Length > 1 ? Random.Range(0, runClipSpeeds.Length) : 0;
         }
 
-        bool speedSet;
-
-        void Start()
+        /// <summary>Yeni hayat (dogum ya da havuzdan cikis): yeni kisilik, prefab hizi (SetSpeed sonradan degistirebilir).</summary>
+        public void Begin()
         {
-            if (!speedSet) baseSpeed = agent.speed * tempo;   // SetSpeed hic cagrilmadiysa prefab hizi
-            agent.speed = baseSpeed;
+            Roll();
+            weight = stumbleT = nextTwitch = twitchYaw = twitchPitch = 0f;
+            OnSpeedChanged(GetComponent<ZombieAI>() is ZombieAI ai ? ai.moveSpeed : agent.speed);
             if (animator != null) animator.SetFloat(RunStyleHash, runStyle);
         }
 
         /// <summary>Hiz disaridan degisirse (SetSpeed) kisilik temposu yeniden uygulanir.</summary>
-        public void OnSpeedChanged(float s) { speedSet = true; baseSpeed = s * tempo; if (agent != null) agent.speed = baseSpeed; }
+        public void OnSpeedChanged(float s) { baseSpeed = s * tempo; if (agent != null) agent.speed = baseSpeed; }
 
         void OnDamaged(float amount, GameObject src, Vector3 p)
         {

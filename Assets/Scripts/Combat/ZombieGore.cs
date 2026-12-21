@@ -44,6 +44,7 @@ namespace HordeDefence.Combat
         readonly bool[] zoneGone = new bool[6];
         GoreZone lastZone; Vector3 lastDir = Vector3.forward; float lastDamage;
         readonly List<Transform> collapsed = new List<Transform>();
+        readonly List<GameObject> stumps = new List<GameObject>();   // kemiklere takilan et kapagi + kan fiskirmasi
 
         // aktif parca/gol siniri (performans)
         static readonly Queue<GameObject> Pieces = new Queue<GameObject>();
@@ -63,6 +64,17 @@ namespace HordeDefence.Combat
             smr = GetComponentInChildren<SkinnedMeshRenderer>();
             health.Damaged += OnDamaged;
             health.Died += OnDied;
+        }
+
+        /// <summary>Havuza donus: butun uzuvlar yerinde (kemik olceklerini ZombieAI dogus pozuyla geri yazar).</summary>
+        public void ResetBody()
+        {
+            System.Array.Clear(zoneDamage, 0, zoneDamage.Length);
+            System.Array.Clear(zoneGone, 0, zoneGone.Length);
+            lastZone = GoreZone.Torso; lastDir = Vector3.forward; lastDamage = 0f;
+            collapsed.Clear();
+            foreach (var s in stumps) if (s != null) Destroy(s);
+            stumps.Clear();
         }
 
         Transform B(HumanBodyBones b) => animator != null && animator.isHuman ? animator.GetBoneTransform(b) : null;
@@ -358,12 +370,14 @@ namespace HordeDefence.Combat
             if (fleshMaterial != null)
             {
                 var cap = MakeCap(root.name.Contains("head") ? 0.13f : 0.1f);
+                stumps.Add(cap);
                 cap.transform.SetParent(parent, true);
                 cap.transform.position = root.position;
                 cap.transform.rotation = Quaternion.LookRotation(root.position - parent.position);
             }
             if (bloodMaterial == null) return;
             var go = new GameObject("BloodSpurt");
+            stumps.Add(go);
             go.transform.SetParent(parent, false);
             go.transform.position = root.position;
             Vector3 outDir = root.position - parent.position;

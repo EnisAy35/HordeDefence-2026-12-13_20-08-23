@@ -10,7 +10,7 @@ namespace HordeDefence.Units
     ///   1) kapinin disindaysa ve kapi kapaliysa: disaridaki yakin asker, yoksa KAPI (kanat boyunca dagilip dover)
     ///   2) kapi kirildiysa / aciksa / icerideyse: en yakin asker
     ///   3) asker yoksa: en yakin us yapisi (kontrol merkezi, ana us kamyonu)
-    /// Olunce yere yigilir, bir sure sonra silinir.
+    /// Olunce yere yigilir, bir sure sonra havuza doner (ZombieSpawner; sahneye elle konan zombi silinir).
     /// Animator: Speed (float), Attack/Hit (trigger), Dead (bool), DeathIdx (int).
     /// </summary>
     [RequireComponent(typeof(NavMeshAgent), typeof(Health))]
@@ -56,6 +56,13 @@ namespace HordeDefence.Units
         float attackStart;
         Vector3 lastDest;
 
+        /// <summary>Havuz anahtari (ZombieSpawner doldurur); bossa ceset silinir.</summary>
+        public GameObject Prefab { get; set; }
+        float prefabSpeed;
+        Collider[] cols;
+        // dogustaki kemik pozu: ragdoll konumlari, gore olcekleri bozar; Animator bunlarin hepsini yazmaz
+        Transform[] bones; Vector3[] bonePos, boneScale; Quaternion[] boneRot;
+
         void Awake()
         {
             agent = GetComponent<NavMeshAgent>();
@@ -64,10 +71,53 @@ namespace HordeDefence.Units
             health.team = Team.Zombie;
             health.Damaged += OnDamaged;
             health.Died += OnDied;
-            agent.speed = moveSpeed;
+            prefabSpeed = moveSpeed;
+            cols = GetComponentsInChildren<Collider>();
+            bones = System.Array.FindAll(GetComponentsInChildren<Transform>(), t => t != transform);
+            bonePos = System.Array.ConvertAll(bones, t => t.localPosition);
+            boneRot = System.Array.ConvertAll(bones, t => t.localRotation);
+            boneScale = System.Array.ConvertAll(bones, t => t.localScale);
+            Begin();
+        }
+
+        /// <summary>Yeni hayat (dogum ya da havuzdan cikis).</summary>
+        void Begin()
+        {
+            agent.speed = moveSpeed = prefabSpeed;
+            Target = null; TargetStructure = null; Aggro = false;
+            attacking = struck = false;
+            repathTimer = cooldown = flinchTimer = animSpeed = spotTimer = shoveT = 0f;
+            lastDest = Vector3.zero;
             thinkTimer = Random.Range(0f, 0.3f);
             spread = Random.Range(-1f, 1f);
             if (animator != null) animator.SetFloat("Cycle", Random.value);   // ayni anda ayni pozda durmasinlar
+        }
+
+        /// <summary>Ceset suresi doldu: kapanir, her sey dogus haline doner, havuza girer.</summary>
+        void Release()
+        {
+            gameObject.SetActive(false);   // coroutine'ler durur, Animator sifirlanir
+            health.Revive();
+            if (TryGetComponent<ZombieGore>(out var gore)) gore.ResetBody();
+            if (TryGetComponent<ZombieRagdoll>(out var ragdoll)) ragdoll.ResetBody();
+            for (int i = 0; i < bones.Length; i++)
+            {
+                bones[i].SetLocalPositionAndRotation(bonePos[i], boneRot[i]);
+                bones[i].localScale = boneScale[i];
+            }
+            foreach (var c in cols) c.enabled = true;
+            agent.enabled = true;
+            enabled = true;
+            ZombieSpawner.Return(this);
+        }
+
+        /// <summary>Havuzdan cikis: yeni dogmus gibi.</summary>
+        public void Respawn(Vector3 at, Quaternion rot)
+        {
+            transform.SetPositionAndRotation(at, rot);
+            gameObject.SetActive(true);
+            Begin();
+            if (TryGetComponent<ZombieGait>(out var gait)) gait.Begin();
         }
 
         /// <summary>Hemen saldiriya gecer: en yakin askere (uzakta olsa da) yonelir.</summary>
@@ -143,7 +193,8 @@ namespace HordeDefence.Units
                 animator.SetInteger(DeathIdxHash, idx);
                 animator.SetBool(DeadHash, true);
             }
-            Destroy(gameObject, corpseTime);
+            if (Prefab != null) Invoke(nameof(Release), corpseTime);
+            else Destroy(gameObject, corpseTime);
             enabled = false;   // Update durur; TurnTo coroutine MonoBehaviour kapaliyken de surer
         }
 
