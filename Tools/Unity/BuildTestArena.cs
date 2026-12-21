@@ -579,7 +579,7 @@ public static class BuildTestArena
             j.transform.rotation = Quaternion.Euler(0, R(-12, 12), 0);
             // duvar onu ileri mevzi: bariyerin arkasi (kapi acilinca disari cikilir)
             var jc = Cover(covers, j.transform.position + j.transform.forward * 0.75f - Vector3.up * 0.45f, CoverHeight.Low, 180f + j.transform.eulerAngles.y);
-            jc.name = "Cover_Forward"; jc.kneelFire = true;
+            jc.name = "Cover_Forward";
         }
         // ussun icinde ikinci hat: kum torbasi mevzileri + kapi arkasi siper
         // Kose siperleri: kapi gecidinin ic koseleri; asker duvar koseninin arkasindan gecide dogru egilip bakar
@@ -1411,7 +1411,7 @@ public static class BuildTestArena
                 b.transform.rotation = Quaternion.LookRotation(dir);
             }
         for (int i = -1; i <= 1; i++)
-            Cover(covers, c + new Vector3(i * 0.85f, 0, -(r - 0.6f) + Mathf.Abs(i) * 0.25f), CoverHeight.Low).kneelFire = true;
+            Cover(covers, c + new Vector3(i * 0.85f, 0, -(r - 0.6f) + Mathf.Abs(i) * 0.25f), CoverHeight.Low);
     }
 
     static void SandbagLine(Transform p, Transform covers, Vector3 c, float length, Material sand)
@@ -1421,7 +1421,7 @@ public static class BuildTestArena
             for (float x = -length / 2; x <= length / 2; x += 0.62f)
                 Box("Sandbag", line, c + new Vector3(x + (row % 2) * 0.31f, 0.14f + row * 0.26f, 0), new Vector3(0.58f, 0.26f, 0.38f), sand);
         for (float x = -length / 2 + 0.6f; x <= length / 2 - 0.5f; x += 1.2f)
-            Cover(covers, c + new Vector3(x, 0, 0.6f), CoverHeight.Low).kneelFire = true;
+            Cover(covers, c + new Vector3(x, 0, 0.6f), CoverHeight.Low);
     }
 
     static void NotWalkable(Transform t)

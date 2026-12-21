@@ -270,9 +270,9 @@ namespace HordeDefence.Units
             if (WallPose) { aim = 0f; return; }   // duvara yaslanmis (asker ya da hayalet): silah gogus onunde
             if (unit == null) return;                                   // hayalet: sabit nisan
             bool moving = unit.Speed > 0.3f;
-            if (unit.InCover && unit.Cover != null && unit.Cover.height == Combat.CoverHeight.High && Mathf.Abs(unit.PeekLean) < 0.5f)
+            if (unit.InCover && unit.Cover != null && !unit.Cover.IsLow && Mathf.Abs(unit.PeekLean) < 0.5f)
             { tPitch = 35f; amp = 15f; speed = scanSpeedIdle; }        // mazgal disi arkasi: bekleme, namlu asagi
-            else if (unit.InCover && unit.Cover != null && unit.Cover.height == Combat.CoverHeight.High)
+            else if (unit.InCover && unit.Cover != null && !unit.Cover.IsLow)
             { tPitch = pitchCover; amp = 20f; speed = scanSpeedCover; } // yandan bakiyor: nisanli kolacan
             else if (unit.InCover && !unit.PoppedUp) { aim = 0f; }      // alcak siperin arkasinda comelmis saklaniyor
             else if (unit.InCover) { tPitch = pitchCover; amp = scanCover; speed = scanSpeedCover; }
@@ -358,6 +358,7 @@ namespace HordeDefence.Units
                 animator.SetIKPosition(AvatarIKGoal.LeftFoot, lp + feetShift); animator.SetIKRotation(AvatarIKGoal.LeftFoot, lr);
                 animator.SetIKPosition(AvatarIKGoal.RightFoot, rp + feetShift); animator.SetIKRotation(AvatarIKGoal.RightFoot, rr);
             }
+            ApplyCoverShift();
             GroundProbe();
             Vector3 body = animator.bodyPosition;
 
@@ -410,6 +411,7 @@ namespace HordeDefence.Units
             ReloadWeaponPose(body, root, ref wPos, ref wRot);
             JabPose(look, ref wPos, ref wRot);
             weapon.SetPositionAndRotation(wPos, wRot);
+            MeasureGunLift();
 
             // govde one egilir, bas nisangaha (yanak dipcige) egilir
             Vector3 head = body + root * new Vector3(0f, 0.62f, 0f);
@@ -426,6 +428,44 @@ namespace HordeDefence.Units
             Hint(AvatarIKHint.LeftElbow, body + hintBasis * Vector3.Lerp(leftElbowHint, leftElbowAim, aimBlend));
             ReloadHands(body, root);
             ApplyTap(root);
+        }
+
+        // ---- siper boyuna gore dikelme / alcalma: ayaklar yerinde, kalca iner kalkar (dizler IK ile bukulur)
+        float coverShift, coverShiftVel, gunLift;
+        /// <summary>Hayalet icin sabit kayma (asker kendi siperinden okur).</summary>
+        [System.NonSerialized] public float ghostShift;
+
+        bool AimsOverCover => unit != null && unit.InCover && unit.Cover != null && unit.Cover.IsLow && unit.PoppedUp && !unit.Exiting;
+
+        /// <summary>
+        /// Silah boyu ve tutusu silahtan silaha degisir (M249 daha alcak ve uzun): namlu hatti siperin ustune degiyorsa
+        /// asker gerektigi kadar daha dikelir; bol pay varsa geri alcalir.
+        /// </summary>
+        void MeasureGunLift()
+        {
+            if (!AimsOverCover || leanBlend > 0.05f || muzzle == null || butt == null || aimBlend < 0.9f) return;
+            var c = unit.Cover;
+            float need = c.transform.position.y + c.Top + 0.06f;
+            Vector3 a = Vector3.Lerp(butt.position, muzzle.position, 0.35f);   // sarjorun onu: siperin ustune gelen kisim
+            float gap = Mathf.Min(a.y, muzzle.position.y) - need;
+            if (gap < 0f || gap > 0.03f) gunLift = Mathf.Clamp(gunLift - (gap < 0f ? gap : gap - 0.03f) * Mathf.Min(1f, Time.deltaTime * 4f), 0f, 0.15f);
+        }
+
+        void ApplyCoverShift()
+        {
+            bool over = AimsOverCover;
+            if (!over) gunLift = 0f;
+            float want = unit == null ? ghostShift : over ? unit.Cover.AimShift + gunLift : 0f;
+            coverShift = unit == null ? want : Mathf.SmoothDamp(coverShift, want, ref coverShiftVel, 0.2f);
+            if (Mathf.Abs(coverShift) < 0.001f) return;
+            float w = Mathf.Clamp01(Mathf.Abs(coverShift) / 0.05f);
+            foreach (var g in new[] { AvatarIKGoal.LeftFoot, AvatarIKGoal.RightFoot })
+            {
+                var p = animator.GetIKPosition(g); var r = animator.GetIKRotation(g);
+                animator.SetIKPositionWeight(g, w); animator.SetIKRotationWeight(g, w);
+                animator.SetIKPosition(g, p); animator.SetIKRotation(g, r);
+            }
+            animator.bodyPosition += Vector3.up * coverShift;
         }
 
         // ---- omuz vurma (tap): sol el kisa bir an ondeki arkadasin omzuna

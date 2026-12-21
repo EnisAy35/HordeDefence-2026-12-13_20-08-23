@@ -191,13 +191,13 @@ namespace HordeDefence.Units
         {
             if (!Health.Alive(h)) return false;
             Vector3 p = c.transform.position, aim = h.AimPoint;
-            if (Health.LineOfSight(p + Vector3.up * (c.height == CoverHeight.Low ? 1.45f : 1.55f), aim, transform, h.transform)) return true;
+            if (Health.LineOfSight(p + Vector3.up * (c.IsLow ? 1.45f : 1.55f), aim, transform, h.transform)) return true;
             Vector3 to = aim - p; to.y = 0f;
             if (aim.y > p.y - 1.5f || to.sqrMagnitude < 0.01f || Vector3.Dot(c.Facing, to.normalized) <= 0.25f) return false;
             return Health.LineOfSight(p + c.Facing * 1.05f + Vector3.up * 1.3f, aim, transform, h.transform);
         }
 
-        Vector3 Eye => transform.position + Vector3.up * (unit.InCover && unit.Cover != null && unit.Cover.height == CoverHeight.Low ? 1.45f : 1.55f);
+        Vector3 Eye => transform.position + Vector3.up * (unit.InCover && unit.Cover != null && unit.Cover.IsLow ? 1.45f : 1.55f);
 
         void Update()
         {

@@ -85,6 +85,7 @@ Teknik: NavMeshAgent (AI Navigation) + Humanoid Animator blend tree (Quaternius 
 - **Önizleme:** Fareyle siperin üstünde gezinirken soluk hayaletler (alfa 0,2), sağ tıktan sonra hedefte hayalet (alfa 0,38) görünür. Hayalet asker yerine varınca ya da seçim bırakılınca kaybolur.
 - **Varış:** Asker siperin `Facing` yönüne (zombi tarafı) döner ve "Siperde" durumuna geçer.
 - **Siperde duruş (CQB):** Alçak siperde ayakta nişan alıp namluyla sağı solu kolaçan eder. Yüksek siperde (mazgal dişinin arkasında) namlu aşağıda (low ready) bekler. Çömelme klibi ateş altı için saklı.
+- **Duruşu siper belirler (otomatik):** Siper emri verilince önündeki engelin boyu, arkasındaki zemin ve kenarları ölçülür. Asker silahını siperin üstünden çıkarabildiği en alçak duruşu seçer: diz çök → dizde biraz dikel (kum torbası, 0,78 m) → ayakta dizlerini kır (beton bariyer, 0,9 m) → tam ayakta (en fazla ~1,3 m). Daha yüksekse yandan bakar; yanı da kapalıysa çatışmada yakındaki uygun bir sipere geçer. Önü uçurumsa (sur üstü) aşağıyı görmek için ayakta durur. Son ayar gerçek silaha göre yapılır (M249 daha alçak durduğundan asker biraz daha dikelir).
 - **Alçak siper (kum torbası, parapet arası):** Asker arkasında çömelip saklanır; ara ara doğrulup siperin üstünden nişan alır, sonra yine çömelir.
 - **Köşe siperi:** Asker çömelerek bekler, çömelik halde köşeden eğilip nişan alır.
 - **Hayalet:** Askerin siperdeki bekleme duruşunu (çömelik ya da ayakta) gösterir.
@@ -389,3 +390,4 @@ LOD Group ve uzak birimlerde düşük güncelleme sıklığı.
 | 2026-12-18 | Zombi koşu kişiliği (`ZombieGait`): tempo, zikzak, eğilme, yalpalama, kafa seğirmesi, uzanan kollar, tökezleme; ek Mixamo koşu klipleri otomatik dağıtılır. Kan izleri yalnız sabit yüzeylere (havada kalan leke hatası) |
 | 2026-12-21 | Kapı düzeltmeleri: köprüdeki asker kapanmayı engellemez; yarı açık kapı geçittekini ezmez, geri açılır; açık kapı açıklığa tıklayınca kapanır; kırılan kanat havada kalmayıp yere devrilir; NavMesh geçişi kanatla eş zamanlı |
 | 2026-12-21 | Zombi havuzu: dalga, Z tuşu ve test kapısı aynı `ZombieSpawner.Spawn` yolundan doğurur; ceset süresi dolan zombi sıfırlanıp yeniden kullanılır |
+| 2026-12-21 | Siper duruşu otomatik: `CoverPoint` engelin boyunu ve kenarlarını oyunda ölçer; asker diz çökme, dikelme, dizleri kırma, ayakta durma ya da yandan bakma arasından silahı siperin üstünde/yanında tutan en alçak duruşu seçer. Elle verilen `kneelFire` kaldırıldı |
