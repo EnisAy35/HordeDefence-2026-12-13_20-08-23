@@ -181,21 +181,10 @@ namespace HordeDefence.Units
 
         /// <summary>
         /// Gorulemeyen tehdit: kilitli hedef 3 s'dir gorulmuyorsa o; hedef yoksa menzildeki gorulmeyen en yakin zombi
-        /// (3 s boyunca). Siperdeki asker onu gorebilecegi sipere kayar.
+        /// (3 s boyunca). Yalniz bilgi: asker bunun icin siperini birakmaz.
         /// </summary>
         public Health HiddenThreat => TargetUnseen ? Target : (Target == null && hiddenTime >= 3f && Health.Alive(hidden) ? hidden : null);
         Health hidden; float hiddenTime;
-
-        /// <summary>Verilen siper noktasina gecsem hedefi (ayakta ya da sur dibine sarkarak) gorur muyum.</summary>
-        public bool CouldSeeFrom(CoverPoint c, Health h)
-        {
-            if (!Health.Alive(h)) return false;
-            Vector3 p = c.transform.position, aim = h.AimPoint;
-            if (Health.LineOfSight(p + Vector3.up * (c.IsLow ? 1.45f : 1.55f), aim, transform, h.transform)) return true;
-            Vector3 to = aim - p; to.y = 0f;
-            if (aim.y > p.y - 1.5f || to.sqrMagnitude < 0.01f || Vector3.Dot(c.Facing, to.normalized) <= 0.25f) return false;
-            return Health.LineOfSight(p + c.Facing * 1.05f + Vector3.up * 1.3f, aim, transform, h.transform);
-        }
 
         Vector3 Eye => transform.position + Vector3.up * (unit.InCover && unit.Cover != null && unit.Cover.IsLow ? 1.45f : 1.55f);
 

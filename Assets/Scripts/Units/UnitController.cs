@@ -124,67 +124,6 @@ namespace HordeDefence.Units
             return want > 0f && Room(side) >= Mathf.Max(0.25f, want * 0.7f);
         }
 
-        float blockedTime;
-
-        /// <summary>
-        /// Mazgal disi arkasinda catisma varken iki yandan da bakamiyorsa (yandaki mazgal araliginda arkadas var)
-        /// 1.5 s sonra yakindaki bos ve ates edilebilir bir siper noktasina (bos mazgal araligi vb.) gecer.
-        /// </summary>
-        /// Hedef 3 s'dir hic gorulmuyorsa (sur dibinde, yandan acida) 12 m icinde onu gorebilecegi bos sipere kayar.
-        bool RelocateIfBlocked()
-        {
-            if (combat == null || Exiting) { blockedTime = 0f; return false; }
-            var threat = combat.Forced ? null : combat.HiddenThreat;
-            bool unseen = threat != null;
-            bool peekBlocked = !cover.IsLow && (combat.Target != null || combat.InContact) && !Usable(-1) && !Usable(1);
-            if (!unseen && !peekBlocked) { blockedTime = 0f; return false; }
-            blockedTime += Time.deltaTime;
-            if (blockedTime < 1.5f) return false;
-            blockedTime = 0f;
-            float range = unseen ? 12f : 4f;
-            CoverPoint best = null; float bd = range * range;
-            foreach (var c in CoverPoint.All)
-            {
-                if (c == cover || !c.IsFree || Mathf.Abs(c.transform.position.y - cover.transform.position.y) > 0.6f) continue;
-                if (Vector3.Dot(c.Facing, cover.Facing) < 0.9f) continue;
-                float d = (c.transform.position - transform.position).sqrMagnitude;
-                if (d >= bd || !CanFireFrom(c)) continue;
-                if (unseen && !combat.CouldSeeFrom(c, threat)) continue;
-                best = c; bd = d;
-            }
-            if (best == null) return false;
-            TakeCover(best, false);
-            return true;
-        }
-
-        /// <summary>Siper noktasindan (alcak: ustunden, yuksek: bos bir yanindan) diger askerlere carpmadan ates edilebilir mi.</summary>
-        bool CanFireFrom(CoverPoint c)
-        {
-            if (c.IsLow) return FreeSpot(c.transform.position);
-            for (int s = -1; s <= 1; s += 2)
-            {
-                float peek = s > 0 ? c.PeekRight : c.PeekLeft;
-                if (peek > 0f && FreeSpot(c.transform.position + c.transform.right * (s * peek))) return true;
-            }
-            return false;
-        }
-
-        bool FreeSpot(Vector3 p)
-        {
-            foreach (var u in All)
-            {
-                if (u == this || u.IsDead || !u.isActiveAndEnabled) continue;
-                foreach (var q in new[] { u.transform.position, u.InCover ? u.PeekTarget : u.transform.position })
-                {
-                    Vector3 d = q - p;
-                    if (Mathf.Abs(d.y) > 1f) continue;
-                    d.y = 0f;
-                    if (d.magnitude < BodyGap) return false;
-                }
-            }
-            return true;
-        }
-
         int PickSide()
         {
             bool l = Usable(-1), rr = Usable(1);
@@ -646,7 +585,6 @@ namespace HordeDefence.Units
             {
                 // alcak siper: comelmis saklan, ara ara dogrulup ustunden nisan al
                 PeekLean = 0f;
-                if (RelocateIfBlocked()) return;
                 peekTimer -= Time.deltaTime;
                 if (!PoppedUp && combat != null && combat.LeanOver) peekTimer = 0f;   // sur dibine sarkarken saklanmaz
                 if (PoppedUp && combat != null && combat.LeanOver) peekTimer = Mathf.Max(peekTimer, 1f);
@@ -662,13 +600,13 @@ namespace HordeDefence.Units
             }
             if (!cover.CanPeek)
             {
-                // ne ustunden ne yanindan ates edilebiliyor: catisma varsa ates edilebilir bir sipere gecer
+                // ne ustunden ne yanindan ates edilebiliyor: oyuncunun koydugu yerde bekler (kendiliginden siper degistirmez)
                 PeekLean = 0f;
-                if (!RelocateIfBlocked()) SetWall(true);
+                SetWall(true);
                 return;
             }
-            if (peekSide == 0 && RelocateIfBlocked()) return;
             peekTimer -= Time.deltaTime;
+            if (peekSide != 0 && combat != null && combat.LeanOver) peekTimer = Mathf.Max(peekTimer, 1f);   // sur dibine sarkarken saklanmaz
             if (peekTimer <= 0f)
             {
                 if (peekSide == 0)

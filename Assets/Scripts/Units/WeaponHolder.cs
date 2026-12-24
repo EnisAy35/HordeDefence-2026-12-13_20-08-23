@@ -101,7 +101,9 @@ namespace HordeDefence.Units
         public Vector3 LeanEdge => edgePoint;
         public bool LeanEdgeOk => edgeOk;
         /// <summary>Bu siperde sarkma denendi ve parapet bulunamadi (ornek: mazgal disi onu).</summary>
-        public bool LeanBlocked => unit != null && unit.InCover && edgeCover == unit.Cover && !edgeOk;
+        /// Asker yana, mazgal araligina kayinca olcum gecersizdir: yeniden denenir.
+        public bool LeanBlocked => unit != null && unit.InCover && edgeCover == unit.Cover && !edgeOk
+            && (transform.position - edgeFrom).sqrMagnitude < 0.25f * 0.25f;
 
         /// <summary>Onumdeki parapetin arka yuzunu, ust yuzunu ve dis kenarini olcer (siper basina bir kez).
         /// Tam onu mazgal disiyse siperin bakma tarafindaki bosluk denenir.</summary>
