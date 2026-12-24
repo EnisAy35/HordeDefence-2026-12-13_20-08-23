@@ -85,7 +85,7 @@ Teknik: NavMeshAgent (AI Navigation) + Humanoid Animator blend tree (Quaternius 
 - **Önizleme:** Fareyle siperin üstünde gezinirken soluk hayaletler (alfa 0,2), sağ tıktan sonra hedefte hayalet (alfa 0,38) görünür. Hayalet asker yerine varınca ya da seçim bırakılınca kaybolur.
 - **Varış:** Asker siperin `Facing` yönüne (zombi tarafı) döner ve "Siperde" durumuna geçer.
 - **Siperde duruş (CQB):** Alçak siperde ayakta nişan alıp namluyla sağı solu kolaçan eder. Yüksek siperde (mazgal dişinin arkasında) namlu aşağıda (low ready) bekler. Çömelme klibi ateş altı için saklı.
-- **Duruşu siper belirler (otomatik):** Siper emri verilince önündeki engelin boyu, arkasındaki zemin ve kenarları ölçülür. Asker silahını siperin üstünden çıkarabildiği en alçak duruşu seçer: diz çök → dizde biraz dikel (kum torbası, 0,78 m) → ayakta dizlerini kır (beton bariyer, 0,9 m) → tam ayakta (en fazla ~1,3 m). Daha yüksekse yandan bakar; yanı da kapalıysa çatışmada yakındaki uygun bir sipere geçer. Önü uçurumsa (sur üstü) aşağıyı görmek için ayakta durur. Son ayar gerçek silaha göre yapılır (M249 daha alçak durduğundan asker biraz daha dikelir).
+- **Duruşu siper belirler (otomatik):** Siper emri verilince önündeki engelin boyu, arkasındaki zemin ve kenarları ölçülür. Asker silahını siperin üstünden çıkarabildiği en alçak duruşu seçer: diz çök → dizde biraz dikel (kum torbası, 0,78 m) → ayakta dizlerini kır (beton bariyer, 0,9 m) → tam ayakta (en fazla ~1,3 m). Daha yüksekse yandan bakar; yanı da kapalıysa ateş edemez, oyuncu yer değiştirene kadar bekler. **Oyuncunun yerleştirdiği asker siperini kendiliğinden hiç bırakmaz.** Önü uçurumsa (sur üstü) aşağıyı görmek için ayakta durur. Son ayar gerçek silaha göre yapılır (M249 daha alçak durduğundan asker biraz daha dikelir).
 - **Alçak siper (kum torbası, parapet arası):** Asker arkasında çömelip saklanır; ara ara doğrulup siperin üstünden nişan alır, sonra yine çömelir.
 - **Köşe siperi:** Asker çömelerek bekler, çömelik halde köşeden eğilip nişan alır.
 - **Hayalet:** Askerin siperdeki bekleme duruşunu (çömelik ya da ayakta) gösterir.
@@ -298,6 +298,26 @@ kol üstü cırtlı cepler, bilek cırtları; multicam pantolon (bol kesim, karg
 zombi LOD0 ≤ 8k. Ekranda aynı anda ~30 asker + 300 zombi hedefi; SRP Batcher + GPU instancing, Animator culling (görünmeyeni canlandırma),
 LOD Group ve uzak birimlerde düşük güncelleme sıklığı.
 
+### 9.3 Çevre Görselleri (uygulandı, 2026-12-24)
+
+Hava: **alacakaranlık** (alçak sıcak güneş, soğuk ortam ışığı, yanan araçlar ve sokak lambaları). Kaynakların tamamı Blender betikleriyle üretilir, dışarıdan asset yok.
+
+| Teknik | Nerede |
+|---|---|
+| PBR dokular (9 set, 1024²: Albedo/Normal/Mask) | `Tools/Blender/build_env_textures.py` → `HordeDefence/Environment` (triplanar, UV gerekmez; kir, yosun, ıslaklık) |
+| Noise displacement + prosedürel modelleme | `build_env_props.py` (moloz, kum torbası, bariyer, araçlar, kapı, projektör), `build_env_buildings.py` (20 cephe, kontrol merkezi, arka plan) |
+| Subsurface | `HordeDefence/Character`: sarmal aydınlatma + arkadan geçen ışık (gerçek SSS değil, ucuz yaklaşım) |
+| Hacimsel ışık | `VolumetricLightFeature` (yarım çözünürlük, 28 adım; güneş gölgesi + lamba/projektör/ateş) |
+| Emissive, bloom, renk | Pencere, lamba, projektör; ACES, bloom, split toning, vinyet, hafif gren (`TestArena_Volume`) |
+| Parçacık | Alev, kıvılcım, duman, kül, toz, rögar buharı |
+| Instanced bitki | `InstancedFoliage` (~22 bin örnek: ot, çalı, sarmaşık, çam ormanı) |
+
+Oynanış etkilenmez: collider, NavMesh ve siper noktaları eski kutulardadır; yalnız mesh değişir ya da görseli gizlenir. `Visuals` kökünde collider yoktur.
+Ölçüm (RTX 5070, 771×927 oyun penceresi, Editor): görseller kapalı 1,9 ms → açık 4,6 ms (218 fps); sis ~1 ms GPU, bitki ~1 ms CPU. Tam ekran ve zayıf ekran kartı ölçülmedi.
+
+![Zombi tarafı](../ArtSource/Previews/visual_upgrade_street.jpg)
+![RTS kamerası](../ArtSource/Previews/visual_upgrade_rts.jpg)
+
 ## 10. Asset Pipeline (Blender → Unity)
 
 - **Kaynak dosyalar:** `ArtSource/Blender/**.blend` (Git LFS). Unity'ye **FBX** olarak export edilir → `Assets/Art/Models/<Kategori>/<Ad>.fbx`
@@ -391,3 +411,5 @@ LOD Group ve uzak birimlerde düşük güncelleme sıklığı.
 | 2026-12-21 | Kapı düzeltmeleri: köprüdeki asker kapanmayı engellemez; yarı açık kapı geçittekini ezmez, geri açılır; açık kapı açıklığa tıklayınca kapanır; kırılan kanat havada kalmayıp yere devrilir; NavMesh geçişi kanatla eş zamanlı |
 | 2026-12-21 | Zombi havuzu: dalga, Z tuşu ve test kapısı aynı `ZombieSpawner.Spawn` yolundan doğurur; ceset süresi dolan zombi sıfırlanıp yeniden kullanılır |
 | 2026-12-21 | Siper duruşu otomatik: `CoverPoint` engelin boyunu ve kenarlarını oyunda ölçer; asker diz çökme, dikelme, dizleri kırma, ayakta durma ya da yandan bakma arasından silahı siperin üstünde/yanında tutan en alçak duruşu seçer. Elle verilen `kneelFire` kaldırıldı |
+| 2026-12-24 | Çevre görselleri yenilendi (§9.3): alacakaranlık, Blender'da üretilen PBR doku ve modeller, hacimsel ışık, instanced bitki. Harita düzeni ve collider'lar aynı; dış asset kullanılmadı |
+| 2026-12-25 | Siperdeki asker kendiliğinden yer değiştirmez (görünmeyen zombi için başka sipere kayma kaldırıldı). Yerine sarkarak ateş düzeltildi: mazgal dişi yanındaki asker de boşluktan sur dibini vurur. Kan lekesinin kare parlaması giderildi |

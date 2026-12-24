@@ -33,6 +33,7 @@ namespace HordeDefence.EditorTools
             var ti = (TextureImporter)assetImporter;
             ti.maxTextureSize = 2048;
             ti.textureCompression = TextureImporterCompression.CompressedHQ;
+            if (assetPath.Contains("_Normal")) ti.textureType = TextureImporterType.NormalMap;
             ti.sRGBTexture = !assetPath.Contains("_Normal") && !assetPath.Contains("_Mask");
         }
     }

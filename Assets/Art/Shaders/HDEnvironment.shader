@@ -1,0 +1,163 @@
+// Cevre PBR: triplanar albedo/normal/maske (olcekli kutularda esnemez), makro leke, yosun, kir, su birikintisi.
+Shader "HordeDefence/Environment"
+{
+    Properties
+    {
+        [MainColor] _BaseColor("Renk", Color) = (.5,.5,.5,1)
+        [NoScaleOffset] _AlbedoTex("Albedo carpani", 2D) = "gray" {}
+        [NoScaleOffset][Normal] _NormalTex("Normal", 2D) = "bump" {}
+        [NoScaleOffset] _MaskTex("AO / Puruzsuzluk / Yukseklik", 2D) = "gray" {}
+        _TileSize("Doku boyu (m)", Float) = 2
+        _NormalStrength("Normal siddeti", Range(0,3)) = 1
+        _Smoothness("Puruzsuzluk", Range(0,1)) = .3
+        _Metallic("Metallik", Range(0,1)) = 0
+        _Macro("Makro leke", Range(0,1)) = .35
+        _Grime("Zemine yakin kir", Range(0,1)) = 0
+        _Moss("Yosun", Range(0,1)) = 0
+        _Wet("Su birikintisi", Range(0,1)) = 0
+        [Toggle] _ObjectSpace("Nesne uzayi (hareketli / donuk)", Float) = 0
+        [HDR] _EmissionColor("Isima", Color) = (0,0,0,0)
+        [Enum(UnityEngine.Rendering.CullMode)] _Cull("Cull", Float) = 2
+    }
+    SubShader
+    {
+        Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "Queue" = "Geometry" }
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        CBUFFER_START(UnityPerMaterial)
+        half4 _BaseColor, _EmissionColor;
+        float _TileSize, _ObjectSpace, _Cull;
+        half _NormalStrength, _Smoothness, _Metallic, _Macro, _Grime, _Moss, _Wet;
+        CBUFFER_END
+        TEXTURE2D(_AlbedoTex); TEXTURE2D(_NormalTex); TEXTURE2D(_MaskTex);
+        SAMPLER(sampler_AlbedoTex);
+        #include "HDCommon.hlsl"
+        ENDHLSL
+        Pass
+        {
+            Name "ForwardLit"
+            Tags { "LightMode" = "UniversalForward" }
+            Cull [_Cull]
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex HDVert
+            #pragma fragment Frag
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_BLENDING
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_BOX_PROJECTION
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_ATLAS
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
+            #pragma multi_compile_instancing
+            #define TRI(tex, p, w) (SAMPLE_TEXTURE2D(tex, sampler_AlbedoTex, (p).zy) * (w).x + SAMPLE_TEXTURE2D(tex, sampler_AlbedoTex, (p).xz) * (w).y + SAMPLE_TEXTURE2D(tex, sampler_AlbedoTex, (p).xy) * (w).z)
+
+            // bulanik mip: catlak ve tas ayrintisi degil, yalniz genis lekeler
+            half MACRO(float3 p, float3 w)
+            {
+                half3 a = half3(SAMPLE_TEXTURE2D_LOD(_MaskTex, sampler_AlbedoTex, p.zy, 4.5).b, SAMPLE_TEXTURE2D_LOD(_MaskTex, sampler_AlbedoTex, p.xz, 4.5).b, SAMPLE_TEXTURE2D_LOD(_MaskTex, sampler_AlbedoTex, p.xy, 4.5).b);
+                return saturate((dot(a, w) - .5) * 1.7 + .5);
+            }
+
+            half4 Frag(HDVaryings i, bool front : SV_IsFrontFace) : SV_Target
+            {
+                UNITY_SETUP_INSTANCE_ID(i);
+                float3 nWS = normalize(i.normalWS) * (front ? 1 : -1);
+                float3x3 R = float3x3(1, 0, 0, 0, 1, 0, 0, 0, 1);   // satirlar: doku uzayi eksenleri (dunya)
+                float3 p = i.positionWS;
+                if (_ObjectSpace > .5)
+                {
+                    float4x4 o2w = GetObjectToWorldMatrix();
+                    R = float3x3(normalize(o2w._m00_m10_m20), normalize(o2w._m01_m11_m21), normalize(o2w._m02_m12_m22));
+                    p = mul(R, i.positionWS - o2w._m03_m13_m23) + 3.7;
+                }
+                float3 n = mul(R, nWS);
+                p /= _TileSize;
+                float3 w = pow(abs(n), 6); w /= w.x + w.y + w.z;
+
+                half3 tex = TRI(_AlbedoTex, p, w).rgb * 2;
+                half3 mask = TRI(_MaskTex, p, w).rgb;
+                // makro katman: ayni maskenin iki buyuk olcegi, doku tekrarini kirar
+                half m1 = MACRO(p * .137 + .31, w), m2 = MACRO(p * .031 + .73, w);
+                half macro = m1 * .5 + m2 * .5;
+                half3 albedo = _BaseColor.rgb * tex * lerp(1, .45 + macro * 1.1, _Macro);
+
+                half3 tx = UnpackNormalScale(SAMPLE_TEXTURE2D(_NormalTex, sampler_AlbedoTex, p.zy), _NormalStrength);
+                half3 ty = UnpackNormalScale(SAMPLE_TEXTURE2D(_NormalTex, sampler_AlbedoTex, p.xz), _NormalStrength);
+                half3 tz = UnpackNormalScale(SAMPLE_TEXTURE2D(_NormalTex, sampler_AlbedoTex, p.xy), _NormalStrength);
+                float3 bumped = float3(n.x, tx.y + n.y, tx.x + n.z) * w.x + float3(ty.x + n.x, n.y, ty.y + n.z) * w.y + float3(tz.xy + n.xy, n.z) * w.z;
+                half smooth = saturate(_Smoothness * mask.g * 2);
+
+                // duvar dibi kiri: ilk 2,5 m, yukseklik gurultusuyle kirik sinir
+                half wall = 1 - saturate(nWS.y);
+                half dirt = saturate(1.15 - i.positionWS.y / (1.2 + macro * 2.6)) * wall * _Grime;
+                albedo = lerp(albedo, albedo * half3(.42, .36, .29), dirt);
+                // yosun: yukari bakan, oyuk ve nemli yerler
+                half moss = smoothstep(.45, .62, macro + (.5 - mask.b) * .35 + nWS.y * .12) * saturate(nWS.y * 1.6 + .25) * _Moss;
+                albedo = lerp(albedo, half3(.075, .1, .03) * (.5 + mask.b), moss);
+                smooth *= 1 - moss * .8;
+                // birikinti: yatay yuzeyin alcak yerleri; su yuzeyi duz ve parlak
+                half wetA = saturate(nWS.y * 8 - 7) * _Wet;
+                half low = m2 * .65 + m1 * .25 + mask.b * .1;
+                half damp = (1 - smoothstep(.36, .47, low)) * wetA;
+                half pool = (1 - smoothstep(.3, .35, low)) * wetA;
+                albedo *= 1 - damp * .45;
+                smooth = lerp(max(smooth, damp * .55), .95, pool);
+                bumped = lerp(bumped, n, pool * .97);
+
+                float3 normalWS = normalize(mul(normalize(bumped), R));
+                InputData d = HDInput(i, normalWS);
+                SurfaceData s = (SurfaceData)0;
+                s.albedo = saturate(albedo); s.metallic = _Metallic * saturate(mask.g * 1.6) * (1 - pool);
+                s.smoothness = smooth; s.occlusion = lerp(mask.r, 1, pool); s.alpha = 1;
+                s.normalTS = half3(0, 0, 1); s.emission = _EmissionColor.rgb;
+                half4 c = UniversalFragmentPBR(d, s);
+                c.rgb = MixFog(c.rgb, d.fogCoord);
+                return half4(c.rgb, 1);
+            }
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode" = "ShadowCaster" }
+            ZWrite On ZTest LEqual ColorMask 0 Cull [_Cull]
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex HDShadowVert
+            #pragma fragment HDNullFrag
+            #pragma multi_compile_instancing
+            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode" = "DepthOnly" }
+            ZWrite On ColorMask R Cull [_Cull]
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex HDVert
+            #pragma fragment HDNullFrag
+            #pragma multi_compile_instancing
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "DepthNormals"
+            Tags { "LightMode" = "DepthNormals" }
+            ZWrite On Cull [_Cull]
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex HDVert
+            #pragma fragment HDDepthNormalsFrag
+            #pragma multi_compile_instancing
+            #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
+            ENDHLSL
+        }
+    }
+    FallBack "Hidden/Universal Render Pipeline/FallbackError"
+}
