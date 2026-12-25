@@ -185,7 +185,9 @@ namespace HordeDefence.Combat
             if (axis.sqrMagnitude < 1e-4f) axis = lateral;
             Vector3 movesTo = Vector3.Cross(axis, dL);              // +aci: uc bu yone gider
             bool wantBack = leg;                                    // diz geriye, dirsek one bukulur
-            if ((Vector3.Dot(movesTo, fwd) < 0f) != wantBack) axis = -axis;
+            // zaten bukuk diz (dort ayak kosarken olen): bukulmenin suregiden yonu; govde yatayken 'geri' yaniltir
+            if (leg && Vector3.Angle(dU, dL) > 15f && Mathf.Abs(Vector3.Dot(movesTo, dU)) > 0.1f) { if (Vector3.Dot(movesTo, dU) > 0f) axis = -axis; }
+            else if ((Vector3.Dot(movesTo, fwd) < 0f) != wantBack) axis = -axis;
             Hinge(rbL, rbU, l, axis, dL, leg ? 120f : 130f);
         }
 

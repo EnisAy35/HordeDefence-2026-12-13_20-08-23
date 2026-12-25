@@ -246,6 +246,7 @@ namespace HordeDefence.Units
                 shL = animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
             }
             aimBlend = 1f; pitch = pitchCover;
+            SignalSetup();
         }
 
         Hand MakeHand(AvatarIKGoal goal, bool isLeft)
@@ -310,9 +311,10 @@ namespace HordeDefence.Units
 
         void OnAnimatorIK(int layerIndex)
         {
-            if (layerIndex != 0 || weapon == null) return;
+            if (layerIndex != 0 || weapon == null || right == null) return;   // right == null: Awake calismadi (oyun disi onizleme)
             float dt = Time.deltaTime;
             Targets(out float aimT, out float pitchT, out float amp, out float speed);
+            if (!targeting && unit != null && !unit.InCover) pitchT += signalPitch * sigW;   // el isareti: silah tek elde
             // yumusak gecisler (SmoothDamp: hizlanip yavaslayarak)
             aimBlend = Mathf.Clamp01(Mathf.SmoothDamp(aimBlend, aimT, ref aimVel, 0.2f));
             pitch = Mathf.SmoothDamp(pitch, pitchT, ref pitchVel, targeting ? 0.1f : 0.25f);
@@ -377,6 +379,7 @@ namespace HordeDefence.Units
             Quaternion carry = root * Quaternion.Euler(0f, carryYawU * wallBlend, 0f);
             Quaternion cRot = carry * Quaternion.Slerp(Quaternion.Euler(holdEuler), Quaternion.Euler(crouchEuler), crouchBlend);
             Vector3 cPos = body + carry * cOff;
+            RunPose(carry, body, ref cPos, ref cRot);
 
             // nisan pozu: kalca saga donuk (bladed) ve one egik, ayaklar animasyondaki yerinde kalir
             Quaternion look = root * Quaternion.Euler(0f, scanYaw, 0f);
@@ -426,10 +429,12 @@ namespace HordeDefence.Units
             Solve(right, gripRight.position, rightFingers, rightPalm);
             Solve(left, leftGrip, Vector3.Lerp(leftFingers, leftFingersAim, aimBlend), Vector3.Lerp(leftPalm, leftPalmAim, aimBlend));
             Quaternion hintBasis = Quaternion.Slerp(carry, look, aimBlend);
-            Hint(AvatarIKHint.RightElbow, body + hintBasis * Vector3.Lerp(rightElbowHint, rightElbowAim, aimBlend));
+            Hint(AvatarIKHint.RightElbow, body + hintBasis * Vector3.Lerp(Vector3.Lerp(rightElbowHint, RunPoses[(int)runCarry].elbow, runBlend), rightElbowAim, aimBlend));
             Hint(AvatarIKHint.LeftElbow, body + hintBasis * Vector3.Lerp(leftElbowHint, leftElbowAim, aimBlend));
+            ReleaseLeft();
             ReloadHands(body, root);
             ApplyTap(root);
+            ApplySignal(root);
         }
 
         // ---- siper boyuna gore dikelme / alcalma: ayaklar yerinde, kalca iner kalkar (dizler IK ile bukulur)
@@ -437,7 +442,7 @@ namespace HordeDefence.Units
         /// <summary>Hayalet icin sabit kayma (asker kendi siperinden okur).</summary>
         [System.NonSerialized] public float ghostShift;
 
-        bool AimsOverCover => unit != null && unit.InCover && unit.Cover != null && unit.Cover.IsLow && unit.PoppedUp && !unit.Exiting;
+        bool AimsOverCover => unit != null && unit.InCover && unit.Cover != null && unit.Cover.IsLow && unit.PoppedUp && !unit.Exiting && !unit.CoverTurned;
 
         /// <summary>
         /// Silah boyu ve tutusu silahtan silaha degisir (M249 daha alcak ve uzun): namlu hatti siperin ustune degiyorsa
@@ -490,6 +495,7 @@ namespace HordeDefence.Units
             Vector3 me = transform.position;
             tapTarget = (l.position - me).sqrMagnitude < (r.position - me).sqrMagnitude ? l : r;
             tapT = 0f;
+            CancelSignal();
         }
 
         /// <summary>0..1 agirlik: hizla uzanir, kisa vurur, geri doner.</summary>
@@ -681,6 +687,7 @@ namespace HordeDefence.Units
             Calibrate(right);
             Calibrate(left);
             ReloadLate();
+            SignalLate();
         }
 
         void Calibrate(Hand h)

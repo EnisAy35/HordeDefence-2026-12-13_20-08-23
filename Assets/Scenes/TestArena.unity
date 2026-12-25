@@ -7820,7 +7820,7 @@ MonoBehaviour:
   m_VoxelSize: 0.1
   m_MinRegionArea: 2
   m_NavMeshData: {fileID: 23800000, guid: e1188e430605b4841a958e110fdb7841, type: 2}
-  m_BuildHeightMesh: 0
+  m_BuildHeightMesh: 1
 --- !u!4 &101821329
 Transform:
   m_ObjectHideFlags: 0
@@ -46477,6 +46477,16 @@ MonoBehaviour:
   - {fileID: 680009682}
   - {fileID: 153266328}
   - {fileID: 581103593}
+  signals:
+    enabled: 1
+    minGap: 4
+    moveOutCooldown: 15
+    haltCooldown: 12
+    minTravel: 5
+    audienceRange: 14
+    replyChance: 0.5
+    stackReadyTap: 1
+    glances: 1
 --- !u!4 &809441808
 Transform:
   m_ObjectHideFlags: 0

@@ -27,6 +27,51 @@ namespace HordeDefence.Combat
         public float Hp { get; private set; }
         public bool IsDead { get; private set; }
         public Vector3 AimPoint => transform.position + Vector3.up * aimHeight;
+
+        // ---- gorus ve nisan noktalari: zombi yalniz gogsunden degil, gorunen herhangi bir yerinden gorulur ve vurulur
+        /// <summary>0 gogus, 1 sol omuz, 2 sag omuz, 3 bas, 4 kalca (deneme sirasi).</summary>
+        public const int BodyPoints = 5;
+        Transform[] pointBones;
+
+        /// <summary>Govde noktasi (dunya). Kemik yoksa boya gore tahmin.</summary>
+        public Vector3 BodyPoint(int i)
+        {
+            if (i <= 0) return AimPoint;
+            if (pointBones == null)
+            {
+                pointBones = new Transform[BodyPoints];
+                var an = GetComponentInChildren<Animator>();
+                if (an != null && an.isHuman)
+                {
+                    pointBones[1] = an.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+                    pointBones[2] = an.GetBoneTransform(HumanBodyBones.RightUpperArm);
+                    pointBones[3] = an.GetBoneTransform(HumanBodyBones.Head);
+                    pointBones[4] = an.GetBoneTransform(HumanBodyBones.Hips);
+                }
+            }
+            var b = pointBones[i];
+            if (b != null) return i == 3 ? b.position + Vector3.up * 0.09f : b.position;
+            switch (i)
+            {
+                case 1: return AimPoint + Vector3.up * 0.15f - transform.right * 0.17f;
+                case 2: return AimPoint + Vector3.up * 0.15f + transform.right * 0.17f;
+                case 3: return AimPoint + Vector3.up * 0.4f;
+                default: return AimPoint - Vector3.up * 0.3f;
+            }
+        }
+
+        /// <summary>
+        /// 'from' noktasindan engelsiz ilk govde noktasi; hicbiri acik degilse -1. Once 'prefer' denenir
+        /// (acikta duran hedefte tek isin yeter).
+        /// </summary>
+        public int ClearPoint(Vector3 from, Transform self, int prefer = 0)
+        {
+            if (LineOfSight(from, BodyPoint(prefer), self, transform)) return prefer;
+            for (int i = 0; i < BodyPoints; i++)
+                if (i != prefer && LineOfSight(from, BodyPoint(i), self, transform)) return i;
+            return -1;
+        }
+
         public float Fraction => maxHp > 0f ? Hp / maxHp : 0f;
 
         /// <summary>(hasar, saldiran, vurus noktasi)</summary>
@@ -104,24 +149,40 @@ namespace HordeDefence.Combat
             return h != null && h.team != Team.Structure;
         }
 
+        // kalabalikta isin cok zombiden gecer: tampon dolarsa arkadaki duvar kacar
+        static readonly RaycastHit[] hits = new RaycastHit[64];
+        static readonly Collider[] overlaps = new Collider[32];
+        /// <summary>Toplam gorus isini (tarama butcesi icin sayac).</summary>
+        public static int Rays { get; private set; }
+
+        /// <summary>Nokta sabit bir engelin (duvar, arac, siper) icinde mi. Ornek: namlu ucu duvara girmis.</summary>
+        public static bool InsideSolid(Vector3 p, Transform self)
+        {
+            int n = Physics.OverlapSphereNonAlloc(p, 0.015f, overlaps, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++) if (Blocks(overlaps[i], self, null)) return true;
+            return false;
+        }
+
+        /// <summary>Bu collider gorusu ve mermiyi keser mi (birimler ve ucan/yerdeki parcalar kesmez, yapilar keser).</summary>
+        static bool Blocks(Collider c, Transform self, Transform target)
+        {
+            var t = c.transform;
+            if (self != null && t.IsChildOf(self)) return false;
+            if (target != null && t.IsChildOf(target)) return false;
+            if (IsUnit(c)) return false;
+            var rb = c.attachedRigidbody;
+            return rb == null || rb.isKinematic;
+        }
+
         /// <summary>Iki nokta arasinda gorus: arada birim disi bir engel (duvar, siper, arac) var mi.</summary>
-        static readonly RaycastHit[] hits = new RaycastHit[16];
         public static bool LineOfSight(Vector3 from, Vector3 to, Transform self, Transform target)
         {
             Vector3 d = to - from;
             float len = d.magnitude;
             if (len < 0.01f) return true;
+            Rays++;
             int n = Physics.RaycastNonAlloc(from, d / len, hits, len, ~0, QueryTriggerInteraction.Ignore);
-            for (int i = 0; i < n; i++)
-            {
-                var t = hits[i].collider.transform;
-                if (self != null && t.IsChildOf(self)) continue;
-                if (target != null && t.IsChildOf(target)) continue;
-                if (IsUnit(hits[i].collider)) continue;   // baska birimler gorusu kesmez (yapilar keser)
-                var rb = hits[i].collider.attachedRigidbody;
-                if (rb != null && !rb.isKinematic) continue;   // ucan/yerdeki parcalar, dusen silahlar gorusu kesmez
-                return false;
-            }
+            for (int i = 0; i < n; i++) if (Blocks(hits[i].collider, self, target)) return false;
             return true;
         }
     }

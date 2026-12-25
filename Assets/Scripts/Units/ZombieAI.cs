@@ -51,6 +51,7 @@ namespace HordeDefence.Units
         NavMeshAgent agent;
         Animator animator;
         Health health;
+        ZombieGait gait;
         float repathTimer, thinkTimer, cooldown, flinchTimer, animSpeed;
         bool attacking, struck;
         float attackStart;
@@ -68,6 +69,7 @@ namespace HordeDefence.Units
             agent = GetComponent<NavMeshAgent>();
             animator = GetComponentInChildren<Animator>();
             health = GetComponent<Health>();
+            gait = GetComponent<ZombieGait>();
             health.team = Team.Zombie;
             health.Damaged += OnDamaged;
             health.Died += OnDied;
@@ -117,7 +119,7 @@ namespace HordeDefence.Units
             transform.SetPositionAndRotation(at, rot);
             gameObject.SetActive(true);
             Begin();
-            if (TryGetComponent<ZombieGait>(out var gait)) gait.Begin();
+            if (gait != null) gait.Begin();
         }
 
         /// <summary>Hemen saldiriya gecer: en yakin askere (uzakta olsa da) yonelir.</summary>
@@ -128,8 +130,7 @@ namespace HordeDefence.Units
         {
             moveSpeed = s;
             if (agent != null) agent.speed = s;
-            var gait = GetComponent<ZombieGait>();
-            if (gait != null) gait.OnSpeedChanged(s);   // kisilik temposu
+            if (gait != null) gait.OnSpeedChanged(s);   // kisilik temposu ve hiza uyan kosu
         }
 
         void SetTarget(Health h)
@@ -150,7 +151,8 @@ namespace HordeDefence.Units
             var h = source != null ? source.GetComponentInParent<Health>() : null;
             if (Health.Alive(h) && h.team == Team.Soldier && (!Aggro || !Health.Alive(Target))) SetTarget(h);
             Aggro = true;
-            if (animator != null && !attacking && flinchTimer <= 0f && Random.value < flinchChance)
+            // dort ayak kosan sendelemez: sendeleme klibi ayakta, ortada dikilip geri egilirdi
+            if (animator != null && !attacking && flinchTimer <= 0f && (gait == null || gait.Crawling < 0.2f) && Random.value < flinchChance)
             {
                 animator.SetTrigger(HitHash);
                 flinchTimer = 2.5f;
@@ -238,7 +240,7 @@ namespace HordeDefence.Units
             {
                 float v = agent.isStopped ? 0f : agent.velocity.magnitude;
                 animSpeed = Mathf.MoveTowards(animSpeed, v, 6f * dt);
-                animator.SetFloat(SpeedHash, animSpeed, 0.12f, dt);
+                animator.SetFloat(SpeedHash, gait != null ? gait.BlendSpeed(animSpeed) : animSpeed, 0.12f, dt);
             }
         }
 

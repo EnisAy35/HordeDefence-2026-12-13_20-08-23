@@ -15,7 +15,22 @@ namespace HordeDefence.Units
         public UnitController leader;
         public List<UnitController> members = new List<UnitController>();
 
-        void OnEnable() { if (!All.Contains(this)) All.Add(this); }
+        [Tooltip("Tim el isaretleri: dur, ilerle, dusman goruldu, hazir")]
+        public SquadSignals signals = new SquadSignals();
+
+        void OnEnable() { if (!All.Contains(this)) All.Add(this); signals.Reset(); }
+        void Update() => signals.Tick(this);
+
+        /// <summary>Oyuncu bir gruba yuruyus/siper emri verdi (emirler uygulanmadan hemen once). tapExit: omuz vurarak sirali cikis.</summary>
+        public static void OrderGiven(List<UnitController> units, Vector3 point, bool tapExit)
+        {
+            foreach (var s in All)
+            {
+                var mine = units.FindAll(s.members.Contains);
+                if (mine.Count > 0) s.signals.OnOrder(s, mine, point, tapExit);
+            }
+        }
+
         void OnDisable() { All.Remove(this); }
 
         /// <summary>Hayattaki uyeler (yok edilmis olanlar atlanir).</summary>

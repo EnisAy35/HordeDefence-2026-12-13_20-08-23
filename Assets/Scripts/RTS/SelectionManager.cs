@@ -156,6 +156,8 @@ namespace HordeDefence.RTS
             ranked.Sort((a, b) => (a.transform.position - point).sqrMagnitude.CompareTo((b.transform.position - point).sqrMagnitude));
             for (int i = 0; i < ranked.Count; i++) ranked[i].SetMovePriority(40 + i);
 
+            Squad.OrderGiven(ranked, point, !run && TapExit(ranked));   // el isaretleri (ilerle, varista dur)
+
             var queue = new List<UnitController>();
             foreach (var kv in orders)
             {
@@ -172,6 +174,16 @@ namespace HordeDefence.RTS
                 if (planned.TryGetValue(u, out var c)) waitingCover[u] = c;
             }
             StartCoroutine(Staggered(queue, orders));
+        }
+
+        /// <summary>Siperden/dizilmeden cikacaklardan en az ikisi omuz vuracak kadar yakin mi.</summary>
+        bool TapExit(List<UnitController> units)
+        {
+            for (int i = 0; i < units.Count; i++)
+                for (int j = i + 1; j < units.Count; j++)
+                    if ((units[i].InCover || units[i].Stacked) && (units[j].InCover || units[j].Stacked) &&
+                        Vector3.Distance(units[i].transform.position, units[j].transform.position) <= tapRange) return true;
+            return false;
         }
 
         System.Collections.IEnumerator Staggered(List<UnitController> queue, Dictionary<UnitController, System.Action> orders)

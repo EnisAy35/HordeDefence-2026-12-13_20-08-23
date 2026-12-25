@@ -151,6 +151,8 @@ namespace HordeDefence.Units
             agent = GetComponent<NavMeshAgent>();
             avoidType = agent.obstacleAvoidanceType; avoidPrio = agent.avoidancePriority;
             animator = GetComponentInChildren<Animator>();
+            // nisan OnAnimatorIK'da kurulur: kamera disinda IK durursa asker hedefe donemez, ates edemez
+            if (animator != null) animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             combat = GetComponent<UnitCombat>();
             var hp = GetComponent<Combat.Health>();
             if (hp != null) hp.Died += OnDied;
@@ -341,6 +343,7 @@ namespace HordeDefence.Units
             cover = null;
             InCover = false;
             peekSide = 0; peekOffset = 0f; peekVel = 0f; PeekLean = 0f; PoppedUp = false;
+            coverTurn = coverReturn = false; turnedBlend = turnedVel = 0f;
             SetWall(false);
             if (hasStrafe && animator != null) animator.SetBool(StrafingHash, false);
             // siperden cikinca normal kacinma geri gelir
@@ -472,23 +475,23 @@ namespace HordeDefence.Units
                 Vector3 seatErr = seat - transform.position; seatErr.y = 0f;
                 if (seatErr.sqrMagnitude > 0.0004f && agent.isOnNavMesh)
                     agent.Move(Vector3.ClampMagnitude(seatErr, 1.2f * Time.deltaTime));
-                // yumusak donus: hizli baslar, sona dogru yavaslar
-                var face = Quaternion.LookRotation(cover.Facing, Vector3.up);
-                var before = transform.rotation;
-                if (hasTurn)
+                UpdateCoverTurn();
+                if (coverTurn)
                 {
-                    // donus klibinin dogal hizina yakin, sonda yavaslayan donus (ayak kaymasin)
-                    float err = Quaternion.Angle(before, face);
-                    float rate = Mathf.Lerp(40f, animator.GetBool(CrouchHash) ? 150f : 190f, Mathf.InverseLerp(5f, 60f, err));
-                    transform.rotation = Quaternion.RotateTowards(before, face, rate * Time.deltaTime);
+                    // siperinin onunde degil arkasinda/yaninda tehdit: oldugu yerde ona doner (yer degistirmez)
+                    if (turnOpen > 0f) turnOpen -= Time.deltaTime;   // once duvardan ayrilir / ayaga kalkar
+                    else TurnInPlace(Quaternion.LookRotation(turnDir, Vector3.up));
                 }
                 else
                 {
-                    transform.rotation = Quaternion.Slerp(before, face, 1f - Mathf.Exp(-5f * Time.deltaTime));
-                    float turnRate = Quaternion.Angle(before, transform.rotation) / Mathf.Max(Time.deltaTime, 1e-4f);
-                    stepDrive = Mathf.Max(stepDrive, Mathf.Min(turnRate * 0.008f, 1.1f));
+                    TurnInPlace(Quaternion.LookRotation(cover.Facing, Vector3.up));
+                    if (coverReturn && Vector3.Angle(transform.forward, cover.Facing) < 25f) coverReturn = false;
+                    UpdatePeek();
                 }
-                UpdatePeek();
+                // yandan bakma egilmesi siper yonune goredir: arkaya donukken sifira iner, donunce geri gelir
+                turnedBlend = Mathf.SmoothDamp(turnedBlend, CoverTurned ? 1f : 0f, ref turnedVel, 0.2f);
+                PeekLean = cover.IsLow || !cover.CanPeek ? 0f
+                    : Mathf.Clamp(peekOffset / Mathf.Max(cover.PeekLeft, cover.PeekRight, 0.01f), -1f, 1f) * (1f - turnedBlend);
             }
 
             else if (!exiting) UpdateWatch();
@@ -566,6 +569,92 @@ namespace HordeDefence.Units
             }
         }
 
+        // ---- siperde arkadan / yandan gelen tehdit
+        const float FrontArc = 70f, FrontArcBack = 50f;   // silah siper yonunden en cok 75 derece doner (WeaponHolder)
+        bool coverTurn, coverReturn;
+        float turnHold, turnOpen, turnedBlend, turnedVel;
+        Vector3 turnDir = Vector3.forward;
+
+        /// <summary>Siperinde ama govdesi siper yonunde degil: tehdide donmus ya da geri donuyor.</summary>
+        public bool CoverTurned => coverTurn || coverReturn;
+        /// <summary>Yuksek siperin arkasinda saklaniyor (onunu gormez).</summary>
+        public bool Hiding => InCover && cover != null && !cover.IsLow && !CoverTurned && Mathf.Abs(PeekLean) < 0.5f;
+
+        /// <summary>Nokta, siper yonunden nisan alinabilen yayin disinda mi (histerezisli). Siperde degilse hep false.</summary>
+        public bool OutOfArc(Vector3 p)
+        {
+            if (!InCover || cover == null) return false;
+            Vector3 to = p - transform.position; to.y = 0f;
+            return to.sqrMagnitude > 0.01f && Vector3.Angle(cover.Facing, to) > (coverTurn ? FrontArcBack : FrontArc);
+        }
+
+        /// <summary>
+        /// Siperdeki asker yayin disindaki tehdide oldugu yerde doner; tehdit bitince kisa sure bekleyip siper yonune doner.
+        /// Yerinden ayrilmaz: yana bakma kaymasi oldugu yerde durur, yalniz donus ve durus degisir.
+        /// </summary>
+        void UpdateCoverTurn()
+        {
+            float dt = Time.deltaTime;
+            bool seen = FaceTarget != null && combat != null && combat.TurnToThreat;
+            if (seen && OutOfArc(FaceTarget.position))
+            {
+                turnDir = FaceTarget.position - transform.position; turnDir.y = 0f;
+                turnHold = 1.6f;
+                if (!coverTurn) BeginCoverTurn();
+            }
+            else if (coverTurn && (turnHold -= seen || combat.WantsLean ? dt * 5f : dt) <= 0f) EndCoverTurn();   // onde hedef varsa beklemeden doner
+            if (!coverTurn) return;
+
+            // suren yana kayma yumusakca durur
+            if (peekVel != 0f)
+            {
+                peekVel = Mathf.MoveTowards(peekVel, 0f, 10f * dt);
+                float prev = peekOffset;
+                peekOffset = Mathf.Clamp(peekOffset + peekVel * dt, -cover.PeekLeft, cover.PeekRight);
+                if (agent.isOnNavMesh) agent.Move(cover.transform.right * (peekOffset - prev));
+            }
+            PeekTarget = cover.transform.position + cover.transform.right * peekOffset;
+            // diz boyu siperde diz cokuk doner; namlu oradan gormuyorsa ayaga kalkar. Diger hepsi ayakta
+            bool kneel = cover.KneelFire && !combat.StandUp;
+            if (animator != null && animator.GetBool(CrouchHash) != kneel) animator.SetBool(CrouchHash, kneel);
+        }
+
+        void BeginCoverTurn()
+        {
+            coverTurn = true; coverReturn = false;
+            turnOpen = WallCovered ? 0.28f : animator != null && animator.GetBool(CrouchHash) && !cover.KneelFire ? 0.2f : 0f;
+            SetWall(false);
+            if (cover.IsLow) PoppedUp = true;
+            if (hasStrafe && animator != null) animator.SetBool(StrafingHash, false);
+            peekHold = 0f;
+        }
+
+        void EndCoverTurn()
+        {
+            coverTurn = false; coverReturn = true;
+            if (animator != null) animator.SetBool(CrouchHash, cover.IsLow ? cover.KneelFire : cover.HidesCrouched);
+            if (cover.IsLow || peekSide != 0) peekTimer = Mathf.Max(peekTimer, 3f);   // donunce once onunu kollar, hemen saklanmaz
+        }
+
+        /// <summary>Yerinde yumusak donus: hizli baslar, sona dogru yavaslar; donus klibi TurnRate ile oynar.</summary>
+        void TurnInPlace(Quaternion face)
+        {
+            var before = transform.rotation;
+            if (hasTurn)
+            {
+                // donus klibinin dogal hizina yakin, sonda yavaslayan donus (ayak kaymasin)
+                float err = Quaternion.Angle(before, face);
+                float rate = Mathf.Lerp(40f, animator.GetBool(CrouchHash) ? 150f : 190f, Mathf.InverseLerp(5f, 60f, err));
+                transform.rotation = Quaternion.RotateTowards(before, face, rate * Time.deltaTime);
+            }
+            else
+            {
+                transform.rotation = Quaternion.Slerp(before, face, 1f - Mathf.Exp(-5f * Time.deltaTime));
+                float turnRate = Quaternion.Angle(before, transform.rotation) / Mathf.Max(Time.deltaTime, 1e-4f);
+                stepDrive = Mathf.Max(stepDrive, Mathf.Min(turnRate * 0.008f, 1.1f));
+            }
+        }
+
         void SetWall(bool on)
         {
             if (hasWall && animator != null && animator.GetBool(WallHash) != on) animator.SetBool(WallHash, on);
@@ -584,7 +673,6 @@ namespace HordeDefence.Units
             if (cover.IsLow)
             {
                 // alcak siper: comelmis saklan, ara ara dogrulup ustunden nisan al
-                PeekLean = 0f;
                 peekTimer -= Time.deltaTime;
                 if (!PoppedUp && combat != null && combat.LeanOver) peekTimer = 0f;   // sur dibine sarkarken saklanmaz
                 if (PoppedUp && combat != null && combat.LeanOver) peekTimer = Mathf.Max(peekTimer, 1f);
@@ -601,7 +689,6 @@ namespace HordeDefence.Units
             if (!cover.CanPeek)
             {
                 // ne ustunden ne yanindan ates edilebiliyor: oyuncunun koydugu yerde bekler (kendiliginden siper degistirmez)
-                PeekLean = 0f;
                 SetWall(true);
                 return;
             }
@@ -649,8 +736,6 @@ namespace HordeDefence.Units
                 animator.SetFloat(SideHash, Mathf.Clamp(peekVel / clipV, -1f, 1f), 0.05f, Time.deltaTime);
                 if (strafing) stepDrive = 0f;
             }
-            float max = Mathf.Max(cover.PeekLeft, cover.PeekRight, 0.01f);
-            PeekLean = Mathf.Clamp(peekOffset / max, -1f, 1f);
             // saklanirken duvara yaslanir; bakmaya karar verince yaslanmayi birakip yana cikar
             // yan adim tamamen bitince yaslan (iki hareket ust uste binmesin); bakmaya karar verince hemen birak
             bool settled = Mathf.Abs(peekOffset) < 0.03f && Mathf.Abs(peekVel) < 0.06f;

@@ -217,8 +217,44 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c6d5456d96faf7e438a256cbafd16a49, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::HordeDefence.Units.ZombieGait
-  runClipSpeeds:
-  - 2.8500443
+  runs:
+  - name: Zombie_Run4_Loop
+    speed: 2.33185
+    time: 1.8333334
+    strides: 2
+    lean: 32.12281
+    crawl: 0
+  - name: Zombie_Run_Loop
+    speed: 2.7815766
+    time: 0.8000001
+    strides: 1
+    lean: 35.927708
+    crawl: 0
+  - name: Zombie_Run3_Loop_Smooth
+    speed: 2.2290397
+    time: 0.6333334
+    strides: 1
+    lean: 40.278603
+    crawl: 0
+  - name: Zombie_Run2_Loop_Smooth
+    speed: 2.1382005
+    time: 0.86666673
+    strides: 1
+    lean: 49.61128
+    crawl: 0
+  - name: Zombie_Run5_Loop
+    speed: 2.029134
+    time: 0.6666667
+    strides: 1
+    lean: 96.08313
+    crawl: 1
+  walkAt: 0.6
+  runAt: 2.85
+  idleTime: 4.3333335
+  walkTime: 2.1345782
+  walkStep: 1.2354136
+  stancePhase: 0.34876022
+  crawlChance: 0.05
   craziness: 0.75
 --- !u!114 &2144519497240510139
 MonoBehaviour:

@@ -102,6 +102,23 @@ namespace HordeDefence.Combat
             return p == Vector3.zero ? health.AimPoint : p;
         }
 
+        /// <summary>
+        /// Siper arkasindaki zombi: isabet yalniz 'from' noktasindan gorunen bir yere duser. Rastgele bolge birkac kez denenir;
+        /// hepsi engelin arkasindaysa atisi mumkun kilan acik nokta (Health.BodyPoint sirasi) vurulur.
+        /// </summary>
+        public Vector3 PickHitPoint(Vector3 from, Transform shooter, int clearPoint, out GoreZone zone)
+        {
+            for (int k = 0; k < 3; k++)
+            {
+                Vector3 p = PickHitPoint(out zone) + Random.insideUnitSphere * 0.04f;
+                if (Health.LineOfSight(from, p, shooter, transform)) return p;
+            }
+            zone = clearPoint == 3 ? GoreZone.Head : clearPoint == 1 ? GoreZone.ArmL : clearPoint == 2 ? GoreZone.ArmR : GoreZone.Torso;
+            // omuz: kol zaten kopuksa (ya da yariya yari) govde sayilir
+            if (zone != GoreZone.Torso && zoneGone[(int)zone] || clearPoint is 1 or 2 && Random.value < 0.5f) zone = GoreZone.Torso;
+            return health.BodyPoint(clearPoint);
+        }
+
         Vector3 ZonePoint(GoreZone z, float t)
         {
             Transform a = null, b = null;
@@ -177,9 +194,11 @@ namespace HordeDefence.Combat
             if (root == null || smr == null) return;
             zoneGone[(int)z] = true;
             Vector3 fling = lastDir * Random.Range(2.5f, 4.5f) + Vector3.up * Random.Range(1.5f, 3f);
-            var piece = BuildPiece(Snap(root), root, null, -1, fling, true);
+            var snap = Snap(root);
+            float cut = CutRadius(snap, root);
+            var piece = BuildPiece(snap, root, null, -1, fling, cut);
             Collapse(root);
-            Stump(root, 3f);
+            Stump(root, 3f, cut);
             Burst(root.position, lastDir, 25, 3.5f);
             if (piece != null) Trail(piece.transform, 2.5f);
         }
@@ -195,10 +214,10 @@ namespace HordeDefence.Combat
             for (int k = 0; k < 7; k++)
             {
                 Vector3 outward = (Random.onUnitSphere + lastDir * 0.9f + Vector3.up * 0.4f).normalized;
-                BuildPiece(snap, head, center, k, outward * Random.Range(3f, 7f) + Vector3.up * Random.Range(1f, 3f), false);
+                BuildPiece(snap, head, center, k, outward * Random.Range(3f, 7f) + Vector3.up * Random.Range(1f, 3f), 0f);
             }
             Collapse(head);
-            Stump(head, spurtTime);
+            Stump(head, spurtTime, CutRadius(snap, head));
             Burst(center, lastDir, 70, 5.5f);
             Burst(center, Vector3.up, 35, 3f);
             // arkadaki duvar/zemine sicrama
@@ -262,7 +281,7 @@ namespace HordeDefence.Combat
             return s;
         }
 
-        GameObject BuildPiece(Snapshot snap, Transform root, Vector3? center, int cluster, Vector3 velocity, bool cap)
+        GameObject BuildPiece(Snapshot snap, Transform root, Vector3? center, int cluster, Vector3 velocity, float cut)
         {
             if (snap == null) return null;
             var d = snap.d; var bv = snap.bv; var bn = snap.bn; var member = snap.member; var toWorld = snap.toWorld;
@@ -328,11 +347,11 @@ namespace HordeDefence.Combat
             rb.linearVelocity = velocity;
             rb.angularVelocity = Random.insideUnitSphere * (cluster >= 0 ? 18f : 8f);
             // kopuk ucta et kapagi (parca tarafi)
-            if (cap && fleshMaterial != null)
+            if (cut > 0f && fleshMaterial != null)
             {
-                var capGo = MakeCap(Mathf.Clamp(Mathf.Min(bounds.size.x, Mathf.Min(bounds.size.y, bounds.size.z)) * 0.9f, 0.07f, 0.16f));
-                capGo.transform.SetParent(go.transform, false);
-                capGo.transform.position = root.position;
+                Vector3 back = root.parent != null ? root.parent.position - root.position : -root.up;
+                var capGo = MakeCap(cut, root.position, back);
+                capGo.transform.SetParent(go.transform, true);
             }
             go.AddComponent<GibLife>().Init(pieceLife, mesh);
             Track(Pieces, go, MaxPieces);
@@ -350,30 +369,75 @@ namespace HordeDefence.Combat
             return cullOffCache;
         }
 
-        GameObject MakeCap(float size)
+        /// <summary>Kesik halkanin yaricapi: uyelik siniri olan ucgenlerin eksene ortalama uzakligi.</summary>
+        static float CutRadius(Snapshot s, Transform root)
         {
-            var g = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            Destroy(g.GetComponent<Collider>());
-            g.name = "GoreCap";
-            g.transform.localScale = new Vector3(size, size * 0.75f, size);
-            var r = g.GetComponent<MeshRenderer>();
+            const float fallback = 0.055f;
+            if (s == null || root.parent == null) return fallback;
+            var inv = s.toWorld.inverse;
+            Vector3 c = inv.MultiplyPoint3x4(root.position), axis = (c - inv.MultiplyPoint3x4(root.parent.position)).normalized;
+            float sum = 0f; int n = 0; var t = s.d.tris;
+            for (int i = 0; i < t.Length; i += 3)
+            {
+                bool a = s.member[t[i]], b = s.member[t[i + 1]], e = s.member[t[i + 2]];
+                if (a == b && b == e) continue;
+                Vector3 m = (s.bv[t[i]] + s.bv[t[i + 1]] + s.bv[t[i + 2]]) / 3f - c;
+                sum += Vector3.ProjectOnPlane(m, axis).magnitude; n++;
+            }
+            return n == 0 ? fallback : Mathf.Clamp(sum / n, 0.035f, 0.12f);
+        }
+
+        static Mesh tornMesh;
+        /// <summary>Yirtik et yuzeyi: kenari duzensiz, ortasi hafif cukur, z+ disari bakan kapali disk (yaricap 1).</summary>
+        static Mesh TornMesh()
+        {
+            if (tornMesh != null) return tornMesh;
+            const int seg = 18; float[] ring = { 0.35f, 0.7f, 1f, 0.8f }, up = { 0.05f, 0.24f, 0.02f, -0.5f };
+            var v = new List<Vector3> { new Vector3(0f, 0f, 0.22f) }; var t = new List<int>();   // ortada kemik ucu cikintisi
+            for (int k = 0; k < ring.Length; k++)
+                for (int i = 0; i < seg; i++)
+                {
+                    float a = i * Mathf.PI * 2f / seg, n = Mathf.PerlinNoise(k * 3.7f + Mathf.Cos(a) * 2.3f + 9f, Mathf.Sin(a) * 2.3f + 5f) - 0.5f;
+                    float rr = ring[k] * (1f + n * 0.35f);
+                    v.Add(new Vector3(Mathf.Cos(a) * rr, Mathf.Sin(a) * rr, up[k] + n * (k < 3 ? 0.5f : 0f)));
+                }
+            for (int i = 0; i < seg; i++)
+            {
+                int j = (i + 1) % seg;
+                t.Add(0); t.Add(1 + i); t.Add(1 + j);
+                for (int k = 0; k + 1 < ring.Length; k++)
+                {
+                    int a = 1 + k * seg + i, b = 1 + k * seg + j, c = a + seg, d = b + seg;
+                    t.Add(a); t.Add(c); t.Add(d); t.Add(a); t.Add(d); t.Add(b);
+                }
+            }
+            tornMesh = new Mesh { name = "GoreTorn", hideFlags = HideFlags.DontSave };
+            tornMesh.SetVertices(v); tornMesh.SetTriangles(t, 0); tornMesh.RecalculateNormals(); tornMesh.RecalculateBounds();
+            return tornMesh;
+        }
+
+        GameObject MakeCap(float radius, Vector3 at, Vector3 outward)
+        {
+            var g = new GameObject("GoreCap");
+            g.AddComponent<MeshFilter>().sharedMesh = TornMesh();
+            var r = g.AddComponent<MeshRenderer>();
             r.sharedMaterial = fleshMaterial;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            g.transform.localScale = Vector3.one * radius;
+            g.transform.SetPositionAndRotation(at, Quaternion.LookRotation(outward.sqrMagnitude > 1e-6f ? outward : Vector3.up) * Quaternion.Euler(0f, 0f, Random.Range(0f, 360f)));
             return g;
         }
 
         /// <summary>Govdedeki kopuk eklem: et kapagi + eklemden fiskiran kan (nabiz gibi, giderek azalir).</summary>
-        void Stump(Transform root, float time)
+        void Stump(Transform root, float time, float cut)
         {
             var parent = root.parent;
             if (parent == null) return;
             if (fleshMaterial != null)
             {
-                var cap = MakeCap(root.name.Contains("head") ? 0.13f : 0.1f);
+                var cap = MakeCap(cut, root.position, root.position - parent.position);
                 stumps.Add(cap);
                 cap.transform.SetParent(parent, true);
-                cap.transform.position = root.position;
-                cap.transform.rotation = Quaternion.LookRotation(root.position - parent.position);
             }
             if (bloodMaterial == null) return;
             var go = new GameObject("BloodSpurt");

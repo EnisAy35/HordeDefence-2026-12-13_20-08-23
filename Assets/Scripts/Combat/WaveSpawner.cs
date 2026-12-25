@@ -164,13 +164,26 @@ namespace HordeDefence.Combat
             return null;
         }
 
+        /// <summary>Dogum yeri: zemin yuksekliginde NavMesh; tepedeyse baska yer dener.</summary>
+        bool GroundPoint(Vector3 p, float laneX, out NavMeshHit hit)
+        {
+            for (int i = 0; i < 12; i++)
+            {
+                if (NavMesh.SamplePosition(p, out hit, 4f, NavMesh.AllAreas) && hit.position.y < spawnCenter.y + 0.45f) return true;
+                p = spawnCenter + new Vector3(Mathf.Clamp(laneX + Random.Range(-1.5f, 1.5f) * (1 + i * 0.5f), -spawnWidth * 0.5f, spawnWidth * 0.5f), 0f, Random.Range(-2.5f, 2.5f));
+            }
+            hit = default;
+            return false;
+        }
+
         bool SpawnOne(int wave, float laneX)
         {
             var kind = Pick(wave);
             if (kind == null) return false;
             var pf = kind.prefab;
             Vector3 p = spawnCenter + new Vector3(laneX + Random.Range(-1.2f, 1.2f), 0f, Random.Range(-2f, 2f));
-            if (!NavMesh.SamplePosition(p, out var nh, 4f, NavMesh.AllAreas)) return false;
+            // araba kaputlari da yurunebilir ada sayilir: orada dogan zombi inemez ve dalga bitmez
+            if (!GroundPoint(p, laneX, out var nh)) return false;
             var z = ZombieSpawner.Spawn(pf, nh.position, 0f);   // yuz: +Z (usse dogru)
             var ai = z.GetComponent<ZombieAI>();
             var h = z.GetComponent<Health>();
