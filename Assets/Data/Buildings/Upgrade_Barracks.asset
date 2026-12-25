@@ -16,6 +16,7 @@ MonoBehaviour:
   title: Baraka
   description: "20 asker daha yerle\u015Ftirilebilir."
   color: {r: 0.45, g: 0.62, b: 0.28, a: 1}
+  picture: {fileID: 0}
   soldierCapacity: 20
   civilianCapacity: 0
   unlocksTechnology: 0

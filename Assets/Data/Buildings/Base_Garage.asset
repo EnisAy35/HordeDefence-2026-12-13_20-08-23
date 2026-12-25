@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5d583d4f22ffde841a36bf31fdd8c991, type: 3}
+  m_Name: Base_Garage
+  m_EditorClassIdentifier: Assembly-CSharp::HordeDefence.Buildings.BaseBuildingData
+  title: Garaj
+  description: "Ara\xE7 \xFCretir."
+  picture: {fileID: 0}
+  prefab: {fileID: 8868030069137754994, guid: 8d7a25a0dc4a2884a816072d05689db4, type: 3}
+  size: {x: 9, y: 8}
+  exitClear: 5
+  buildTime: 18
+  products:
+  - title: "Devriye Arac\u0131"
+    description: "Z\u0131rhl\u0131, taretli. Zombileri ezip ge\xE7er."
+    picture: {fileID: 0}
+    prefab: {fileID: 7794380197329621350, guid: 61a9fb31ed975a44cb769b39511ed859, type: 3}
+    time: 20
+    soldiers: 0
+  maxQueue: 5

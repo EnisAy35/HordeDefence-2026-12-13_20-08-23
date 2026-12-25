@@ -16,6 +16,7 @@ MonoBehaviour:
   title: Sivil Merkezi
   description: "Kurtar\u0131lan 30 sivil burada bar\u0131n\u0131r."
   color: {r: 0.93, g: 0.72, b: 0.36, a: 1}
+  picture: {fileID: 0}
   soldierCapacity: 0
   civilianCapacity: 30
   unlocksTechnology: 0

@@ -16,6 +16,7 @@ MonoBehaviour:
   title: Teknoloji Merkezi
   description: "Teknoloji ara\u015Ft\u0131rmalar\u0131n\u0131 a\xE7ar."
   color: {r: 0.25, g: 0.72, b: 0.78, a: 1}
+  picture: {fileID: 0}
   soldierCapacity: 0
   civilianCapacity: 0
   unlocksTechnology: 1

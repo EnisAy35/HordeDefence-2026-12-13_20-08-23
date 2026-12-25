@@ -1,89 +1,103 @@
+using System.Collections.Generic;
 using HordeDefence.Buildings;
+using HordeDefence.Units;
+using HordeDefence.Visuals;
 using TMPro;
 using UnityEngine;
-using Ugui = UnityEngine.UI;
+using UnityEngine.InputSystem;
 
 namespace HordeDefence.UI
 {
-    /// <summary>Binaya tiklaninca acilan secim menusu: uc yukseltme, eski haline dondurme ve toplam kapasite. Kendini calisma aninda kurar.</summary>
+    /// <summary>Tiklanan binanin paneli (alt orta): sokak binasinda yukseltme kartlari, us binasinda uretim kartlari ve sira. Secili bina acik mavi parlar.</summary>
     [RequireComponent(typeof(Canvas))]
     public class BuildingMenu : MonoBehaviour
     {
         public static BuildingMenu Instance { get; private set; }
         public BuildingUpgradeData[] upgrades;
-        public Color panelColor = new Color(0.05f, 0.07f, 0.06f, 0.94f), cardColor = new Color(0.14f, 0.17f, 0.15f, 1f), textColor = new Color(0.9f, 0.93f, 0.88f, 1f);
 
-        RectTransform panel;
-        TextMeshProUGUI title, totals;
-        Ugui.Image[] cards;
-        BuildingSite site;
-        Camera cam;
-        const float W = 330f;
+        RectTransform panel, bar; CanvasGroup group; TextMeshProUGUI status, count, soldiers;
+        BuildingSite site; BaseBuilding built; float shown;
+        const float CardW = 224, CardH = 236, Gap = 12, Pad = 16;
 
         public BuildingSite Site => site;
+        public BaseBuilding Built => built;
+        public bool IsOpen => site != null || built != null;
 
-        void Awake() { Instance = this; cam = Camera.main; Build(); panel.gameObject.SetActive(false); BuildingSite.Changed += Refresh; }
-        void OnDestroy() { BuildingSite.Changed -= Refresh; if (Instance == this) Instance = null; }
-
-        public void Open(BuildingSite s) { site = s; panel.gameObject.SetActive(true); Refresh(); Place(); }
-        public void Close() { site = null; panel.gameObject.SetActive(false); }
-
-        void Choose(BuildingUpgradeData d) { if (site == null) return; if (site.Current != d) site.Upgrade(d); Close(); }
-
-        void LateUpdate() { if (site != null) Place(); }
-
-        void Place()
+        void Awake()
         {
-            // binanin cephesinin yaninda durur, ekrandan tasmaz
-            var sp = cam.WorldToScreenPoint(site.Point(0, site.height * 0.6f, 1f)); float k = GetComponent<Canvas>().scaleFactor;
-            if (sp.z < 0f) { Close(); return; }
-            Vector2 size = panel.rect.size * k;
-            float x = Mathf.Clamp(sp.x - size.x / 2, 8, Mathf.Max(8, Screen.width - size.x - 8)), y = Mathf.Clamp(sp.y - size.y / 2, 8, Mathf.Max(8, Screen.height - size.y - 8));
-            panel.position = new Vector3(x, y, 0);
+            Instance = this; panel = UiKit.Rect("BuildingMenu", transform); panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(0.5f, 0); panel.anchoredPosition = new Vector2(0, 16);
+            UiKit.Img(panel, UiKit.Panel, true); group = panel.gameObject.AddComponent<CanvasGroup>(); panel.gameObject.SetActive(false); BuildingSite.Changed += Rebuild; BaseBuilding.Changed += Rebuild;
+        }
+        void OnDestroy() { BuildingSite.Changed -= Rebuild; BaseBuilding.Changed -= Rebuild; Highlight.Selected = null; if (Instance == this) Instance = null; }
+
+        public void Open(BuildingSite s) => Show(s, null);
+        public void Open(BaseBuilding b) => Show(null, b);
+        void Show(BuildingSite s, BaseBuilding b)
+        {
+            if (site == s && built == b && IsOpen) return; bool fresh = !IsOpen; site = s; built = b; if (fresh) shown = 0f; panel.gameObject.SetActive(true); Highlight.Hover = null; Rebuild();
+        }
+        public void Close() { site = null; built = null; panel.gameObject.SetActive(false); Highlight.Selected = null; }
+
+        void Rebuild()
+        {
+            if (panel == null || !IsOpen) return; UiKit.Clear(panel); bar = null; status = count = soldiers = null;
+            Highlight.Selected = BuildingPicker.Outline(site, built);
+            if (site != null) Upgrades(); else Production();
         }
 
-        void Refresh()
+        void Frame(int cards, float foot, string title, string sub)
         {
-            if (site == null || panel == null) return;
-            title.text = site.Current != null ? site.Current.title : "Boş bina";
-            totals.text = $"Asker yeri +{BuildingSite.SoldierCapacity}   Sivil yeri {BuildingSite.CivilianCapacity}   Teknoloji {(BuildingSite.HasTechnology ? "açık" : "kapalı")}";
-            for (int i = 0; i < cards.Length; i++) cards[i].color = site.Current == upgrades[i] ? Color.Lerp(cardColor, upgrades[i].color, 0.45f) : cardColor;
+            float w = Mathf.Max(520, Pad * 2 + cards * CardW + (cards - 1) * Gap); panel.sizeDelta = new Vector2(w, 62 + CardH + foot + Pad);
+            UiKit.Top(UiKit.Label(panel, title, 24, UiKit.Text, true).rectTransform, 10, 28, Pad + 2, 60); UiKit.Top(UiKit.Label(panel, sub, 14, UiKit.Dim).rectTransform, 37, 18, Pad + 2, 60);
+            var x = UiKit.Rect("Close", panel); x.anchorMin = x.anchorMax = x.pivot = Vector2.one; x.anchoredPosition = new Vector2(-12, -12); x.sizeDelta = new Vector2(34, 34); UiKit.Button(x, UiKit.Card, Close); UiKit.Stretch(UiKit.Label(x, "X", 17, UiKit.Text, true, TextAlignmentOptions.Center).rectTransform);
         }
 
-        void Build()
+        RectTransform MakeCard(int i, Texture pic, string title, string desc, string effect, Color color, bool active, bool enabled, UnityEngine.Events.UnityAction click)
         {
-            panel = Rect("BuildingMenu", (RectTransform)transform); panel.anchorMin = panel.anchorMax = panel.pivot = Vector2.zero;
-            Img(panel, panelColor);
-            var v = panel.gameObject.AddComponent<Ugui.VerticalLayoutGroup>(); v.padding = new RectOffset(10, 10, 10, 10); v.spacing = 6;
-            v.childControlWidth = v.childControlHeight = true; v.childForceExpandHeight = false;
-            var fit = panel.gameObject.AddComponent<Ugui.ContentSizeFitter>(); fit.horizontalFit = fit.verticalFit = Ugui.ContentSizeFitter.FitMode.PreferredSize;
-            title = Text(panel, "", 20, FontStyles.Bold); Size(title.gameObject, 28);
-            cards = new Ugui.Image[upgrades.Length];
+            var c = UiKit.Rect(title, panel); c.anchorMin = c.anchorMax = c.pivot = new Vector2(0, 1); c.sizeDelta = new Vector2(CardW, CardH); c.anchoredPosition = new Vector2(Pad + i * (CardW + Gap), -62);
+            var b = UiKit.Button(c, UiKit.Card, click); b.interactable = enabled; var hover = c.GetComponent<UiHover>(); if (active) hover.rest = color;
+            var p = UiKit.Rect("Pic", c); UiKit.Top(p, 6, 122, 6, 6); UiKit.Picture(p, pic, Color.Lerp(UiKit.Card, color, 0.25f));
+            UiKit.Top(UiKit.Label(c, title, 18, UiKit.Text, true).rectTransform, 132, 24, 12, 10);
+            var d = UiKit.Label(c, desc, 13, UiKit.Dim, false, TextAlignmentOptions.TopLeft, true); UiKit.Top(d.rectTransform, 157, 36, 12, 10);
+            var chip = UiKit.Rect("Effect", c); chip.anchorMin = Vector2.zero; chip.anchorMax = new Vector2(1, 0); chip.pivot = new Vector2(0.5f, 0); chip.offsetMin = new Vector2(10, 9); chip.offsetMax = new Vector2(-10, 35);
+            UiKit.Img(chip, active ? color : Color.Lerp(UiKit.Card, color, 0.28f)); UiKit.Stretch(UiKit.Label(chip, effect, 13, active ? new Color(0.05f, 0.07f, 0.08f) : UiKit.Text, true, TextAlignmentOptions.Center).rectTransform, 4, 0, 4, 0);
+            hover.line.transform.SetAsLastSibling(); if (!enabled) c.gameObject.AddComponent<CanvasGroup>().alpha = 0.5f; return c;
+        }
+
+        static string Effect(BuildingUpgradeData d) => d.soldierCapacity > 0 ? $"+{d.soldierCapacity} asker yeri" : d.civilianCapacity > 0 ? $"{d.civilianCapacity} sivil yeri" : "Teknolojiyi açar";
+
+        void Upgrades()
+        {
+            bool has = site.Current != null; Frame(upgrades.Length, has ? 44 : 0, has ? site.Current.title : "Boş bina", has ? "Türünü değiştirebilir ya da eski haline döndürebilirsin" : "Bu binayı neye dönüştürelim?");
             for (int i = 0; i < upgrades.Length; i++)
-            {
-                var d = upgrades[i]; var r = Rect(d.type.ToString(), panel); cards[i] = Img(r, cardColor); Size(r.gameObject, 66);
-                Click(r, cards[i], () => Choose(d));
-                var bar = Rect("Color", r); bar.anchorMin = Vector2.zero; bar.anchorMax = new Vector2(0, 1); bar.pivot = new Vector2(0, 0.5f); bar.sizeDelta = new Vector2(7, 0); Img(bar, d.color).raycastTarget = false;
-                var a = Text(r, d.title, 17, FontStyles.Bold); Stretch(a.rectTransform, 18, 34, 8, 6);
-                var b = Text(r, d.description, 13, FontStyles.Normal); b.textWrappingMode = TextWrappingModes.Normal; Stretch(b.rectTransform, 18, 4, 8, 30);
-            }
-            var row = Rect("Row", panel); Size(row.gameObject, 34); var h = row.gameObject.AddComponent<Ugui.HorizontalLayoutGroup>(); h.spacing = 6; h.childControlWidth = h.childControlHeight = h.childForceExpandWidth = h.childForceExpandHeight = true;
-            Button(row, "Eski haline döndür", () => Choose(null)); Button(row, "Kapat", Close);
-            totals = Text(panel, "", 12, FontStyles.Normal); Size(totals.gameObject, 18);
+            { var d = upgrades[i]; bool on = site.Current == d; MakeCard(i, d.picture, d.title, d.description, on ? "Kurulu" : Effect(d), d.color, on, true, () => { if (site != null && site.Current != d) site.Upgrade(d); }); }
+            if (has) Foot("Eski haline döndür", () => site.Upgrade(null));
+        }
+        void Foot(string s, UnityEngine.Events.UnityAction a) { var r = (RectTransform)UiKit.TextButton(panel, s, 180, 32, a).transform; r.anchorMin = r.anchorMax = r.pivot = new Vector2(1, 0); r.anchoredPosition = new Vector2(-Pad, 12); }
+
+        void Production()
+        {
+            var data = built.data; bool ok = built.Ready && built.Alive; Frame(data.products.Length, 76, data.title, "");
+            soldiers = UiKit.Label(panel, "", 14, UiKit.Dim); UiKit.Top(soldiers.rectTransform, 37, 18, Pad + 2, 60);
+            for (int i = 0; i < data.products.Length; i++)
+            { var p = data.products[i]; MakeCard(i, p.picture, p.title, p.description, $"Üret  ({Mathf.RoundToInt(p.time)} sn)", UiKit.Accent, false, ok, () => { if (built != null) built.Enqueue(p); }); }
+            status = UiKit.Label(panel, "", 14, UiKit.Text, true); var s = status.rectTransform; s.anchorMin = s.anchorMax = s.pivot = Vector2.zero; s.anchoredPosition = new Vector2(Pad + 2, 58); s.sizeDelta = new Vector2(panel.sizeDelta.x - 40, 20);
+            var b = UiKit.Rect("Bar", panel); b.anchorMin = b.anchorMax = b.pivot = Vector2.zero; b.anchoredPosition = new Vector2(Pad, 46); b.sizeDelta = new Vector2(panel.sizeDelta.x - Pad * 2, 8); bar = UiKit.Bar(b, UiKit.Accent);
+            Foot(built.Alive ? "Binayı yık" : "Enkazı kaldır", () => { var x = built; Close(); x.Demolish(); });
+            if (built.Queue.Count > 0) { var r = (RectTransform)UiKit.TextButton(panel, "Sonuncuyu iptal et", 160, 32, () => built.CancelLast()).transform; r.anchorMin = r.anchorMax = r.pivot = Vector2.zero; r.anchoredPosition = new Vector2(Pad, 10); }
         }
 
-        void Button(RectTransform p, string s, UnityEngine.Events.UnityAction a)
-        { var r = Rect(s, p); Click(r, Img(r, cardColor), a); var t = Text(r, s, 14, FontStyles.Bold); t.alignment = TextAlignmentOptions.Center; Stretch(t.rectTransform, 4, 0, 4, 0); }
-
-        static void Click(RectTransform r, Ugui.Image img, UnityEngine.Events.UnityAction a) { var b = r.gameObject.AddComponent<Ugui.Button>(); b.targetGraphic = img; b.onClick.AddListener(a); }
-        static void Size(GameObject g, float h) { var e = g.AddComponent<Ugui.LayoutElement>(); e.preferredWidth = W; e.minHeight = e.preferredHeight = h; }
-        static RectTransform Rect(string n, Transform p) { var g = new GameObject(n, typeof(RectTransform)) { layer = p.gameObject.layer }; g.transform.SetParent(p, false); return (RectTransform)g.transform; }
-        static Ugui.Image Img(RectTransform r, Color c) { var i = r.gameObject.AddComponent<Ugui.Image>(); i.color = c; return i; }
-        static void Stretch(RectTransform r, float l, float b, float ri, float t) { r.anchorMin = Vector2.zero; r.anchorMax = Vector2.one; r.offsetMin = new Vector2(l, b); r.offsetMax = new Vector2(-ri, -t); }
-        TextMeshProUGUI Text(RectTransform p, string s, float size, FontStyles st)
+        void LateUpdate()
         {
-            var t = Rect("Text", p).gameObject.AddComponent<TextMeshProUGUI>(); t.text = s; t.fontSize = size; t.fontStyle = st; t.color = textColor; t.raycastTarget = false;
-            t.alignment = TextAlignmentOptions.TopLeft; t.textWrappingMode = TextWrappingModes.NoWrap; t.overflowMode = TextOverflowModes.Truncate; return t;
+            if (!IsOpen) { if (panel.gameObject.activeSelf) Close(); return; }
+            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame && !BuildPanel.Placing) { Close(); return; }
+            shown = Mathf.MoveTowards(shown, 1f, Time.unscaledDeltaTime * 6f); float e = Mathf.SmoothStep(0, 1, shown); group.alpha = e; panel.anchoredPosition = new Vector2(0, 16 - (1 - e) * 26);
+            if (built == null || status == null) return;
+            soldiers.text = built.data.products.Length > 0 && built.data.products[0].soldiers > 0 ? $"Asker {BaseBuilding.SoldiersUsed} / {BaseBuilding.SoldierLimit}   Sağlamlık {Mathf.CeilToInt(built.Structure.Health.Fraction * 100)}%" : $"Sağlamlık {Mathf.CeilToInt(built.Structure.Health.Fraction * 100)}%";
+            if (!built.Alive) { status.text = "Yıkıldı"; UiKit.Fill(bar, 0); }
+            else if (!built.Ready) { status.text = $"İnşa ediliyor  {Mathf.FloorToInt(built.Progress * 100)}%"; UiKit.Fill(bar, built.Progress); }
+            else if (built.Queue.Count > 0) { status.text = built.Blocked ? "<color=#ff9e52>Çıkış dolu, yer açılmasını bekliyor</color>" : $"{built.Queue[0].title} hazırlanıyor" + (built.Queue.Count > 1 ? $"   (sırada {built.Queue.Count - 1})" : ""); UiKit.Fill(bar, built.QueueProgress); }
+            else { status.text = built.data.products[0].soldiers > 0 && BaseBuilding.SoldiersUsed >= BaseBuilding.SoldierLimit ? "<color=#ff9e52>Asker yeri doldu, bir binayı Baraka yap</color>" : "Hazır"; UiKit.Fill(bar, 0); }
         }
     }
 }

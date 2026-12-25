@@ -26,6 +26,9 @@ namespace HordeDefence.Combat
 
         public float Hp { get; private set; }
         public bool IsDead { get; private set; }
+        /// <summary>Buyuk govde (arac): saldiran merkeze degil yuzeye yaklasir.</summary>
+        [System.NonSerialized] public Collider hull;
+        public Vector3 Surface(Vector3 from) => hull != null && hull.enabled ? hull.ClosestPoint(from) : transform.position;
         public Vector3 AimPoint => transform.position + Vector3.up * aimHeight;
 
         // ---- gorus ve nisan noktalari: zombi yalniz gogsunden degil, gorunen herhangi bir yerinden gorulur ve vurulur

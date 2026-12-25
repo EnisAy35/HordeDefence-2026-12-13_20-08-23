@@ -66,6 +66,7 @@ namespace HordeDefence.UI
         void OnDestroy()
         {
             if (SelectionManager.IsPointerOverUI == (System.Func<Vector2, bool>)PointerOverUI) SelectionManager.IsPointerOverUI = null;
+            Squad.RosterChanged -= Rebuild;
             if (selection != null) selection.SelectionChanged -= Refresh;
         }
 
@@ -73,7 +74,7 @@ namespace HordeDefence.UI
         {
             if (squad == null && Squad.All.Count > 0) squad = Squad.All[0];
             if (squad == null) yield break;
-            Build();
+            Build(); Squad.RosterChanged += Rebuild;
             if (selection != null) selection.SelectionChanged += Refresh;
             Refresh();
             // animasyon pozu otursun diye birkac kare bekle, sonra portreleri cek
@@ -92,10 +93,33 @@ namespace HordeDefence.UI
         }
 
         // ------------------------------------------------------------------ kurulum
+        RectTransform panelRoot;
+        /// <summary>Paneli bastan kurar: yeni asker geldi, tim degisti.</summary>
+        void Rebuild()
+        {
+            if (panelRoot != null) Destroy(panelRoot.gameObject); if (marker != null) Destroy(marker.gameObject);
+            cards.Clear(); lastClicked = null; Build(); Refresh(); StopCoroutine(nameof(Shoot)); StartCoroutine(nameof(Shoot));
+        }
+        IEnumerator Shoot() { for (int i = 0; i < 4; i++) yield return null; yield return new WaitForEndOfFrame(); CapturePortraits(); }
+
+        /// <summary>Tim sekmesi: o timi gosterir ve secer.</summary>
+        public void ShowSquad(Squad s) { if (s != squad) { squad = s; Rebuild(); } SelectSquad(); }
+
+        void Tabs(RectTransform panel)
+        {
+            if (Squad.All.Count < 2) return;
+            var row = Rect("Squads", panel); var h = row.gameObject.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>(); h.spacing = 4; h.childControlWidth = h.childControlHeight = true; h.childForceExpandWidth = h.childForceExpandHeight = false;
+            foreach (var s in Squad.All)
+            {
+                var q = s; var r = Rect("Tab_" + s.squadName, row); Layout(r, 34, 28); var bg = Img(r, s == squad ? leaderColor : cardColor, true); var b = r.gameObject.AddComponent<UnityEngine.UI.Button>(); b.targetGraphic = bg; b.onClick.AddListener(() => ShowSquad(q));
+                var t = Text(r, s.squadName.Substring(0, 1), 16, FontStyles.Bold, TextAlignmentOptions.Center); if (s == squad) t.color = Color.black; Stretch(t.rectTransform, 0, 0, 0, 0);
+            }
+        }
+
         void Build()
         {
             // Panel (sol alt)
-            var panel = Rect("SquadPanel", canvasRect);
+            var panel = panelRoot = Rect("SquadPanel", canvasRect);
             panel.anchorMin = panel.anchorMax = panel.pivot = Vector2.zero;
             panel.anchoredPosition = new Vector2(16, 16);
             Img(panel, panelColor, false);
@@ -106,6 +130,7 @@ namespace HordeDefence.UI
             var fit = panel.gameObject.AddComponent<UnityEngine.UI.ContentSizeFitter>();
             fit.horizontalFit = fit.verticalFit = UnityEngine.UI.ContentSizeFitter.FitMode.PreferredSize;
 
+            Tabs(panel);
             // Tim butonu
             var team = Rect("TeamButton", panel);
             teamBg = Img(team, cardColor, true);
@@ -163,7 +188,7 @@ namespace HordeDefence.UI
             btn.onClick.AddListener(() => OnCardClick(c));
 
             var pr = Rect("Portrait", root);
-            Stretch(pr, 4, 4, 4, 44);
+            Stretch(pr, 4, 44, 4, 4);
             c.portrait = pr.gameObject.AddComponent<UnityEngine.UI.RawImage>();
             c.portrait.color = new Color(0.2f, 0.24f, 0.2f, 1f);
             c.portrait.raycastTarget = false;

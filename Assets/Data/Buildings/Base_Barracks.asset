@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5d583d4f22ffde841a36bf31fdd8c991, type: 3}
+  m_Name: Base_Barracks
+  m_EditorClassIdentifier: Assembly-CSharp::HordeDefence.Buildings.BaseBuildingData
+  title: "K\u0131\u015Fla"
+  description: "Asker yeti\u015Ftirir."
+  picture: {fileID: 0}
+  prefab: {fileID: 8695444556901698531, guid: bce77273afd9d974e9a5d1623315132c, type: 3}
+  size: {x: 7, y: 6}
+  exitClear: 2.5
+  buildTime: 12
+  products:
+  - title: "T\xFCfek\xE7i"
+    description: "Dengeli at\u0131c\u0131, tim lideri olur."
+    picture: {fileID: 0}
+    prefab: {fileID: 565758629084245224, guid: e130021e4646e094d8ca684e436bc7b2, type: 3}
+    time: 8
+    soldiers: 1
+  - title: "A\u011F\u0131r Makineli"
+    description: "Kalabal\u0131\u011F\u0131 durdurur, yava\u015Ft\u0131r."
+    picture: {fileID: 0}
+    prefab: {fileID: 7536112953523539796, guid: 4f5fa159e041cfb45864eddce39db6a1, type: 3}
+    time: 14
+    soldiers: 1
+  - title: "\u0130stihkamc\u0131"
+    description: "Yak\u0131n mesafede h\u0131zl\u0131 ate\u015F eder."
+    picture: {fileID: 0}
+    prefab: {fileID: 9161949206174069470, guid: 046bdfc243b830643a4dde7007ef4ba0, type: 3}
+    time: 10
+    soldiers: 1
+  maxQueue: 5

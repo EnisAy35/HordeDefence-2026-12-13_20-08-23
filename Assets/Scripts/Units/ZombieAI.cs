@@ -278,7 +278,7 @@ namespace HordeDefence.Units
 
         /// <summary>Hedefe yatay mesafe (yapida yuzeye).</summary>
         float DistTo(Health h) => TargetStructure != null && h == Target ? TargetStructure.Distance(transform.position)
-                                                                         : Flat(h.transform.position - transform.position).magnitude;
+                                                                         : Flat(h.Surface(transform.position) - transform.position).magnitude;
 
         void ChaseStructure(bool inHit)
         {
@@ -307,7 +307,7 @@ namespace HordeDefence.Units
 
         void Chase(bool inHit)
         {
-            Vector3 tp = Target.transform.position;
+            Vector3 tp = Target.Surface(transform.position);
             Vector3 to = Flat(tp - transform.position);
             bool reach = Mathf.Abs(tp.y - transform.position.y) < 1.2f && to.magnitude <= attackRange;
             if (reach)
@@ -342,7 +342,7 @@ namespace HordeDefence.Units
         void UpdateAttack(AnimatorStateInfo info)
         {
             if (Health.Alive(Target))
-                Face(Flat((TargetStructure != null ? TargetStructure.ClosestPoint(transform.position) : Target.transform.position) - transform.position));
+                Face(Flat((TargetStructure != null ? TargetStructure.ClosestPoint(transform.position) : Target.Surface(transform.position)) - transform.position));
             bool inAttack = info.shortNameHash == AttackStateHash;
             if (inAttack && !struck && info.normalizedTime >= impactTime)
             {
@@ -356,7 +356,7 @@ namespace HordeDefence.Units
                     }
                     else
                     {
-                        Vector3 d = Target.transform.position - transform.position;
+                        Vector3 d = Target.Surface(transform.position) - transform.position;
                         if (Mathf.Abs(d.y) < 1.2f && Flat(d).magnitude <= attackRange + 0.35f)
                             Target.Damage(damage, gameObject, Target.AimPoint);
                     }
