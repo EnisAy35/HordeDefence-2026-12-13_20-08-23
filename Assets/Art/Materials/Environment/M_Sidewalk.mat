@@ -31,6 +31,10 @@ Material:
         m_Texture: {fileID: 2800000, guid: 504a4b042fa76be49bd61d2c7c20bda9, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _NoiseTex:
+        m_Texture: {fileID: 2800000, guid: bfd4120cb5dfd8e488d407ec4712d96b, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _NormalTex:
         m_Texture: {fileID: 2800000, guid: fdf672ec638fd4743ade9e688153e02b, type: 3}
         m_Scale: {x: 1, y: 1}
@@ -44,8 +48,10 @@ Material:
     - _Moss: 0.3
     - _NormalStrength: 1.1
     - _ObjectSpace: 0
+    - _Ripple: 0.3
     - _Smoothness: 0.24
     - _TileSize: 3
+    - _Vary: 0.55
     - _Wet: 0.6
     m_Colors:
     - _BaseColor: {r: 0.4, g: 0.39, b: 0.37, a: 1}

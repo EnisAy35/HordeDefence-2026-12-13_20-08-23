@@ -49,6 +49,7 @@ Shader "HordeDefence/Foliage"
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_ATLAS
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
+            #pragma multi_compile_fragment _ _LIGHT_COOKIES
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
             #pragma multi_compile_instancing
@@ -64,7 +65,7 @@ Shader "HordeDefence/Foliage"
                 s.albedo = saturate(i.color.rgb * _BaseColor.rgb * tint);
                 s.smoothness = _Smoothness; s.occlusion = lerp(.45, 1, saturate(i.color.a * 1.5 + .2)); s.alpha = 1; s.normalTS = half3(0, 0, 1);
                 half4 c = UniversalFragmentPBR(d, s);
-                Light m = GetMainLight(d.shadowCoord);
+                Light m = GetMainLight(d.shadowCoord, d.positionWS, d.shadowMask);
                 half back = saturate(dot(-n, m.direction)) * .6 + pow(saturate(dot(d.viewDirectionWS, -m.direction)), 5);
                 c.rgb += m.color * m.shadowAttenuation * back * s.albedo * half3(1, .95, .45) * _Translucency;
                 c.rgb = MixFog(c.rgb, d.fogCoord);
