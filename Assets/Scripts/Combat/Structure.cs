@@ -30,6 +30,8 @@ namespace HordeDefence.Combat
         [Tooltip("Kapi: kanat genisligi (zombiler boyunca dagilir)")]
         public float width = 6f;
         public NavMeshObstacle obstacle;
+        [Tooltip("Kapi: 0 = yana kayar; > 0 = bu kadar yukari kalkar (iki kanat ust uste)")] public float liftHeight;
+        public Transform lowerLeaf, upperLeaf;
         public Material smokeMaterial, fireMaterial;
 
         public Health Health { get; private set; }
@@ -103,10 +105,28 @@ namespace HordeDefence.Combat
             if (Mathf.Approximately(goal, openAmount)) return;
             openAmount = Mathf.MoveTowards(openAmount, goal, Time.deltaTime / 2.2f);
             float e = openAmount * openAmount * (3f - 2f * openAmount);
-            Vector3 right = Vector3.Cross(Vector3.up, outward);
-            transform.localPosition = closedLocal;
-            transform.position += right * (width + 0.1f) * e;
+            if (liftHeight > 0f) Lift(e);
+            else
+            {
+                Vector3 right = Vector3.Cross(Vector3.up, outward);
+                transform.localPosition = closedLocal;
+                transform.position += right * (width + 0.1f) * e;
+            }
             if (obstacle != null && openAmount >= 0.999f && obstacle.enabled) obstacle.enabled = false;   // kanat duvarin icinde
+        }
+
+        /// <summary>Dikey kapi: alt kanat once ust kanadin onune cikar, sonra ikisi birlikte kalkar. Kok yerinde kalir; collider kanatlari izler.</summary>
+        void Lift(float e)
+        {
+            float lo = e * liftHeight, hi = liftHeight * 0.5f + Mathf.Max(0f, e - 0.5f) * liftHeight, foot = -liftHeight * 0.5f;
+            if (lowerLeaf != null) { var p = lowerLeaf.localPosition; p.y = foot + lo; lowerLeaf.localPosition = p; }
+            if (upperLeaf != null) { var p = upperLeaf.localPosition; p.y = foot + hi; upperLeaf.localPosition = p; }
+            if (cols.Length > 0 && cols[0] is BoxCollider b)
+            {
+                float top = Mathf.Max(liftHeight, lo + liftHeight * 0.5f);
+                if (e > 0.5f) top = hi + liftHeight * 0.5f;
+                var s = b.size; s.y = top - lo; b.size = s; var c = b.center; c.y = foot + (top + lo) * 0.5f; b.center = c;
+            }
         }
 
         /// <summary>Kanat hattinda duran birim: kanat yarisi (0,125) + NavMesh yaricapi (0,3). Kapaliyken onunde duranlar sayilmaz.</summary>

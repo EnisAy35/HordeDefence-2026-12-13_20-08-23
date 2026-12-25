@@ -67,6 +67,7 @@ namespace HordeDefence.Units
         void Awake()
         {
             agent = GetComponent<NavMeshAgent>();
+            agent.areaMask &= ~(1 << Ladder.Area);   // zombiler merdivene tirmanamaz
             animator = GetComponentInChildren<Animator>();
             health = GetComponent<Health>();
             gait = GetComponent<ZombieGait>();

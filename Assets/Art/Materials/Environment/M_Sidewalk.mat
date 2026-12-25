@@ -42,6 +42,7 @@ Material:
     m_Ints: []
     m_Floats:
     - _Cull: 2
+    - _Fade: 0
     - _Grime: 0
     - _Macro: 0.5
     - _Metallic: 0

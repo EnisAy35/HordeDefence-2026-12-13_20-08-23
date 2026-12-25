@@ -369,7 +369,7 @@ namespace HordeDefence.Units
             // tasima pozu
             Vector3 cOff = Vector3.Lerp(holdOffset, crouchOffset, crouchBlend);
             // duvara yaslanma klibinde govde koke gore donuk: tasima pozu govdenin gercek yonune gore
-            wallBlend = Mathf.SmoothDamp(wallBlend, WallPose || (unit != null && unit.Exiting) ? 1f : 0f, ref wallVel, 0.22f);
+            wallBlend = Mathf.SmoothDamp(wallBlend, WallPose || (unit != null && unit.ExitingCover) ? 1f : 0f, ref wallVel, 0.22f);
             Vector3 bodyFwd = Vector3.ProjectOnPlane(animator.bodyRotation * Vector3.forward, Vector3.up);
             if (bodyFwd.sqrMagnitude > 1e-4f)
             {
