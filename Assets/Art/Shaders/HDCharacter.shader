@@ -47,6 +47,7 @@ Shader "HordeDefence/Character"
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_ATLAS
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
+            #pragma multi_compile_fragment _ _LIGHT_COOKIES
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
             #pragma multi_compile_instancing
@@ -95,7 +96,7 @@ Shader "HordeDefence/Character"
                 s.smoothness = lerp(saturate(_Smoothness + skin * .22 + blood * .45), mk.g, _UseMaps); s.occlusion = lerp(1, mk.r, _UseMaps); s.alpha = 1; s.normalTS = half3(0, 0, 1);
                 half4 c = UniversalFragmentPBR(d, s);
 
-                Light m = GetMainLight(d.shadowCoord);
+                Light m = GetMainLight(d.shadowCoord, d.positionWS, d.shadowMask);
                 half3 sc = Scatter(m, n, d.viewDirectionWS);
                 #if defined(_ADDITIONAL_LIGHTS)
                 InputData inputData = d;

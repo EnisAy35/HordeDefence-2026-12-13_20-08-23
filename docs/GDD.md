@@ -312,6 +312,8 @@ Hava: **alacakaranlık** (alçak sıcak güneş, soğuk ortam ışığı, yanan 
 | Emissive, bloom, renk | Pencere, lamba, projektör; ACES, bloom, split toning, vinyet, hafif gren (`TestArena_Volume`) |
 | Parçacık | Alev, kıvılcım, duman, kül, toz, rögar buharı |
 | Instanced bitki | `InstancedFoliage` (~22 bin örnek: ot, çalı, sarmaşık, çam ormanı) |
+| Gökyüzü, bulut gölgesi, yansıma | `Tools/Unity/SceneLighting.cs`: `HordeDefence/Sky`, `CloudShadows` (güneş çerezi), iki reflection probe, gürültüyle renk ve pürüz değişimi, dalgalı su birikintisi |
+| Buhar, moloz kırıntısı, tente lambaları | `Tools/Unity/SceneDetails.cs`: 5 ızgara, ~2900 instanced parça, 7 gölgesiz lamba |
 
 Oynanış etkilenmez: collider, NavMesh ve siper noktaları eski kutulardadır; yalnız mesh değişir ya da görseli gizlenir. `Visuals` kökünde collider yoktur.
 Ölçüm (RTX 5070, 771×927 oyun penceresi, Editor): görseller kapalı 1,9 ms → açık 4,6 ms (218 fps); sis ~1 ms GPU, bitki ~1 ms CPU. Tam ekran ve zayıf ekran kartı ölçülmedi.
@@ -420,3 +422,4 @@ Oynanış etkilenmez: collider, NavMesh ve siper noktaları eski kutulardadır; 
 | 2026-12-25 | Kopan uzuv uçları: kırmızı küre yerine kesik genişliğine uyan yırtık et yüzeyi (`ZombieGore.TornMesh`, `CutRadius`) |
 | 2026-12-25 | Koşu animasyonları çeşitlendi: zombilerde 5 ayrı Mixamo koşusu (dik, sarsak, yaralı, çok eğik, nadiren dört ayak), askerlerde taşıma stiline göre 3 ayrı tüfekli koşu (alçak, yüksek, tek elle namlu yukarı). Klip temposu gerçek hızı izler, zombi hızına uygun koşuyu seçer. Bütün Mixamo klipleri tek T-poz avatarını kullanır (diz ve ayak bozukluğunun nedeni buydu). Dört ayak %5 olasılıkla; hedefe 5 m kala ayağa kalkar |
 | 2026-12-25 | Zombiler araba kaputunda doğmaz (inemeyip dalgayı kilitliyordu); NavMesh yükseklik ağıyla pişirilir (kum torbası yanında havada yürüme giderildi); tökezleme ve kafa seğirmesi yumuşatıldı; kadın zombinin saçı tek parça örtü + dağınık tutam olarak yenilendi |
+| 2026-12-25 | Sahne ışığı yenilendi: akşam gökyüzü, kayan bulut gölgeleri, yansıtan su birikintileri, dans eden ateş gölgeleri, buhar, moloz ve tente lambaları. Ölçüm (Editor, 40 zombi): 5,6–6,1 ms; önceki 5,1 ms |

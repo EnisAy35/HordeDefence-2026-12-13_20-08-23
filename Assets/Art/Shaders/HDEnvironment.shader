@@ -15,6 +15,9 @@ Shader "HordeDefence/Environment"
         _Grime("Zemine yakin kir", Range(0,1)) = 0
         _Moss("Yosun", Range(0,1)) = 0
         _Wet("Su birikintisi", Range(0,1)) = 0
+        [NoScaleOffset] _NoiseTex("Procedural noise (R fBm, G sirt, B hucre, A ince)", 2D) = "gray" {}
+        _Vary("Genis noise degisimi", Range(0,1)) = 0
+        _Ripple("Birikinti dalgasi", Range(0,1)) = 0
         [Toggle] _ObjectSpace("Nesne uzayi (hareketli / donuk)", Float) = 0
         [HDR] _EmissionColor("Isima", Color) = (0,0,0,0)
         [Enum(UnityEngine.Rendering.CullMode)] _Cull("Cull", Float) = 2
@@ -27,9 +30,9 @@ Shader "HordeDefence/Environment"
         CBUFFER_START(UnityPerMaterial)
         half4 _BaseColor, _EmissionColor;
         float _TileSize, _ObjectSpace, _Cull;
-        half _NormalStrength, _Smoothness, _Metallic, _Macro, _Grime, _Moss, _Wet;
+        half _NormalStrength, _Smoothness, _Metallic, _Macro, _Grime, _Moss, _Wet, _Vary, _Ripple;
         CBUFFER_END
-        TEXTURE2D(_AlbedoTex); TEXTURE2D(_NormalTex); TEXTURE2D(_MaskTex);
+        TEXTURE2D(_AlbedoTex); TEXTURE2D(_NormalTex); TEXTURE2D(_MaskTex); TEXTURE2D(_NoiseTex);
         SAMPLER(sampler_AlbedoTex);
         #include "HDCommon.hlsl"
         ENDHLSL
@@ -50,6 +53,7 @@ Shader "HordeDefence/Environment"
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_ATLAS
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
+            #pragma multi_compile_fragment _ _LIGHT_COOKIES
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
             #pragma multi_compile_instancing
@@ -61,6 +65,8 @@ Shader "HordeDefence/Environment"
                 half3 a = half3(SAMPLE_TEXTURE2D_LOD(_MaskTex, sampler_AlbedoTex, p.zy, 4.5).b, SAMPLE_TEXTURE2D_LOD(_MaskTex, sampler_AlbedoTex, p.xz, 4.5).b, SAMPLE_TEXTURE2D_LOD(_MaskTex, sampler_AlbedoTex, p.xy, 4.5).b);
                 return saturate((dot(a, w) - .5) * 1.7 + .5);
             }
+
+            float Wave(float2 q) { return SAMPLE_TEXTURE2D_LOD(_NoiseTex, sampler_AlbedoTex, q * .23 + _Time.y * float2(.016, .010), 3).r + SAMPLE_TEXTURE2D_LOD(_NoiseTex, sampler_AlbedoTex, q * .41 - _Time.y * float2(.013, .020), 3).r; }
 
             half4 Frag(HDVaryings i, bool front : SV_IsFrontFace) : SV_Target
             {
@@ -85,6 +91,19 @@ Shader "HordeDefence/Environment"
                 half macro = m1 * .5 + m2 * .5;
                 half3 albedo = _BaseColor.rgb * tex * lerp(1, .45 + macro * 1.1, _Macro);
 
+                // genis noise: 26 m ve 6 m olcekte acik-koyu, sicak-soguk ve yag lekesi; ustten bakinca tekduzeligi kirar
+                half stain = 0;
+                if (_Vary > 0)
+                {
+                    float3 g = _ObjectSpace > .5 ? p * _TileSize : i.positionWS;
+                    half4 A = TRI(_NoiseTex, g * .038, w), B = TRI(_NoiseTex, g * .17 + .37, w);
+                    half v = A.r * .55 + B.r * .45;
+                    albedo *= lerp(1, .5 + v, _Vary);
+                    albedo *= lerp(half3(1, 1, 1), lerp(half3(.90, .97, 1.10), half3(1.13, 1.0, .84), saturate(A.a * 1.6 - .3)), _Vary);
+                    stain = smoothstep(.60, .78, B.g * .6 + A.g * .4) * saturate(nWS.y * 4 - 3) * _Vary;
+                    albedo *= 1 - stain * .42;
+                }
+
                 half3 tx = UnpackNormalScale(SAMPLE_TEXTURE2D(_NormalTex, sampler_AlbedoTex, p.zy), _NormalStrength);
                 half3 ty = UnpackNormalScale(SAMPLE_TEXTURE2D(_NormalTex, sampler_AlbedoTex, p.xz), _NormalStrength);
                 half3 tz = UnpackNormalScale(SAMPLE_TEXTURE2D(_NormalTex, sampler_AlbedoTex, p.xy), _NormalStrength);
@@ -106,7 +125,15 @@ Shader "HordeDefence/Environment"
                 half pool = (1 - smoothstep(.3, .35, low)) * wetA;
                 albedo *= 1 - damp * .45;
                 smooth = lerp(max(smooth, damp * .55), .95, pool);
+                smooth = max(smooth, stain * .5);
+                // puruzluluk cesitliligi: ayni yuzeyde asinmis-parlak ve tozlu-mat yerler (plastik gorunumu bozar)
+                if (_Vary > 0) smooth = saturate(smooth * lerp(1, .45 + SAMPLE_TEXTURE2D(_NoiseTex, sampler_AlbedoTex, (w.y > .5 ? i.positionWS.xz : i.positionWS.xy + i.positionWS.zz) * .29).a * 1.15, _Vary * (1 - pool)));
                 bumped = lerp(bumped, n, pool * .97);
+                if (pool * _Ripple > .01)
+                {
+                    float2 q = i.positionWS.xz; float h = Wave(q);
+                    bumped += mul(R, float3(h - Wave(q + float2(.06, 0)), 0, h - Wave(q + float2(0, .06)))) * (pool * _Ripple);
+                }
 
                 float3 normalWS = normalize(mul(normalize(bumped), R));
                 InputData d = HDInput(i, normalWS);
