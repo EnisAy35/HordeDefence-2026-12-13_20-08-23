@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a8280a4a2713e3c429da8df1049b5e42, type: 3}
+  m_Name: Upgrade_Technology
+  m_EditorClassIdentifier: Assembly-CSharp::HordeDefence.Buildings.BuildingUpgradeData
+  type: 3
+  title: Teknoloji Merkezi
+  description: "Teknoloji ara\u015Ft\u0131rmalar\u0131n\u0131 a\xE7ar."
+  color: {r: 0.25, g: 0.72, b: 0.78, a: 1}
+  soldierCapacity: 0
+  civilianCapacity: 0
+  unlocksTechnology: 1
+  banner: {fileID: 2547908008060109960, guid: 8d7bd5429e103e14ab1e3b671eac7294, type: 3}
+  bannerSize: {x: 3, y: 7}
+  windowPeople: []
+  windowRoom: {fileID: 2100000, guid: d397a808cd180ba48a91cff8eea7d465, type: 2}
+  windowShare: 0.7
+  maxWindows: 9
+  roof:
+  - prefab: {fileID: 2275234879170213161, guid: d8a7e8091341ed64f97a6585fd938d00, type: 3}
+    size: {x: 2.4, y: 2.4}
+    count: 1
+    nearStreet: 1
+    minScale: 0.6
+  - prefab: {fileID: 862660907270973456, guid: 6c4a42caa96744543beef4235e208dcf, type: 3}
+    size: {x: 2.4, y: 1.4}
+    count: 1
+    nearStreet: 1
+    minScale: 0.75
+  - prefab: {fileID: 8292790818834967146, guid: 5f0db9fc4348e1349a47f744e2edd907, type: 3}
+    size: {x: 1.4, y: 1.4}
+    count: 2
+    nearStreet: 1
+    minScale: 0.75
+  - prefab: {fileID: 5563017194865576248, guid: a5a24688a72ab6a4497a2fc716697110, type: 3}
+    size: {x: 1.6, y: 1.4}
+    count: 1
+    nearStreet: 0
+    minScale: 0.75

@@ -71,7 +71,7 @@ namespace HordeDefence.RTS
             {
                 pressing = false;
                 if (dragging) BoxSelect(dragStart, mp, shift);
-                else if (!ClickSpawnPad(mp) && !ClickGate(mp)) ClickSelect(mp, shift);
+                else if (!ClickSpawnPad(mp) && !ClickGate(mp) && !ClickBuilding(mp)) ClickSelect(mp, shift);
                 dragging = false;
             }
 
@@ -260,6 +260,18 @@ namespace HordeDefence.RTS
             if (hit.collider.GetComponentInParent<Combat.Structure>() != gate &&
                 !(gate.IsOpen && gate.DoorwayHit(ray, hit.distance) && UnitUnderCursor(mp) == null)) return false;
             gate.ToggleOpen();
+            return true;
+        }
+
+        /// <summary>Binaya tik: yukseltme menusu (o noktada asker yoksa). Bos yere tik menuyu kapatir.</summary>
+        bool ClickBuilding(Vector2 mp)
+        {
+            var menu = UI.BuildingMenu.Instance;
+            if (menu == null) return false;
+            Buildings.BuildingSite site = null;
+            if (UnitUnderCursor(mp) == null && Physics.Raycast(cam.ScreenPointToRay(mp), out var hit, 1000f, ~0, QueryTriggerInteraction.Ignore)) site = hit.collider.GetComponentInParent<Buildings.BuildingSite>();
+            if (site == null) { menu.Close(); return false; }
+            menu.Open(site);
             return true;
         }
 

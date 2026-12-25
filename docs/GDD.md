@@ -220,6 +220,19 @@ Garaj'da mühendis atanırsa hurda harcayarak onarılır. Bakımı ihmal edilen 
 | Revir | Yaralı asker iyileştirme |
 | Jeneratör | Elektrik → projektörler, elektrikli tel, taretler (gece önemli) |
 
+### 6.1 Sokaktaki Binaları Yükseltme (temel uygulandı, 2026-12-25)
+Sokaktaki her bina yükseltilebilir. Binaya sol tık → menü → tür seçilir; "Eski haline döndür" geri alır. Şimdilik ücretsiz ve anında.
+
+| Tür | Etki | Görünüş |
+|---|---|---|
+| **Baraka** | +20 asker yeri | Cepheden sarkan asker afişi, pencerelerde askerler, çatıda kum torbalı nöbetçi, mühimmat |
+| **Sivil Merkezi** | 30 sivil yeri | Ev afişi, pencerelerde ve çatıda siviller, tüten baca, çamaşır ipi, sebze kasaları |
+| **Teknoloji Merkezi** | Teknolojiyi açar | Radar afişi, dönen radar kulesi, sunucu dolapları, çanaklar, mavi ışıklı pencereler |
+
+- Yerleşim otomatik: `BuildingSite.Scan` binanın sokak cephesini, pencerelerini, afiş yerini ve çatıdaki boş alanı modelden çıkarır. Yeni tür = yeni `BuildingUpgradeData` asset'i.
+- Kapasiteler hesaplanır (`BuildingSite.SoldierCapacity`, `CivilianCapacity`, `HasTechnology`) ama henüz asker alma, sivil kurtarma ve teknoloji ağacına bağlı değildir.
+- Açık: maliyet, süre, seviye, binanın zarar görmesi.
+
 ## 7. Kaynaklar
 | Kaynak | Nereden | Nereye |
 |---|---|---|
@@ -424,3 +437,4 @@ Oynanış etkilenmez: collider, NavMesh ve siper noktaları eski kutulardadır; 
 | 2026-12-25 | Zombiler araba kaputunda doğmaz (inemeyip dalgayı kilitliyordu); NavMesh yükseklik ağıyla pişirilir (kum torbası yanında havada yürüme giderildi); tökezleme ve kafa seğirmesi yumuşatıldı; kadın zombinin saçı tek parça örtü + dağınık tutam olarak yenilendi |
 | 2026-12-25 | Sahne ışığı yenilendi: akşam gökyüzü, kayan bulut gölgeleri, yansıtan su birikintileri, dans eden ateş gölgeleri, buhar, moloz ve tente lambaları. Ölçüm (Editor, 40 zombi): 5,6–6,1 ms; önceki 5,1 ms |
 | 2026-12-25 | Beton duvarın yerine iki katlı, koyu gri demir duvar + iki gözetleme kulesi; kapı yukarı açılır. Kuleye yalnız arkadaki merdivenden **tırmanılır** (kodla kurulan hareket: el ve ayaklar basamaklara oturur, silah sırtta); duvardan kuleye geçiş yok |
+| 2026-12-25 | Sokaktaki her bina yükseltilebilir: Baraka, Sivil Merkezi, Teknoloji Merkezi. Parçalar binaya otomatik uyar; maliyet ve seviye sonra kararlaştırılacak |
