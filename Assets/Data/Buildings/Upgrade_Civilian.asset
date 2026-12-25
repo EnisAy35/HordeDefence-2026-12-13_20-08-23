@@ -1,0 +1,51 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a8280a4a2713e3c429da8df1049b5e42, type: 3}
+  m_Name: Upgrade_Civilian
+  m_EditorClassIdentifier: Assembly-CSharp::HordeDefence.Buildings.BuildingUpgradeData
+  type: 2
+  title: Sivil Merkezi
+  description: "Kurtar\u0131lan 30 sivil burada bar\u0131n\u0131r."
+  color: {r: 0.93, g: 0.72, b: 0.36, a: 1}
+  soldierCapacity: 0
+  civilianCapacity: 30
+  unlocksTechnology: 0
+  banner: {fileID: 2378166224929478614, guid: 620a69f700ca3294783f5dc97fa8c83c, type: 3}
+  bannerSize: {x: 3, y: 7}
+  windowPeople:
+  - {fileID: 1498275697821228391, guid: a087e68273085d846bec5b9e1b90d225, type: 3}
+  - {fileID: 3392714689886742358, guid: f7dbffb5f137f6046aafbee39f662153, type: 3}
+  - {fileID: 8046089447457338934, guid: 626664ab51d295d46a66982ea6b11f9a, type: 3}
+  windowRoom: {fileID: 2100000, guid: 1369958b7ea907b469f38f3d2e7dbfc3, type: 2}
+  windowShare: 0.7
+  maxWindows: 9
+  roof:
+  - prefab: {fileID: 489463573834418345, guid: bf8a666bbb291684b98e3f20f2f44f64, type: 3}
+    size: {x: 3.7, y: 2.7}
+    count: 1
+    nearStreet: 1
+    minScale: 0.75
+  - prefab: {fileID: 8109152884826674952, guid: 39a48f388b7f0ac4fa279fdb3a5c1a48, type: 3}
+    size: {x: 1.1, y: 1.1}
+    count: 1
+    nearStreet: 0
+    minScale: 0.75
+  - prefab: {fileID: 4311940282235988586, guid: 814ff9c9b563e6948820638a86bcc9a4, type: 3}
+    size: {x: 3.2, y: 0.8}
+    count: 1
+    nearStreet: 1
+    minScale: 0.75
+  - prefab: {fileID: 8083457261685280780, guid: f7679d26d7d5aaa4bbe59db1f0ce8c3b, type: 3}
+    size: {x: 2.1, y: 1.1}
+    count: 2
+    nearStreet: 1
+    minScale: 0.75
