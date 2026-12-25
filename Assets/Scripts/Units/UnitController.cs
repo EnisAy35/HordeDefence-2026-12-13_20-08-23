@@ -149,6 +149,8 @@ namespace HordeDefence.Units
                 if (p.nameHash == TacticalHash) hasTactical = true;
             }
             agent = GetComponent<NavMeshAgent>();
+            agent.autoTraverseOffMeshLink = false;   // merdiven: LadderClimber tirmandirir
+            climber = gameObject.AddComponent<LadderClimber>();
             avoidType = agent.obstacleAvoidanceType; avoidPrio = agent.avoidancePriority;
             animator = GetComponentInChildren<Animator>();
             // nisan OnAnimatorIK'da kurulur: kamera disinda IK durursa asker hedefe donemez, ates edemez
@@ -160,6 +162,8 @@ namespace HordeDefence.Units
         }
 
         UnitCombat combat;
+        LadderClimber climber;
+        bool hasPending, pendingRun; Vector3 pendingDest;
 
         /// <summary>Asker oldu: olum animasyonu, silah yere duser, secimden ve komutlardan cikar.</summary>
         void OnDied(GameObject source)
@@ -168,6 +172,7 @@ namespace HordeDefence.Units
             SetSelected(false);
             LeaveCover();
             exiting = false;
+            climber.Cancel();   // merdivende vurulduysa yere duser
             if (agent.isOnNavMesh) agent.ResetPath();
             agent.enabled = false;
             foreach (var c in GetComponents<Collider>()) c.enabled = false;
@@ -324,17 +329,26 @@ namespace HordeDefence.Units
                 animator.ResetTrigger(ExitHash);
                 animator.CrossFadeInFixedTime("Locomotion", 0.25f, 0);
             }
-            if (agent.isOnNavMesh) agent.ResetPath();
+            if (Climbing) { hasPending = true; pendingDest = climber.Exit; pendingRun = false; }
+            else if (agent.isOnNavMesh) agent.ResetPath();
             if (cover != null && !InCover) LeaveCover();
         }
 
         void Go(Vector3 destination, bool run)
         {
+            if (Climbing) { hasPending = true; pendingDest = destination; pendingRun = run; IsRunning = run; return; }   // merdiven bitince gider
             if (!agent.isOnNavMesh) return;
             IsRunning = run;
             agent.speed = run ? runSpeed : (tactical && hasSector ? tacticalSpeed : walkSpeed);
             agent.updateRotation = true;
             agent.SetDestination(destination);
+        }
+
+        /// <summary>Merdiven bitti: tirmanirken verilen emir varsa simdi uygulanir.</summary>
+        internal void ClimbDone()
+        {
+            agent.updateRotation = true;
+            if (hasPending) { hasPending = false; Go(pendingDest, pendingRun); }
         }
 
         void LeaveCover()
@@ -425,6 +439,17 @@ namespace HordeDefence.Units
 
         void Update()
         {
+            if (!Climbing && !exiting && !InCover && agent.isOnOffMeshLink) climber.TryBegin(agent);
+            if (Climbing)
+            {
+                if (TacticalMoving) StopTactical();
+                if (animator == null) return;
+                if (hasTurn) animator.SetBool(TurningHash, false);
+                animator.SetBool(CrouchHash, false);
+                animSpeed = climber.StepSpeed; lastYaw = transform.eulerAngles.y; turnRateS = 0f;
+                animator.SetFloat(SpeedHash, animSpeed, 0.1f, Time.deltaTime);
+                return;
+            }
             UpdateQueue();
             UpdateJam();
             // siper yakininda takildiysa (komsu ya da kenar) bekleyip yerlesir; sonra tam noktaya kayar
@@ -662,7 +687,10 @@ namespace HordeDefence.Units
 
         /// <summary>Duvara yaslanmis bekliyor (Mixamo siper klibi).</summary>
         /// <summary>Siperden cikis animasyonu oynuyor.</summary>
-        public bool Exiting => exiting;
+        /// <summary>Siperden cikis klibi ya da merdiven: ates etmez, nisan almaz.</summary>
+        public bool Exiting => exiting || Climbing;
+        public bool ExitingCover => exiting;
+        public bool Climbing => climber != null && climber.Active;
 
         public bool WallCovered => hasWall && animator != null && animator.GetBool(WallHash);
 

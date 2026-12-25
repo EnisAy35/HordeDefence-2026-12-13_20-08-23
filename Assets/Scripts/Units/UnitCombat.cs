@@ -125,7 +125,7 @@ namespace HordeDefence.Units
         /// <summary>Sarjor degistir: bos (atisla bitti) ya da taktik (hedef yokken yarinin altinda).</summary>
         public void StartReload(bool empty)
         {
-            if (Reloading || spare == 0 || (health != null && health.IsDead)) return;
+            if (Reloading || unit.Climbing || spare == 0 || (health != null && health.IsDead)) return;
             if (!empty && Ammo >= magazineSize) return;
             reloadEmpty = empty;
             reloadDur = reloadTime + (empty ? emptyReloadExtra : 0f);

@@ -19,6 +19,7 @@ Shader "HordeDefence/Environment"
         _Vary("Genis noise degisimi", Range(0,1)) = 0
         _Ripple("Birikinti dalgasi", Range(0,1)) = 0
         [Toggle] _ObjectSpace("Nesne uzayi (hareketli / donuk)", Float) = 0
+        _Fade("Saydamlik (noktali; altinda asker varken)", Range(0,1)) = 0
         [HDR] _EmissionColor("Isima", Color) = (0,0,0,0)
         [Enum(UnityEngine.Rendering.CullMode)] _Cull("Cull", Float) = 2
     }
@@ -30,11 +31,15 @@ Shader "HordeDefence/Environment"
         CBUFFER_START(UnityPerMaterial)
         half4 _BaseColor, _EmissionColor;
         float _TileSize, _ObjectSpace, _Cull;
-        half _NormalStrength, _Smoothness, _Metallic, _Macro, _Grime, _Moss, _Wet, _Vary, _Ripple;
+        half _NormalStrength, _Smoothness, _Metallic, _Macro, _Grime, _Moss, _Wet, _Vary, _Ripple, _Fade;
         CBUFFER_END
         TEXTURE2D(_AlbedoTex); TEXTURE2D(_NormalTex); TEXTURE2D(_MaskTex); TEXTURE2D(_NoiseTex);
         SAMPLER(sampler_AlbedoTex);
         #include "HDCommon.hlsl"
+        #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Random.hlsl"
+        void HDFade(float4 cs) { if (_Fade > 0) clip(InterleavedGradientNoise(cs.xy, 0) - _Fade); }
+        half4 HDFadeDepth(HDVaryings i) : SV_Target { HDFade(i.positionCS); return 0; }
+        half4 HDFadeNormals(HDVaryings i, bool front : SV_IsFrontFace) : SV_Target { HDFade(i.positionCS); return HDDepthNormalsFrag(i, front); }
         ENDHLSL
         Pass
         {
@@ -70,7 +75,7 @@ Shader "HordeDefence/Environment"
 
             half4 Frag(HDVaryings i, bool front : SV_IsFrontFace) : SV_Target
             {
-                UNITY_SETUP_INSTANCE_ID(i);
+                UNITY_SETUP_INSTANCE_ID(i); HDFade(i.positionCS);
                 float3 nWS = normalize(i.normalWS) * (front ? 1 : -1);
                 float3x3 R = float3x3(1, 0, 0, 0, 1, 0, 0, 0, 1);   // satirlar: doku uzayi eksenleri (dunya)
                 float3 p = i.positionWS;
@@ -168,7 +173,7 @@ Shader "HordeDefence/Environment"
             HLSLPROGRAM
             #pragma target 4.5
             #pragma vertex HDVert
-            #pragma fragment HDNullFrag
+            #pragma fragment HDFadeDepth
             #pragma multi_compile_instancing
             ENDHLSL
         }
@@ -180,7 +185,7 @@ Shader "HordeDefence/Environment"
             HLSLPROGRAM
             #pragma target 4.5
             #pragma vertex HDVert
-            #pragma fragment HDDepthNormalsFrag
+            #pragma fragment HDFadeNormals
             #pragma multi_compile_instancing
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
             ENDHLSL
