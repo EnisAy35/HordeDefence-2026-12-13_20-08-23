@@ -79,7 +79,7 @@ public static class BuildingUpgrades
         Add(r, P("SM_Up_CivRoof"), Vector3.zero); string[] who = { "SM_Roof_Civ_Sit_A", "SM_Roof_Civ_Sit_B" };
         for (int i = 0; i < Seats.Length; i++) Add(r, Prefab(who[i % 2], who[i % 2], Body), new Vector3(Seats[i].x, 0, Seats[i].y), Seats[i].z);
         Add(r, Prefab("SM_Roof_Civ_Stand", "SM_Roof_Civ_Stand", Body), CivStand, 20);
-        var l = new GameObject("Lantern").AddComponent<Light>(); l.transform.SetParent(r, false); l.transform.localPosition = Lantern; l.type = LightType.Point; l.color = new Color(1f, .66f, .34f); l.intensity = 6; l.range = 5; l.shadows = LightShadows.None;
+        var l = new GameObject("Lantern").AddComponent<Light>(); l.transform.SetParent(r, false); l.transform.localPosition = Lantern; l.type = LightType.Point; l.color = new Color(1f, .66f, .34f); l.intensity = 1.3f; l.range = 6; l.shadows = LightShadows.None;
     });
     static GameObject Radar() => Compose("Up_Tech_Radar", r =>
     {
@@ -102,7 +102,7 @@ public static class BuildingUpgrades
         var r2 = go.GetComponent<ParticleSystemRenderer>(); r2.sharedMaterial = Keep("Assets/Art/Materials/Fx/M_Steam.mat"); r2.shadowCastingMode = ShadowCastingMode.Off;
     });
     // Blender betiginin bildirdigi noktalar (parca uzayi; -Z sokak)
-    static readonly Vector3 Stand = new(0, 0, -.08f), CivStand = new(1.45f, 0, -.95f), Lantern = new(-.2f, .75f, -.02f), Mount = new(0, 4.6f, 0), RedLamp = new(.8f, 4.9f, -.8f), SmokeAt = new(0, 2.4f, 0);
+    static readonly Vector3 Stand = new(0, 0, -.08f), CivStand = new(1.45f, 0, -.95f), Lantern = new(-.2f, 1.45f, -.02f), Mount = new(0, 4.6f, 0), RedLamp = new(.8f, 4.9f, -.8f), SmokeAt = new(0, 2.4f, 0);
     static readonly Vector3[] Seats = { new(-.95f, .72f, 0), new(-.15f, .72f, 0), new(.05f, -.82f, 180) };   // x, z, yon
 
     static GameObject Prefab(string name, string fbx, Material all, Dictionary<string, Material> over = null)
