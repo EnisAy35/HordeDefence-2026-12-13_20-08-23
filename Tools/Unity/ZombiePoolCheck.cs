@@ -18,7 +18,7 @@ public static class ZombiePoolCheck
 
     public static async Task<string> Run()
     {
-        log = new StringBuilder(); fails = 0;
+        log = new StringBuilder(); fails = 0; Application.runInBackground = true;
         var waves = Object.FindAnyObjectByType<WaveSpawner>();
         waves.enabled = false;   // dalga baslamasin; SpawnOne dogrudan cagrilir
         var soldiers = Object.FindObjectsByType<UnitCombat>();

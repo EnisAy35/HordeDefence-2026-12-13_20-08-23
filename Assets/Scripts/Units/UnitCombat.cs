@@ -5,8 +5,9 @@ namespace HordeDefence.Units
 {
     /// <summary>
     /// Askerin hedef secimi ve atesi.
-    ///  - Otomatik: menzildeki, gorulen EN YAKIN zombiye kilitlenir; kilit o zombi olene, menzilden cikana
-    ///    ya da oyuncu yeni bir emir verene kadar surer (bu sirada daha yakin zombi gelse de hedef degismez).
+    ///  - Otomatik: her yone bakar; menzildeki, gorulen ve vurulabilen EN YAKIN zombiye kilitlenir. Kilit surerken
+    ///    belirgin daha yakin biri gelirse (6 m icinde hemen) ona gecer; titremesin diye pay ve bekleme vardir.
+    ///  - Gorus: govdenin bes noktasindan biri aciksa zombi gorulur; o noktaya nisan alinir ve orasi vurulur.
     ///  - Zorunlu hedef: oyuncu sag tikla bir zombi secerse yalnizca ona nisan alir (olene ya da yeni emre kadar).
     ///  - Nisan: WeaponHolder silahi/govdeyi hedefe cevirir; durgunken UnitController govdeyi hedefe dondurur.
     ///  - Ates: namlu hedefe donukken seri atis (burst), namlu alevi, iz mermisi, isabet olasiligi mesafeyle duser.
@@ -62,10 +63,17 @@ namespace HordeDefence.Units
 
         static readonly System.Collections.Generic.List<UnitCombat> Active = new System.Collections.Generic.List<UnitCombat>();
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() => Active.Clear();
+        static void ResetStatics() { Active.Clear(); pruned = -1; }
+        static int pruned = -1;
+        /// <summary>Silinmis askerler (OnDisable calismadan yok edilen) listede kalirsa butun tim ates edemez: karede bir ayikla.</summary>
+        static System.Collections.Generic.List<UnitCombat> Alive()
+        {
+            if (pruned != Time.frameCount) { pruned = Time.frameCount; Active.RemoveAll(f => f == null); }
+            return Active;
+        }
         void OnEnable() { if (!Active.Contains(this)) Active.Add(this); }
         void OnDisable() { Active.Remove(this); WantKneel = false; }
-        float kneelHold, kneelTime;
+        float kneelHold, kneelTime, kneelBlock;
         /// <summary>Catisma hafizasi: son nisandan sonra 3 s (hedef degisimi, olum, sarjor degisimi arasinda duruş bozulmaz).</summary>
         float contact;
         Vector3 threatPos;
@@ -136,7 +144,7 @@ namespace HordeDefence.Units
         /// <summary>Yakinda (10 m) sarjor degistiren arkadas var mi: taktik degistirmeyi sirayla yaparlar.</summary>
         bool MateReloading()
         {
-            foreach (var f in Active)
+            foreach (var f in Alive())
                 if (f != this && f.Reloading && (f.transform.position - transform.position).sqrMagnitude < 100f) return true;
             return false;
         }
@@ -145,14 +153,22 @@ namespace HordeDefence.Units
         public void ForceTarget(Health h)
         {
             if (!Health.Alive(h)) return;
-            Target = h; Forced = true; noSightTime = 0f;
+            Lock(h, 0); Forced = true;
             shotsLeft = 0; shotTimer = Mathf.Max(shotTimer, 0.15f);
         }
 
         /// <summary>Yeni emir (yuru, siper, dur): kilit birakilir, sonra en yakin hedef yeniden aranir.</summary>
         public void ClearTarget()
         {
-            Target = null; Forced = false; shotsLeft = 0;
+            Target = null; Forced = false; shotsLeft = 0; StandUp = false;
+        }
+
+        /// <summary>Hedefi degistir ('point': nisan alinacak govde noktasi, Health.BodyPoint).</summary>
+        void Lock(Health h, int point)
+        {
+            Target = h; Forced = false; aimPoint = point; TargetPoint = h.BodyPoint(point);
+            noSightTime = 0f; gunBlockTime = 0f; rivalTime = 0f; lockTime = 0f; blockedTime = 0f; friendTime = 0f; chestOk = 0;
+            gunClear = true; StandUp = false;
         }
 
         /// <summary>Sur ustunde: duvar dibindeki hedefe parapetin ustunden sarkarak ates ediyor (WeaponHolder govdeyi one eger).</summary>
@@ -171,31 +187,101 @@ namespace HordeDefence.Units
             return to.sqrMagnitude > 0.01f && Vector3.Dot(unit.Cover.Facing, to.normalized) > 0.25f;
         }
 
-        /// <summary>Gorus: gozden ya da (sur dibindeyse) sarkma noktasindan.</summary>
-        bool Sees(Health h, Vector3 eye) =>
-            Health.LineOfSight(eye, h.AimPoint, transform, h.transform) ||
-            (CanLeanAt(h.AimPoint) && Health.LineOfSight(LeanEye, h.AimPoint, transform, h.transform));
+        // ------------------------------------------------------------ gorus ve atis hatti
+        int aimPoint, chestOk, scanNo, farFrom;
+        /// <summary>Tahmini namludan hedefe atis hatti acik mi (gozun gormesi yetmez: namlu gozden alcakta).</summary>
+        bool gunClear = true;
+        float gunBlockTime, rivalTime, lockTime, evalTimer, blockedTime, friendTime, lastShotAt = -10f;
+        Health avoid; float avoidUntil;
+        /// <summary>Diz boyu siperde arkaya donukken diz cokuk namlu hedefi gormuyor, ayakta goruyor (UnitController ayaga kaldirir).</summary>
+        public bool StandUp { get; private set; }
+        /// <summary>Hedef sur dibinde, sarkmak gerekiyor.</summary>
+        public bool WantsLean => needsLean && Health.Alive(Target);
+        bool needsLean;
+        /// <summary>Siperdeyken govdeyi hedefe cevirmeye deger: goruluyor ve sarkma gerekmiyor.</summary>
+        public bool TurnToThreat => Health.Alive(Target) && noSightTime < 1f && !WantsLean;
+        /// <summary>Her atista: namlu, merminin bittigi yer, isabet.</summary>
+        public event System.Action<Vector3, Vector3, bool> Shot;
+
+        /// <summary>Gorunen govde noktasi: gozden ya da (sur dibindeyse) sarkma noktasindan; yoksa -1.</summary>
+        int SeePoint(Health h, Vector3 eye, int prefer, bool allowLean, out bool lean)
+        {
+            lean = false;
+            int p = h.ClearPoint(eye, transform, prefer);
+            if (p >= 0 || !allowLean || !CanLeanAt(h.AimPoint)) return p;
+            p = h.ClearPoint(LeanEye, transform, prefer);
+            lean = p >= 0;
+            return p;
+        }
+
+        /// <summary>Nisanda silah hattinin yerden yuksekligi (CoverPoint'teki olculer: diz 0.80, ayakta 1.42).</summary>
+        float GunHeight(bool turned, bool stand)
+        {
+            var c = unit.Cover;
+            if (unit.InCover && c != null)
+                return c.IsLow ? (c.KneelFire && !stand ? 0.80f : 1.42f) + (turned ? 0f : c.AimShift) : c.HidesCrouched && !turned ? 0.85f : 1.42f;
+            return WantKneel && !stand ? 0.85f : 1.42f;
+        }
+
+        /// <summary>O yukseklikteki silahla vurulabilen govde noktasi; yoksa -1. Silah govdeyle namlu arasinda da bir seye girmemeli.</summary>
+        int GunRay(Health h, float height, int prefer, bool checkBarrel)
+        {
+            Vector3 o = transform.position + Vector3.up * height, d = h.BodyPoint(prefer) - o;
+            float len = d.magnitude;
+            Vector3 m = o + d * (Mathf.Min(0.8f, len * 0.4f) / Mathf.Max(len, 0.01f));
+            if (checkBarrel && !Health.LineOfSight(o, m, transform, h.transform)) return -1;
+            return h.ClearPoint(m, transform, prefer);
+        }
+
+        /// <summary>Hedefe donunce namlunun gorecegi nokta (siperde one bakarken silah siperin ustunden/yanindan uzanir).</summary>
+        int GunPoint(Health h, int prefer, out bool stand)
+        {
+            stand = false;
+            bool turned = unit.OutOfArc(h.transform.position), front = unit.InCover && !turned;
+            int p = GunRay(h, GunHeight(turned, false), prefer, !front);
+            if (p >= 0 || !turned || !unit.Cover.KneelFire) return p;
+            p = GunRay(h, GunHeight(true, true), prefer, true);
+            stand = p >= 0;
+            return p;
+        }
+
+        /// <summary>Tehdit sirasi: yatay mesafe; baska kattaki (sur dibi) daha uzak sayilir, dibe kadar gelemez.</summary>
+        float Threat(Health h)
+        {
+            float dy = Mathf.Abs(h.transform.position.y - transform.position.y);
+            return Dist(h) + (dy > 1.5f ? dy * 1.5f : 0f);
+        }
+
+        /// <summary>Kilitli hedefi izle: gorunen nokta, namlunun gordugu nokta. Gogus aciksa gogse doner.</summary>
+        void Track()
+        {
+            int p = SeePoint(Target, Eye, aimPoint, true, out bool lean);
+            noSightTime = p >= 0 ? 0f : noSightTime + 0.2f;
+            if (p < 0) return;
+            bool stand = false;
+            int g = lean ? p : GunPoint(Target, aimPoint, out stand);
+            if (stand) StandUp = true;
+            else if (!unit.OutOfArc(Target.transform.position)) StandUp = false;
+            if (g > 0 && !lean && GunPoint(Target, 0, out _) == 0) { if (++chestOk >= 3) { g = 0; chestOk = 0; } }
+            else chestOk = 0;
+            aimPoint = g >= 0 ? g : p;
+            // az once ates edebildiyse tahmin yanilsa da hat aciktir
+            gunClear = (g >= 0 || Time.time - lastShotAt < 1f) && !(avoid == Target && Time.time < avoidUntil);
+            gunBlockTime = gunClear ? 0f : gunBlockTime + 0.2f;
+        }
+
+        /// <summary>Namlu gercekte bu hedefi goremiyor: bir sure baska vurulabilir hedef tercih edilir.</summary>
+        void Avoid() { avoid = Target; avoidUntil = Time.time + 4f; gunClear = false; gunBlockTime = 1f; blockedTime = 0f; friendTime = 0f; }
 
         /// <summary>Kilitli hedef 3 s'dir gorulmuyor (ornek: sur dibinde, yandan bakilamayan acida).</summary>
         public bool TargetUnseen => Health.Alive(Target) && noSightTime >= 3f;
 
         /// <summary>
         /// Gorulemeyen tehdit: kilitli hedef 3 s'dir gorulmuyorsa o; hedef yoksa menzildeki gorulmeyen en yakin zombi
-        /// (3 s boyunca). Siperdeki asker onu gorebilecegi sipere kayar.
+        /// (3 s boyunca). Yalniz bilgi: asker bunun icin siperini birakmaz.
         /// </summary>
         public Health HiddenThreat => TargetUnseen ? Target : (Target == null && hiddenTime >= 3f && Health.Alive(hidden) ? hidden : null);
         Health hidden; float hiddenTime;
-
-        /// <summary>Verilen siper noktasina gecsem hedefi (ayakta ya da sur dibine sarkarak) gorur muyum.</summary>
-        public bool CouldSeeFrom(CoverPoint c, Health h)
-        {
-            if (!Health.Alive(h)) return false;
-            Vector3 p = c.transform.position, aim = h.AimPoint;
-            if (Health.LineOfSight(p + Vector3.up * (c.IsLow ? 1.45f : 1.55f), aim, transform, h.transform)) return true;
-            Vector3 to = aim - p; to.y = 0f;
-            if (aim.y > p.y - 1.5f || to.sqrMagnitude < 0.01f || Vector3.Dot(c.Facing, to.normalized) <= 0.25f) return false;
-            return Health.LineOfSight(p + c.Facing * 1.05f + Vector3.up * 1.3f, aim, transform, h.transform);
-        }
 
         Vector3 Eye => transform.position + Vector3.up * (unit.InCover && unit.Cover != null && unit.Cover.IsLow ? 1.45f : 1.55f);
 
@@ -210,15 +296,14 @@ namespace HordeDefence.Units
             scanTimer -= dt;
             if (scanTimer <= 0f)
             {
-                scanTimer = 0.2f;
-                bool sees = Target != null && Sees(Target, Eye);
+                scanTimer = 0.2f; scanNo++; lockTime += 0.2f;
+                if (Target != null) Track();
+                if (!Forced) Reconsider();
                 // sarkma: hedef sur dibinde, gozden gorunmuyor ama parapetin ustunden gorunuyor (1 s tutulur)
                 bool lean = Health.Alive(Target) && CanLeanAt(Target.AimPoint) && !Health.LineOfSight(Eye, Target.AimPoint, transform, Target.transform);
+                needsLean = lean;
                 leanHold = lean ? 1f : leanHold - 0.2f;
-                LeanOver = leanHold > 0f && Health.Alive(Target) && unit.InCover;
-                noSightTime = sees ? 0f : noSightTime + 0.2f;
-                // otomatik kilit: uzun sure gorulmeyen hedef (araba arkasinda vb.) gorulen bir zombiye devredilir
-                if (Target == null || (!Forced && noSightTime > 4f)) Acquire();
+                LeanOver = leanHold > 0f && Health.Alive(Target) && unit.InCover && !unit.CoverTurned;   // arkaya donukse once siperine doner
                 UpdateKneel();
                 // taktik degistirme: hedef yok, sarjor yarinin altinda, kosmuyor, yakindaki arkadas degistirmiyor
                 idleTime = Target == null ? idleTime + 0.2f : 0f;
@@ -228,11 +313,11 @@ namespace HordeDefence.Units
             kneelTime = WantKneel ? kneelTime + dt : 0f;
             if (reloadT >= 0f) { reloadT += dt; if (reloadT >= reloadDur) FinishReload(); }
 
-            bool running = unit.IsRunning && unit.Speed > 0.5f;   // IsRunning varista sifirlanmaz: hizla birlikte bak
+            bool running = unit.IsRunning && unit.Speed > 0.5f && !unit.InCover;   // IsRunning varista sifirlanmaz: hizla birlikte bak
             canAim = Target != null && !running && !unit.Exiting && !Reloading;   // yururken de ates eder, kosarken etmez
-            if (Target != null) TargetPoint = Vector3.Lerp(TargetPoint == Vector3.zero ? Target.AimPoint : TargetPoint, Target.AimPoint, 1f - Mathf.Exp(-12f * dt));
+            if (Target != null) TargetPoint = Vector3.Lerp(TargetPoint, Target.BodyPoint(aimPoint), 1f - Mathf.Exp(-12f * dt));
             // temas: kendi hedefim yoksa ve duruyorsam, catisan yakin arkadasin tehdidine donerim (menzile girince ates);
-            // arkadan gelen olursa Acquire en yakin gorulene kilitler
+            // arkadan gelen olursa Reconsider en yakin gorulene kilitler
             Transform face = Target != null ? Target.transform : null;
             if (face == null && !running && unit.Speed < 0.3f && !unit.InCover && !unit.Exiting) face = SupportThreat();
             unit.FaceTarget = !running ? face : null;
@@ -254,10 +339,14 @@ namespace HordeDefence.Units
             bool inLane = false;
             if (InContact && !moving)
             {
-                foreach (var f in Active)
+                foreach (var f in Alive())
                     if (f != this && f.InContact && f.unit.Speed < 0.5f && f.unit.Cover == null && InLane(f, transform.position)) { inLane = true; break; }
                 // ates hatti: yakinda ayni yone ates eden arkadaslar varsa en ondeki diz coker, digerleri ustunden atar
                 if (!inLane) inLane = FrontOfLine();
+                // diz cokunce namlu hedefi goremeyecekse (onunde araba var) ayakta kalir
+                bool blocked = inLane && Health.Alive(Target) && noSightTime <= 0f && GunRay(Target, 0.85f, 0, true) < 0;
+                kneelBlock = blocked ? kneelBlock + 0.2f : 0f;
+                if (kneelBlock > 0.7f) { inLane = false; kneelHold = 0f; }
             }
             kneelHold = inLane ? 3f : kneelHold - 0.2f;
             WantKneel = !moving && InContact && kneelHold > 0f;   // yurume emri ya da siper: hemen kalkar
@@ -273,7 +362,7 @@ namespace HordeDefence.Units
             if (dir.sqrMagnitude < 0.01f) return false;
             dir.Normalize();
             bool others = false;
-            foreach (var f in Active)
+            foreach (var f in Alive())
             {
                 if (f == this || !f.InContact || f.unit.Speed > 0.5f || f.unit.Cover != null) continue;
                 Vector3 rel = f.transform.position - transform.position;
@@ -312,7 +401,7 @@ namespace HordeDefence.Units
         /// <summary>Atis hattimda ayakta (diz cokmemis) bir arkadas var mi: varsa ates tutulur.</summary>
         bool FriendBlocking()
         {
-            foreach (var f in Active)
+            foreach (var f in Alive())
                 if (f != this && !f.KneelReady && InLane(this, f.transform.position)) return true;
             return false;
         }
@@ -321,7 +410,7 @@ namespace HordeDefence.Units
         Transform SupportThreat()
         {
             UnitCombat best = null; float bd = 12f * 12f;
-            foreach (var f in Active)
+            foreach (var f in Alive())
             {
                 if (f == this || !f.Engaged || f.unit == null || f.unit.IsDead) continue;
                 float d = (f.transform.position - transform.position).sqrMagnitude;
@@ -330,30 +419,98 @@ namespace HordeDefence.Units
             return best != null ? best.Target.transform : null;
         }
 
-        void Acquire()
+        // ------------------------------------------------------------ hedef secimi
+        const float CloseThreat = 6f;     // bu kadar yakina giren hemen oncelik alir
+        const int NearCount = 10;         // en yakin kacinin butun govde noktalari denenir
+        const int RayBudget = 90;         // tarama basina en fazla isin (kalabalik dalgada kalani sonraki taramaya)
+        static Health[] cand = new Health[128];
+        static float[] candD = new float[128];
+
+        struct Pick { public Health h, unseen; public float d; public bool ok; public int point; }
+
+        /// <summary>
+        /// 'limit'ten yakin zombiler yakindan uzaga denenir; gorulen ve vurulabilen ilki doner (ok). Oyle biri yoksa yalniz gorulen
+        /// en yakin (ok = false). Yon siniri yok: on, arka, yanlar.
+        /// </summary>
+        Pick FindBest(float limit, bool allowLean)
         {
-            Health best = null, unseen = null;
-            float bd = range, ud = range;
-            Vector3 eye = Eye;
+            var r = new Pick { d = float.MaxValue };
+            int n = 0;
             foreach (var z in Health.Zombies)
             {
-                if (!Health.Alive(z)) continue;
-                float d = Dist(z);
-                if (d >= bd) continue;
-                if (d < ud && !Sees(z, eye)) { unseen = z; ud = d; continue; }
-                // tim yuruyusunde herkes kendi bolgesini kollar: arka emniyet arkayi birakmaz
-                if (unit.TacticalMoving && unit.HasSector)
-                {
-                    Vector3 to = z.transform.position - transform.position; to.y = 0f;
-                    if (Vector3.Angle(transform.forward, to) > 100f) continue;
-                }
-                if (!Sees(z, eye)) continue;
-                best = z; bd = d;
+                if (!Health.Alive(z) || Dist(z) >= range) continue;
+                float d = Threat(z);
+                if (d >= limit) continue;
+                if (n == cand.Length) { System.Array.Resize(ref cand, n * 2); System.Array.Resize(ref candD, n * 2); }
+                int i = n++;
+                for (; i > 0 && candD[i - 1] > d; i--) { cand[i] = cand[i - 1]; candD[i] = candD[i - 1]; }
+                cand[i] = z; candD[i] = d;
             }
-            if (best != null) { Target = best; Forced = false; noSightTime = 0f; TargetPoint = best.AimPoint; }
-            // gorulmeyen tehdit hafizasi (Acquire 0.2 s'de bir cagrilir)
-            if (best == null && unseen != null) { hiddenTime = unseen == hidden ? hiddenTime + 0.2f : 0f; hidden = unseen; }
-            else { hidden = null; hiddenTime = 0f; }
+            Vector3 eye = Eye;
+            int rays = Health.Rays, far = Mathf.Max(1, n - NearCount), resume = farFrom;
+            farFrom = 0;
+            for (int i = 0; i < n; i++)
+            {
+                int k = i;
+                if (i >= NearCount)
+                {
+                    k = NearCount + (i - NearCount + resume) % far;
+                    if (Health.Rays - rays > RayBudget) { farFrom = k - NearCount; break; }   // sonraki tarama buradan surer
+                }
+                var z = cand[k];
+                bool lean = false; int p;
+                if (i < NearCount) p = SeePoint(z, eye, 0, allowLean, out lean);
+                else
+                {
+                    // uzaktakiler: gogus + her taramada siradaki bir nokta
+                    int alt = 1 + scanNo % (Health.BodyPoints - 1);
+                    p = Health.LineOfSight(eye, z.AimPoint, transform, z.transform) ? 0
+                      : Health.LineOfSight(eye, z.BodyPoint(alt), transform, z.transform) ? alt : -1;
+                    if (p < 0 && allowLean && CanLeanAt(z.AimPoint) && Health.LineOfSight(LeanEye, z.AimPoint, transform, z.transform)) { p = 0; lean = true; }
+                }
+                if (p < 0) { if (r.unseen == null) r.unseen = z; continue; }
+                int g = lean ? p : GunPoint(z, p, out _);
+                bool ok = g >= 0 && !(avoid == z && Time.time < avoidUntil);
+                if (!ok && r.h != null) continue;
+                r.h = z; r.d = candD[k]; r.ok = ok; r.point = g >= 0 ? g : p;
+                if (ok) break;
+            }
+            return r;
+        }
+
+        /// <summary>
+        /// Hedefi gozden gecir. Hedef yoksa en yakin; varsa belirgin daha yakin bir zombi (6 m icindeyse hemen) ya da simdiki
+        /// gorulmuyor / vurulamiyorsa vurulabilen biri. Oyuncunun sectigi hedefte cagrilmaz.
+        /// </summary>
+        void Reconsider()
+        {
+            if (Target != null && noSightTime > 6f) ClearTarget();   // duvar arkasinda kaldi: bosuna duvara bakma
+            if (Target == null)
+            {
+                var a = FindBest(float.MaxValue, true);
+                if (a.h != null) Lock(a.h, a.point);
+                // gorulmeyen tehdit hafizasi (hedef yokken 0.2 s'de bir)
+                if (a.h == null && a.unseen != null) { hiddenTime = a.unseen == hidden ? hiddenTime + 0.2f : 0f; hidden = a.unseen; }
+                else { hidden = null; hiddenTime = 0f; }
+                return;
+            }
+            if ((evalTimer -= 0.2f) > 0.01f) return;
+            evalTimer = 0.4f;
+            bool good = noSightTime <= 0f && gunClear;
+            float cur = Threat(Target);
+            // hedef iyiyse yalniz ondan yakinlara bakilir; onlar icin sarkmaya baslamaz (sarkma sirasi: hedef bosalinca)
+            var b = FindBest(good ? cur : float.MaxValue, !good);
+            if (b.h == null || b.h == Target || !b.ok && (good || noSightTime <= 4f)) { rivalTime = 0f; return; }
+            bool close = b.ok && b.d < CloseThreat && b.d < cur - 1f;
+            if (good)
+            {
+                rivalTime = b.d < cur * 0.75f && b.d < cur - 2f ? rivalTime + 0.4f : 0f;
+                if (close ? lockTime > 0.3f : rivalTime > 0.7f && lockTime > 1f) Lock(b.h, b.point);
+                return;
+            }
+            // siperin arkasinda saklanirken onundeki hedef zaten gorulmez: birazdan bakacak, hemen vazgecme
+            float wait = noSightTime > 0f && unit.Hiding ? 3f : 0.7f;
+            if (close || Mathf.Max(noSightTime, gunBlockTime) > wait) Lock(b.h, b.point);
         }
 
         [Header("Yakin dovus (dipcik)")]
@@ -381,7 +538,7 @@ namespace HordeDefence.Units
                 }
                 return;
             }
-            if (meleeCd > 0f || Reloading || !Health.Alive(Target) || Dist(Target) > meleeRange || unit.Speed > 1.5f || LeanOver) return;
+            if (meleeCd > 0f || Reloading || !Health.Alive(Target) || noSightTime > 0f || Dist(Target) > meleeRange || unit.Speed > 1.5f || LeanOver) return;
             Vector3 to = Target.transform.position - transform.position; to.y = 0f;
             if (Vector3.Angle(transform.forward, to) > 50f) return;
             holder.Jab(); meleeHit = false; meleeCd = meleeCooldown;
@@ -401,18 +558,52 @@ namespace HordeDefence.Units
                        : Dist(Target) < 2.2f ? holder.CloseAimed(TargetPoint)            // burun buruna: namlu ucu hedefin icinde olabilir
                        : holder.AimedAt(TargetPoint, 4.5f);
             if (!aimed) return;
-            if (FriendBlocking()) return;   // dost atesi yok: onumdeki arkadas diz cokene kadar bekle
-            Vector3 from = holder.muzzle.position;
-            if (!Health.LineOfSight(from, Target.AimPoint, transform, Target.transform) &&
-                !(LeanOver && Health.LineOfSight(LeanEye, Target.AimPoint, transform, Target.transform))) return;
+            if (FriendBlocking())   // dost atesi yok: onumdeki arkadas diz cokene kadar bekle
+            {
+                if ((friendTime += dt) > 1.5f) Avoid();
+                return;
+            }
+            friendTime = 0f;
+            // mermi yolu: namludan (burun buruna namlu hedefi gecmis olabilir: govde ekseninden) gorunen bir noktaya
+            Vector3 from = holder.muzzle.position, start = from;
+            bool close = !LeanOver && Dist(Target) < 2.2f;
+            if (close) start = new Vector3(transform.position.x, from.y, transform.position.z);
+            int point = close || LeanOver || MuzzleClear(from) ? Target.ClearPoint(start, transform, aimPoint) : -1;
+            if (point < 0 && LeanOver) { start = LeanEye; point = Target.ClearPoint(start, transform, aimPoint); }
+            if (point < 0)
+            {
+                shotTimer = 0.08f;   // her karede isin atma
+                if ((blockedTime += 0.08f) > 0.8f) Avoid();
+                return;
+            }
+            if (point != aimPoint)
+            {
+                aimPoint = point;
+                if (!close && !LeanOver && !holder.AimedAt(Target.BodyPoint(point), 4.5f)) return;   // once acik noktaya don
+            }
+            blockedTime = 0f; lastShotAt = Time.time;
             if (shotsLeft <= 0) shotsLeft = Random.Range(burst.x, burst.y + 1);
-            Shoot(from);
+            Shoot(from, start, point);
             shotsLeft--;
             if (--Ammo <= 0) { shotsLeft = 0; StartReload(true); return; }
             shotTimer = shotsLeft > 0 ? shotInterval : Random.Range(burstPause.x, burstPause.y);
         }
 
-        void Shoot(Vector3 from)
+        /// <summary>
+        /// Silah bir engelin icinden gecmiyor mu: namlu ucu duvarda/aracta degil ve govdeyle namlu arasi bos.
+        /// Siperinden one ates ederken silah siperin ustunden/yanindan uzanir; kenara birkac cm surtmesi sayilmaz.
+        /// </summary>
+        bool MuzzleClear(Vector3 from)
+        {
+            bool front = unit.InCover && unit.Cover != null && !unit.CoverTurned;
+            if (front && unit.Cover.IsLow) return !Health.InsideSolid(from + Vector3.up * 0.06f, transform);
+            if (Health.InsideSolid(from, transform)) return false;
+            if (front && Mathf.Abs(unit.PeekLean) > 0.6f) return true;
+            return Health.LineOfSight(new Vector3(transform.position.x, from.y, transform.position.z), from, transform, Target.transform);
+        }
+
+        /// <summary>from: namlu; start: gorusun olculdugu yer (cogunlukla namlu); point: oradan acik govde noktasi.</summary>
+        void Shoot(Vector3 from, Vector3 start, int point)
         {
             float d = Dist(Target);
             float acc = Mathf.Lerp(accuracyNear, accuracyFar, Mathf.InverseLerp(5f, range, d));
@@ -422,8 +613,8 @@ namespace HordeDefence.Units
             var gore = Target.GetComponent<ZombieGore>();
             GoreZone zone = GoreZone.Torso;
             Vector3 aim = gore != null
-                ? gore.PickHitPoint(out zone) + Random.insideUnitSphere * 0.04f
-                : Target.AimPoint + new Vector3(Random.Range(-0.15f, 0.15f), Random.Range(-0.35f, 0.3f), Random.Range(-0.15f, 0.15f));
+                ? gore.PickHitPoint(start, transform, point, out zone)   // yalniz engelin acikta biraktigi yer vurulur
+                : Target.BodyPoint(point) + Random.insideUnitSphere * 0.04f;
             Vector3 end;
             if (hit)
             {
@@ -437,9 +628,11 @@ namespace HordeDefence.Units
             {
                 // iska: hedefin yanindan gecer, yere ya da engele kadar
                 Vector3 dir = (aim + Random.onUnitSphere * Mathf.Lerp(0.6f, 1.4f, Random.value) - from).normalized;
-                end = Physics.Raycast(from, dir, out var rh, range * 1.2f, ~0, QueryTriggerInteraction.Ignore) ? rh.point : from + dir * range;
+                Vector3 org = LeanOver ? from : start;   // burun buruna namlu duvara girmis olabilir: iska da govdeden olculur
+                end = Physics.Raycast(org, dir, out var rh, range * 1.2f, ~0, QueryTriggerInteraction.Ignore) ? rh.point : org + dir * range;
             }
             ShowShot(from, end);
+            Shot?.Invoke(from, end, hit);
             holder.Kick(recoil);
         }
 
