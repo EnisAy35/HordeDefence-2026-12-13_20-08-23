@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::HordeDefence.Buildings.BaseBuildingData
   title: Garaj
   description: "Ara\xE7 \xFCretir."
-  picture: {fileID: 0}
+  picture: {fileID: 2800000, guid: 43385a6d576f1c24d893a89af6823130, type: 3}
   prefab: {fileID: 8868030069137754994, guid: 8d7a25a0dc4a2884a816072d05689db4, type: 3}
   size: {x: 9, y: 8}
   exitClear: 5
@@ -22,7 +22,7 @@ MonoBehaviour:
   products:
   - title: "Devriye Arac\u0131"
     description: "Z\u0131rhl\u0131, taretli. Zombileri ezip ge\xE7er."
-    picture: {fileID: 0}
+    picture: {fileID: 2800000, guid: 2520e97d52fae5246a7249a662f7f910, type: 3}
     prefab: {fileID: 7794380197329621350, guid: 61a9fb31ed975a44cb769b39511ed859, type: 3}
     time: 20
     soldiers: 0

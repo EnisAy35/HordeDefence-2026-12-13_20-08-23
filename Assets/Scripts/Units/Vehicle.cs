@@ -7,7 +7,7 @@ using UnityEngine.AI;
 namespace HordeDefence.Units
 {
     /// <summary>
-    /// Zirhli devriye araci. Yolu kendi NavMesh turunden (genis) alir ama araba gibi surer: yerinde donmez, yakindaki arka hedefe geri gider,
+    /// Zirhli devriye araci. Yolu kendi NavMesh turunden (genis) alir ama araba gibi surer: yerinde donmez, arkadaki hedefe geri geri gider, donemeyecegi yerde geri manevra yapar,
     /// virajda yatar. Taret kendi hedefini bulur; hizliyken carptigi zombiyi ezer.
     /// </summary>
     [RequireComponent(typeof(NavMeshAgent), typeof(Health))]
@@ -18,7 +18,8 @@ namespace HordeDefence.Units
         static void ResetStatics() { All.Clear(); }
 
         [Header("Surus")]
-        public float maxSpeed = 8f, accel = 4.5f, brake = 8f, turnRadius = 4.5f, wheelRadius = 0.42f;
+        public float maxSpeed = 8f, reverseSpeed = 4.5f, accel = 4.5f, brake = 8f, turnRadius = 4.5f, wheelRadius = 0.42f;
+        [Tooltip("Arkadaki hedef bundan yakinsa (yol, m) donmeden geri geri gider")] public float reverseRange = 22f;
         [Tooltip("Govde (yaylanir), tekerlekler: once iki on")] public Transform body;
         public Transform[] wheels;
         [Tooltip("Tum gorunen parcalar (zemine oturtulur)")] public Transform visual;
@@ -38,7 +39,7 @@ namespace HordeDefence.Units
         public Health Target { get; private set; }
 
         NavMeshAgent agent; Collider hull;
-        float speed, yaw, steer, stall, blockedFor, think, shotTimer, fx, ramTimer; int shots; bool hasGoal, reverse, forced;
+        float speed, yaw, steer, wheelTurn, stall, jam, backed, noBack, blockedFor, think, shotTimer, fx, ramTimer; int shots; bool hasGoal, fresh, reverse, swing, forced;
         Quaternion[] wheelRest; float roll; Vector2 lean, leanVel; Vector3 pendingGoal; bool hasPending;
         LineRenderer tracer; Transform flash; Vector3 gunHome; float kick;
         static readonly Collider[] near = new Collider[32];
@@ -61,7 +62,7 @@ namespace HordeDefence.Units
             if (Busy) { pendingGoal = p; hasPending = true; return; }
             var f = new NavMeshQueryFilter { agentTypeID = agent.agentTypeID, areaMask = agent.areaMask };
             if (!agent.isOnNavMesh || !NavMesh.SamplePosition(p, out var hit, 6f, f)) return;
-            hasGoal = agent.SetDestination(hit.position); blockedFor = stall = 0f; reverse = false;
+            hasGoal = agent.SetDestination(hit.position); blockedFor = stall = jam = noBack = 0f; reverse = swing = false; fresh = true;
         }
         public void Stop() { hasGoal = false; hasPending = false; if (agent.isOnNavMesh) agent.ResetPath(); }
 
@@ -96,11 +97,17 @@ namespace HordeDefence.Units
                 float left = agent.remainingDistance; if (float.IsInfinity(left)) left = 20f;
                 Vector3 to = Flat(agent.steeringTarget - transform.position); if (to.sqrMagnitude < 0.01f) to = transform.forward;
                 float a = Vector3.SignedAngle(transform.forward, to, Vector3.up);
-                if (!reverse && Mathf.Abs(a) > 110f && left < 9f) reverse = true; else if (reverse && (Mathf.Abs(a) < 75f || left > 14f)) reverse = false;
+                float side = Mathf.Abs(a), dist = to.magnitude; noBack -= dt;
+                // arkada: donmeden geri geri git. Cok uzakta ya da donus cemberinin icinde: geri giderken burnu cevir, sonra ileri
+                if (fresh) { fresh = false; reverse = side > 100f && left < reverseRange; }
+                else if (reverse && side < 60f && left > 3f) reverse = false;
+                else if (!reverse && !swing && side > 125f && left < 9f) reverse = true;
+                if (swing) { if (side < 25f || backed > 9f) { swing = false; noBack = 2.5f; } }
+                else if (!reverse && noBack <= 0f && left > 2.5f && (side > 100f || side > 35f && dist < 2f * turnRadius * Mathf.Sin(side * Mathf.Deg2Rad))) { swing = true; backed = 0f; }
                 if (reverse) a = Mathf.DeltaAngle(0f, a + 180f);
                 turn = Mathf.Clamp(a * 0.06f, -1f, 1f);
                 want = Mathf.Min(maxSpeed * Mathf.Lerp(1f, 0.28f, Mathf.InverseLerp(12f, 70f, Mathf.Abs(a))), Mathf.Sqrt(2f * 2.6f * Mathf.Max(0f, left - 0.3f)) + 0.25f);
-                if (reverse) want = -Mathf.Min(want, 3f);
+                if (reverse) want = -Mathf.Min(want, reverseSpeed); else if (swing) want = -3f;
                 // hedef donus cemberinin icinde kaldi: etrafinda donup durma
                 stall = left < 2.5f && Mathf.Abs(speed) < 0.9f ? stall + dt : 0f;
                 if (left < 0.7f || left < 2.5f && Mathf.Abs(a) > 45f || stall > 0.6f) { Stop(); want = 0f; }
@@ -110,7 +117,11 @@ namespace HordeDefence.Units
             steer = Mathf.MoveTowards(steer, turn, 3.2f * dt);
             // ackermann yaklasimi: donme hizi hiza bagli; dar yerde manevra icin kucuk bir taban
             yaw = steer * Mathf.Rad2Deg * Mathf.Max(Mathf.Abs(speed), hasGoal && blockedFor <= 0f ? 0.8f : 0f) / turnRadius;
-            transform.Rotate(0f, yaw * dt, 0f); agent.Move(transform.forward * (speed * dt)); agent.velocity = Vector3.zero;
+            transform.Rotate(0f, yaw * dt, 0f); Vector3 was = transform.position; agent.Move(transform.forward * (speed * dt)); agent.velocity = Vector3.zero;
+            float moved = Flat(transform.position - was).magnitude; if (swing) backed += moved;
+            // duvara dayandi: diger yone gec
+            jam = Mathf.Abs(speed) > 0.5f && moved < 0.35f * Mathf.Abs(speed) * dt ? jam + dt : 0f;
+            if (jam > 0.35f) { jam = 0f; speed = 0f; if (swing || reverse) { swing = reverse = false; noBack = 2.5f; } else if (noBack <= 0f) { swing = true; backed = 4f; } }
             Ram(dt);
         }
 
@@ -149,7 +160,8 @@ namespace HordeDefence.Units
         void Body(float dt, float acc)
         {
             roll += speed / wheelRadius * Mathf.Rad2Deg * dt; if (roll > 36000f || roll < -36000f) roll %= 360f;
-            for (int i = 0; i < wheels.Length; i++) wheels[i].localRotation = Quaternion.Euler(0f, i < 2 ? steer * 28f * (reverse ? -1f : 1f) : 0f, 0f) * Quaternion.Euler(roll, 0f, 0f) * wheelRest[i];
+            wheelTurn = Mathf.MoveTowards(wheelTurn, steer * (speed < -0.05f || reverse || swing ? -28f : 28f), 110f * dt);
+            for (int i = 0; i < wheels.Length; i++) wheels[i].localRotation = Quaternion.Euler(0f, i < 2 ? wheelTurn : 0f, 0f) * Quaternion.Euler(roll, 0f, 0f) * wheelRest[i];
             // yay: gazda one kalkar, frende dalar, virajda disa yatar
             Vector2 goal = new Vector2(-acc * 0.42f, yaw * speed * 0.012f); goal = Vector2.ClampMagnitude(goal, 4f);
             leanVel += ((goal - lean) * 70f - leanVel * 9f) * dt; lean += leanVel * dt;

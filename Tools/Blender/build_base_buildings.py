@@ -933,7 +933,10 @@ def main():
         print("PARCA", n, "ucgen", sum(len(p.vertices) - 2 for p in o.data.polygons), "sinir", [(round(min(p[i] for p in P), 2), round(max(p[i] for p in P), 2)) for i in range(3)], "yuva", [m.name for m in o.data.materials], flush=True)
     if arg("--export"):
         H.OUT, old = arg("--export"), H.OUT
-        for o in O.values(): H.export(o)
+        for o in O.values():
+            m = o.modifiers.new("Ucgen", "TRIANGULATE"); m.min_vertices = 5   # Unity cok kenarli yuzeyleri "self-intersecting" diye atiyor
+            if hasattr(m, "keep_custom_normals"): m.keep_custom_normals = True
+            H.export(o)
         H.OUT = old
     if arg("--preview"): preview(arg("--preview"), O, (arg("--shots") or "").split(",") if arg("--shots") else None)
 

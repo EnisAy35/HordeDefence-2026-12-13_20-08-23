@@ -16,7 +16,7 @@ MonoBehaviour:
   title: Baraka
   description: "20 asker daha yerle\u015Ftirilebilir."
   color: {r: 0.45, g: 0.62, b: 0.28, a: 1}
-  picture: {fileID: 0}
+  picture: {fileID: 2800000, guid: 6b60bf3095658e742996bc81e46a57e5, type: 3}
   soldierCapacity: 20
   civilianCapacity: 0
   unlocksTechnology: 0
@@ -43,4 +43,9 @@ MonoBehaviour:
     size: {x: 1.6, y: 1.4}
     count: 1
     nearStreet: 0
+    minScale: 0.75
+  - prefab: {fileID: 5492554595592957940, guid: 1781f8cb15ce21c40ad34f00cf383933, type: 3}
+    size: {x: 1, y: 0.9}
+    count: 2
+    nearStreet: 1
     minScale: 0.75

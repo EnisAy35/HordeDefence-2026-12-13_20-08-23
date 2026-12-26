@@ -124,3 +124,7 @@ Desktop.ini
 # Mixamo animasyonlari: lisans geregi herkese acik repoya konmaz (yerel kopya)
 /Assets/Art/Animations/Mixamo/
 /Assets/Art/Animations/Mixamo.meta
+
+# Python ara dosyalari
+__pycache__/
+*.pyc

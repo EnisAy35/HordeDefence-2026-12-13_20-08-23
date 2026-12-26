@@ -205,7 +205,12 @@ Davranış: idle'da bekler (seğirme). 18 m'de asker fark eder ya da vurulunca s
 | **İkmal Kamyonu** | Büyük keşif seferleri, çok kaynak |
 | Taretli Araç / Tank | Geç oyun, duvarın önünde sabit savunma |
 
-**Araç bakımı:** Her aracın *Yakıt*, *Gövde Hasarı* ve *Parça Aşınması* değeri var. Kullandıkça aşınır;
+**Uygulanan ilk araç (2026-12-26): Devriye Aracı.** Garajda 20 sn'de üretilir, tavanda kendi hedefini bulan makineli taret taşır (menzil 38 m). Seçilip sağ tıkla sürülür.
+- Araba gibi sürer: yerinde dönmez, virajda yatar. Arkadaki hedef 22 m'den yakınsa **geri geri** gider; daha uzaktaysa ya da yanda dönüş çemberine sığmıyorsa geri manevrayla burnunu çevirip ileri gider.
+- Hızlıyken çarptığı zombiyi ezer; zombiler ona saldırabilir, canı bitince yanan enkaz kalır.
+- Kendi (geniş) yol ağını kullanır: `Units/Vehicle`, NavMesh türü "Vehicle". Cephane şimdilik sınırsız.
+
+**Araç bakımı (sonra):** Her aracın *Yakıt*, *Gövde Hasarı* ve *Parça Aşınması* değeri var. Kullandıkça aşınır;
 Garaj'da mühendis atanırsa hurda harcayarak onarılır. Bakımı ihmal edilen araç seferde arıza yapabilir.
 
 ## 6. Üs Binaları
@@ -220,8 +225,21 @@ Garaj'da mühendis atanırsa hurda harcayarak onarılır. Bakımı ihmal edilen 
 | Revir | Yaralı asker iyileştirme |
 | Jeneratör | Elektrik → projektörler, elektrikli tel, taretler (gece önemli) |
 
+### 6.0 Üs Alanına Bina Dikme (temel uygulandı, 2026-12-26)
+Sağ alttaki **BİNA DİK** panelinden seçilir, yolun üstündeki ızgaraya yerleştirilir (mavi: olur, kırmızı: dolu). R döndürür, Shift ile arka arkaya dikilir, sağ tık vazgeçer. Bina önce şantiye olarak görünür, sonra yükselir.
+
+| Bina | Süre | Üretir |
+|---|---|---|
+| **Kışla** (7x6 m) | 12 sn | Tüfekçi 8 sn, İstihkamcı 10 sn, Ağır Makineli 14 sn |
+| **Garaj** (9x8 m) | 18 sn | Devriye Aracı 20 sn |
+
+- Binaya tıklayınca üretim menüsü açılır; sıra, iptal ve yıkma vardır. Yeni askerler üçer kişilik timlere katılır (Alfa, Bravo…), sol altta tim sekmeleri çıkar.
+- Asker sınırı 10; her Baraka yükseltmesi +20 ekler.
+- Kapı önü ve siperler boş kalmalı; kaldırımlar dikilemez. Zombiler bu binalara zarar verebilir.
+- Açık: maliyet (şimdilik ücretsiz).
+
 ### 6.1 Sokaktaki Binaları Yükseltme (temel uygulandı, 2026-12-25)
-Sokaktaki her bina yükseltilebilir. Binaya sol tık → menü → tür seçilir; "Eski haline döndür" geri alır. Şimdilik ücretsiz ve anında.
+Sokaktaki her bina yükseltilebilir. Binanın **herhangi bir yerine** sol tık (bina açık mavi parlar) → menü → tür seçilir; "Eski haline döndür" geri alır. Şimdilik ücretsiz ve anında.
 
 | Tür | Etki | Görünüş |
 |---|---|---|
@@ -230,7 +248,7 @@ Sokaktaki her bina yükseltilebilir. Binaya sol tık → menü → tür seçilir
 | **Teknoloji Merkezi** | Teknolojiyi açar | Radar afişi, dönen radar kulesi, sunucu dolapları, çanaklar, mavi ışıklı pencereler |
 
 - Yerleşim otomatik: `BuildingSite.Scan` binanın sokak cephesini, pencerelerini, afiş yerini ve çatıdaki boş alanı modelden çıkarır. Yeni tür = yeni `BuildingUpgradeData` asset'i.
-- Kapasiteler hesaplanır (`BuildingSite.SoldierCapacity`, `CivilianCapacity`, `HasTechnology`) ama henüz asker alma, sivil kurtarma ve teknoloji ağacına bağlı değildir.
+- Kapasiteler hesaplanır (`BuildingSite.SoldierCapacity`, `CivilianCapacity`, `HasTechnology`) ama asker yeri kışlanın sınırına eklenir; sivil kurtarma ve teknoloji ağacı henüz yoktur.
 - Açık: maliyet, süre, seviye, binanın zarar görmesi.
 
 ## 7. Kaynaklar
@@ -438,3 +456,4 @@ Oynanış etkilenmez: collider, NavMesh ve siper noktaları eski kutulardadır; 
 | 2026-12-25 | Sahne ışığı yenilendi: akşam gökyüzü, kayan bulut gölgeleri, yansıtan su birikintileri, dans eden ateş gölgeleri, buhar, moloz ve tente lambaları. Ölçüm (Editor, 40 zombi): 5,6–6,1 ms; önceki 5,1 ms |
 | 2026-12-25 | Beton duvarın yerine iki katlı, koyu gri demir duvar + iki gözetleme kulesi; kapı yukarı açılır. Kuleye yalnız arkadaki merdivenden **tırmanılır** (kodla kurulan hareket: el ve ayaklar basamaklara oturur, silah sırtta); duvardan kuleye geçiş yok |
 | 2026-12-25 | Sokaktaki her bina yükseltilebilir: Baraka, Sivil Merkezi, Teknoloji Merkezi. Parçalar binaya otomatik uyar; maliyet ve seviye sonra kararlaştırılacak |
+| 2026-12-26 | Üs alanı oyuncu tarafından inşa edilir: Kışla (asker) ve Garaj (devriye aracı), ızgaraya yerleştirme, sağ altta panel. Binanın her yerine tıklanır, seçili bina açık mavi parlar. Araç arkadaki hedefe geri geri gider |

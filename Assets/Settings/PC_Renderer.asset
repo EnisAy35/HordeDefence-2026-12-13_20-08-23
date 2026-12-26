@@ -97,7 +97,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::HordeDefence.Visuals.HighlightFeature
   m_Active: 1
   color: {r: 0.45, g: 0.95, b: 1.6, a: 1}
-  fill: 0.2
+  fill: 0.12
   shader: {fileID: 4800000, guid: 9e61acbab36cec74da49cd1deef02260, type: 3}
 --- !u!114 &7833122117494664109
 MonoBehaviour:

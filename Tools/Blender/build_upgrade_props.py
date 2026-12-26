@@ -42,6 +42,9 @@ def W(p): return U(*T(p))
 
 def mb(name, bm, slots, smooth=50, weighted=True):
     """Objeyi kurar; pahli kenarlar duz yuzleri bozmadan parlasin diye alan agirlikli normal yazar."""
+    bmesh.ops.triangulate(bm, faces=bm.faces[:], quad_method="BEAUTY", ngon_method="BEAUTY")      # Unity kendini kesen / dejenere cokgeni atiyor
+    bad = [f for f in bm.faces if f.calc_area() < 1e-8]
+    if bad: print("DEJENERE silindi", name, len(bad)); bmesh.ops.delete(bm, geom=bad, context="FACES")
     o = H.obj(name, bm, slots, smooth)
     if weighted:
         m = o.modifiers.new("wn", "WEIGHTED_NORMAL"); m.keep_sharp = True; m.weight = 60

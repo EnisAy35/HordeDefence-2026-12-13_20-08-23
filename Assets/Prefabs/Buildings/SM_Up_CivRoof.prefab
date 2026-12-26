@@ -68,11 +68,12 @@ MeshRenderer:
   m_Materials:
   - {fileID: 2100000, guid: a10e583c1ce19e64ebfed22c14ec6ea7, type: 2}
   - {fileID: 2100000, guid: 751e0bbffb9090a41b2f46de9f621be7, type: 2}
-  - {fileID: 2100000, guid: aaed72cb784190b41bd15ac8232e29c4, type: 2}
-  - {fileID: 2100000, guid: cf65ed1cd8f65884e949215718544732, type: 2}
-  - {fileID: 2100000, guid: 1e260e8c845e72149aac02454a71284b, type: 2}
   - {fileID: 2100000, guid: 554d56d1f5c07a948a3a038e5949c897, type: 2}
+  - {fileID: 2100000, guid: aaed72cb784190b41bd15ac8232e29c4, type: 2}
   - {fileID: 2100000, guid: 3883c3a06b3d054459896ed1bd2e393e, type: 2}
+  - {fileID: 2100000, guid: cf65ed1cd8f65884e949215718544732, type: 2}
+  - {fileID: 2100000, guid: a7721a0af9159194e9eb9de13cf3a293, type: 2}
+  - {fileID: 2100000, guid: 1e260e8c845e72149aac02454a71284b, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0

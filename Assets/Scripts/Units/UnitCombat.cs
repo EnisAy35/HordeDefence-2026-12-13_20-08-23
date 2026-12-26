@@ -634,6 +634,7 @@ namespace HordeDefence.Units
             ShowShot(from, end);
             Shot?.Invoke(from, end, hit);
             holder.Kick(recoil);
+            if (inst != null && inst.motion != null) inst.motion.Shot(Ammo <= 1);
         }
 
         float Dist(Health h) { Vector3 v = h.transform.position - transform.position; v.y = 0f; return v.magnitude; }
