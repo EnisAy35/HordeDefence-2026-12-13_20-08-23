@@ -111,12 +111,13 @@ def tree(*obs):
     vs, fs = [], []
     for x in obs: b = len(vs); vs += [v.co.copy() for v in x.data.vertices]; fs += [[b + i for i in p.vertices] for p in x.data.polygons]
     return BVHTree.FromPolygons(vs, fs)
+def weld(o, d=1e-5): bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=d); bm.to_mesh(o.data); bm.free()
 def smooth(o):
     for p in o.data.polygons: p.use_smooth = True
 def smart_uv(o, ang=66):
     if "UVMap" not in o.data.uv_layers: o.data.uv_layers.new(name="UVMap")
     only(o); bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT"); bpy.ops.uv.smart_project(angle_limit=R(ang), island_margin=.004); bpy.ops.object.mode_set(mode="OBJECT")
-def cluster_uv(o, cone=.30, least=14):
+def cluster_uv(o, cone=.45, least=12):
     """Az ve buyuk ada: normal konisiyle bolge buyut, kucukleri komsuya kat, sinirlari dikis yapip ac."""
     bm = bmesh.new(); bm.from_mesh(o.data); bm.faces.ensure_lookup_table(); lab = {}; reg = []
     def grow(seed, cone, free):
@@ -139,7 +140,22 @@ def cluster_uv(o, cone=.30, least=14):
                         if lab[g] != i: n[lab[g]] = n.get(lab[g], 0) + e.calc_length()
             if n: j = max(n, key=n.get); [lab.__setitem__(f, j) for f in reg[i]]; reg[j] += reg[i]; reg[i] = []
     for e in bm.edges: e.seam = len({lab[f] for f in e.link_faces}) > 1
-    bm.to_mesh(o.data); bm.free(); [o.data.uv_layers.remove(l) for l in list(o.data.uv_layers)]; o.data.uv_layers.new(name="UVMap"); only(o); bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT"); bpy.ops.uv.unwrap(method="CONFORMAL", margin=.002); bpy.ops.object.mode_set(mode="OBJECT"); print("   bolge", sum(1 for x in reg if x))
+    bm.to_mesh(o.data); bm.free(); [o.data.uv_layers.remove(l) for l in list(o.data.uv_layers)]; o.data.uv_layers.new(name="UVMap"); only(o); bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT"); bpy.ops.uv.unwrap(method="MINIMUM_STRETCH", iterations=30, margin=.002); bpy.ops.object.mode_set(mode="OBJECT")
+    idx, n = uv_islands(o); uv = o.data.uv_layers["UVMap"].data; me = o.data; q = np.array([[uv[l].uv[:] for l in p.loop_indices[:3]] for p in me.polygons]); ua = np.abs(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])) / 2; wa = np.array([max(p.area, 1e-9) for p in me.polygons]); lr = np.log(np.maximum(ua / wa, 1e-9)); bad = np.zeros(n, bool)
+    for i in range(n): f = idx == i; w = wa[f] / wa[f].sum(); mu = (lr[f] * w).sum(); bad[i] = f.sum() > 3 and math.sqrt(((lr[f] - mu) ** 2 * w).sum()) > .55
+    if bad.any():
+        me.polygons.foreach_set("select", bad[idx]); only(o); bpy.context.scene.tool_settings.mesh_select_mode = (False, False, True); bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.uv.smart_project(angle_limit=R(72), island_margin=.002); bpy.ops.object.mode_set(mode="OBJECT")
+    print("   bozuk ada", int(bad.sum()), "/", n, "bolge", sum(1 for x in reg if x))
+
+
+def proj_uv(o, M):
+    """Silah: yan / ust / on izdusum, metre olceginde. Ust uste binen adalar pack'te birlikte kalir -> yuzlerce kirinti yerine 3 parca."""
+    if "UVMap" not in o.data.uv_layers: o.data.uv_layers.new(name="UVMap")
+    uv = o.data.uv_layers["UVMap"].data; Q = M.to_3x3()
+    for p in o.data.polygons:
+        n = Q @ p.normal; a = max(range(3), key=lambda i: abs(n[i])); i, j, off = ((1, 2, (0, 0)), (0, 2, (0, .5)), (1, 0, (0, 1.)))[a]
+        for l in p.loop_indices: c = M @ o.data.vertices[o.data.loops[l].vertex_index].co; uv[l].uv = (c[i] + off[0], c[j] + off[1])
+    o["proj"] = 1
 
 
 def ridge(p, seed=0.): return max(0., 1 - abs(mnoise.noise(p + V((seed, seed * .7, -seed)))) * 2.6) ** 1.6
@@ -170,17 +186,17 @@ def uv_islands(o):
 
 
 DIRS = [V((math.cos(i * 2.39996) * math.sqrt(1 - z * z), math.sin(i * 2.39996) * math.sqrt(1 - z * z), z)) for i in range(40) for z in [1 - (i + .5) / 20]]
-def cull_hidden(parts):
+def cull_hidden(parts, only=None):
     """Disaridan hicbir yonden gorunmeyen yuzleri siler (yelek / kiyafet altinda kalan govde)."""
     vs, fs = [], []
     for o in parts: b = len(vs); vs += [v.co.copy() for v in o.data.vertices]; fs += [[b + i for i in p.vertices] for p in o.data.polygons]
     bv = BVHTree.FromPolygons(vs, fs)
-    for o in parts:
+    for o in only or parts:
         kill = []
         for p in o.data.polygons:
             c = p.center + p.normal * .0015; kill.append(not any(d.dot(p.normal) > .05 and bv.ray_cast(c, d)[0] is None for d in DIRS))
         bm = bmesh.new(); bm.from_mesh(o.data); bm.faces.ensure_lookup_table(); k = np.array(kill)
-        dead = [f for f in bm.faces if k[f.index] and all(k[g.index] for e in f.edges for g in e.link_faces)]   # kenarda bir sira birak
+        dead = [f for f in bm.faces if k[f.index] and all(k[g.index] for v in f.verts for g in v.link_faces)]   # kenarda bir sira birak
         bmesh.ops.delete(bm, geom=dead, context="FACES"); bm.to_mesh(o.data); bm.free()
 
 
@@ -297,6 +313,7 @@ def grid(name, P, mat, closed=False, thick=0., mask=None):
     for i in range(nu if closed else nu - 1):
         for j in range(nv - 1): fs.append((ix(i, j), ix(i + 1, j), ix(i + 1, j + 1), ix(i, j + 1))); uv += [(i / nu, j / (nv - 1)), ((i + 1) / nu, j / (nv - 1)), ((i + 1) / nu, (j + 1) / (nv - 1)), (i / nu, (j + 1) / (nv - 1))]
     me = bpy.data.meshes.new(name); me.from_pydata(vs.tolist(), [], fs); me.uv_layers.new(name="UVMap").data.foreach_set("uv", np.array(uv, "f").ravel()); o = link(name, me); attr(o, "rest", vs, "FLOAT_VECTOR"); setmat(o, mat); smooth(o)
+    weld(o)
     if thick: apply(o, "SOLIDIFY", thickness=thick, offset=0)
     return o
 
@@ -341,11 +358,11 @@ def blanket(P, bv, mat, seat, seed=3.):
     Q = np.zeros((nu, nv, 3))
     for i, a in enumerate(an):
         for j in range(nv):
-            k = j / (nv - 1); z = z0 + (z1 - z0) * k ** 1.15; c = cx(z); f = math.sin(a * 9 + 3 * mnoise.noise(V((a * 1.5, k, seed)))) * .5 + .5; amp = .004 + .030 * k; w = ridge(V((a * 2.2, k * 2.0, seed)), seed) * .012; roll = .020 * math.exp(-(k / .06) ** 2); hem = .014 * mnoise.noise(V((a * 2, 0, seed))) * k
+            k = j / (nv - 1); z = z0 + (z1 - z0) * k ** 1.15; c = cx(z); f = math.sin(a * 9 + 3 * mnoise.noise(V((a * 1.5, k, seed)))) * .5 + .5; amp = .004 + .030 * k; w = ridge(V((a * 2.2, k * 2.0, seed)), seed) * .012; roll = .010 * math.exp(-(k / .06) ** 2); hem = .014 * mnoise.noise(V((a * 2, 0, seed))) * k
             r = g[i, j] + .014 + f * amp + w + roll; Q[i, j] = (c.x + math.sin(a) * r, c.y - math.cos(a) * r, z + hem)
     o = grid("blanket", Q, mat); N = normals(o); C = coords(o); c = cx(z1)
     if ((C - np.array(c)) * N).sum() < 0: o.data.flip_normals(); N = -N
-    i = dup(o, "blanket_in"); put(i, C - N * .009); i.data.flip_normals(); return o, i
+    return o
 
 
 def scarf_tail(P, bv, mat, x, ln, frame, seed):
@@ -389,7 +406,7 @@ def rifle(M):
     old = set(bpy.data.objects); bpy.ops.import_scene.fbx(filepath=os.path.join(E.ROOT, "Assets", "Art", "Weapons", "SM_Weapon_Rifleman.fbx")); new = [o for o in bpy.data.objects if o not in old]; parts = [o for o in new if o.type == "MESH"]; bpy.context.view_layer.update(); obs = []
     for o in parts: me = o.data.copy(); me.transform(o.matrix_world); obs.append(link("w", me))
     for o in new: kill(o)
-    only(obs[0]); [o.select_set(True) for o in obs]; bpy.ops.object.join(); o = obs[0]; o.name = "rifle"; ms = [m.name.split(".")[0].replace("HD_", "") for m in o.data.materials]; setmatkeep(o, [wmat(n) for n in ms]); o.data.transform(M @ Matrix.Rotation(math.pi, 4, "Z")); attr(o, "rest", coords(o), "FLOAT_VECTOR"); smooth(o); o.data.set_sharp_from_angle(angle=R(35)); return o
+    only(obs[0]); [o.select_set(True) for o in obs]; bpy.ops.object.join(); o = obs[0]; o.name = "rifle"; weld(o); ms = [m.name.split(".")[0].replace("HD_", "") for m in o.data.materials]; setmatkeep(o, [wmat(n) for n in ms]); o.data.transform(M @ Matrix.Rotation(math.pi, 4, "Z")); attr(o, "rest", coords(o), "FLOAT_VECTOR"); smooth(o); o.data.set_sharp_from_angle(angle=R(35)); return o
 def setmatkeep(o, ms):
     for i, m in enumerate(ms): o.data.materials[i] = m
 def wmat(n):
@@ -407,7 +424,7 @@ def hold(P, pos, yaw, pitch, roll=0, fore=.30, pole_r=(-.7, .5, -1), pole_l=(.8,
     M = Matrix.Translation(V(pos)) @ Matrix.Rotation(R(yaw), 4, "Z") @ Matrix.Rotation(R(pitch), 4, "X") @ Matrix.Rotation(R(roll), 4, "Y"); Q = M.to_3x3(); f, u, l = Q @ V((0, -1, 0)), Q @ V((0, 0, 1)), Q @ V((1, 0, 0))
     ar = (f * .75 - u * .65).normalized(); P.reach("r", V(pos) - u * .045 - ar * .085 - l * .028, pole_r, along=ar, palm=l, curl=48, thumb=20)
     pl = (u + l * palm_l[0]).normalized(); al = (f * .55 - l * .85).normalized(); P.reach("l", M @ V((0, -fore, .012)) - pl * .035 - al * .08, pole_l, along=al, palm=pl, curl=42, thumb=15)
-    return [("rifle", rifle(M))]
+    P.gun = M; return [("rifle", rifle(M))]
 def stance(P, out, back=0):
     for sd, k in (("l", 1), ("r", -1)):
         P.rot("thigh_" + sd, (0, 1, 0), -k * out); P.rot("thigh_" + sd, (1, 0, 0), -4 if sd == "l" else 4); P.rot("foot_" + sd, (0, 1, 0), k * out); P.rot("foot_" + sd, (1, 0, 0), 4 if sd == "l" else -4); P.rot("foot_" + sd, (0, 0, 1), k * back)
@@ -432,7 +449,7 @@ def p_civ_a(P):
 def p_civ_b(P):
     P.bend(9, -4, side=-4); P.look(10, 4, 6); P.arm("r", (-.66, -.52, .02), (-.16, -.24, 1), along=(-.22, -.05, 1), palm=(.15, -1, 0), curl=9, thumb=4); P.arm("l", (.34, -.40, -.95), (-.18, -.85, -.36), along=(-.2, -1, -.14), palm=(0, 0, -1), curl=14); return []
 def p_civ_c(P):
-    P.bend(5, side=2); P.look(16, 22); P.arm("l", (.40, -.46, -1), (-1, -.40, .16), along=(-1, .12, .1), palm=(0, 1, 0), curl=24); P.arm("r", (-.40, -.52, -1), (1, -.52, .04), along=(1, .15, .1), palm=(0, 1, 0), curl=24); return []
+    P.bend(5, side=2); P.look(16, 22); P.arm("l", (.40, -.46, -1), (-1, -.34, .30), along=(-1, .10, .05), palm=(0, 1, 0), curl=24); P.arm("r", (-.40, -.52, -1), (1, -.62, -.12), along=(1, .15, .0), palm=(0, 1, 0), curl=24); return []
 def p_civ_d(P):
     P.bend(8, -3, turn=6); P.look(-20, 7, -4); c = P.head("spine_03"); return cup2(P, (-.01, c.y - .30, c.z - .03))
 def sit(P, spread, knee, dz):
@@ -449,8 +466,8 @@ def p_sit_c(P):
 def p_stand(P):
     stance(P, -5, 10); P.bend(2, side=3); P.look(-24, 12, -3); P.arm("l", (.30, -.36, -1), (-1, -.42, .20), along=(-1, .15, .08), palm=(0, 1, 0), curl=22); P.arm("r", (-.30, -.44, -1), (1, -.52, .06), along=(1, .2, .12), palm=(0, 1, 0), curl=22); return []
 def p_stand_b(P):
-    stance(P, -4, 14); P.bend(6, -2, side=-2); P.look(26, 8, 3)
-    for sd, k in (("l", 1), ("r", -1)): h = P.head("thigh_" + sd); P.reach(sd, h + V((k * .085, -.105, .185)), (k * 1, .55, -.1), along=(-k * .60, -.42, -.62), palm=(-k * .35, .9, 0), curl=26)      # eller mont cebinde
+    stance(P, -4, 14); P.bend(6, -2, side=-2); P.look(26, 10, 3); c = P.head("spine_02")           # ellerini ovusturup isitiyor
+    for sd, k in (("l", 1), ("r", -1)): al = V((-k * .30, -.80, .30)); P.reach(sd, (k * .055, c.y - .25, c.z + (.03 if k > 0 else .0)), (k * .7, .3, -1), along=al, palm=(-k, .15, .0), curl=16 if k > 0 else 26)
     return []
 
 
@@ -460,7 +477,7 @@ FIG = {
     "SM_Win_Civ_A": dict(pose=p_civ_a, win=1, rest=1, m=(1., .74, .5, .6, .55), race=(.9, .05, .05), skin="middleage_caucasian_male", eyes="grey", hair=("short02", (.20, .19, .175)), top=("jacket", (.150, .118, .070), (.085, .032, .026)), legs=(.42, .42, .42), shoes="shoes01", scarf=(.060, .066, .072)),
     "SM_Win_Civ_B": dict(pose=p_civ_b, win=1, m=(0., .52, .5, .45, .55), race=(.05, .9, .05), skin="young_african_female", eyes="brown", hair=("afro01", (.030, .021, .016)), top=("hoodie", (.235, .135, .040), None), legs=(.4, .42, .5), shoes="shoes06"),
     "SM_Win_Civ_C": dict(pose=p_civ_c, win=1, back=.16, m=(1., .6, .4, .85, .5), race=(.1, .05, .85), skin="middleage_asian_male", eyes="brown", hair=("short04", (.020, .018, .017)), top=("flannel", (.150, .030, .024), (.022, .024, .034)), legs=(.8, .72, .6), shoes="shoes04", beanie=(.075, .080, .080)),
-    "SM_Win_Civ_D": dict(pose=p_civ_d, win=1, m=(0., .56, .45, .5, .5), race=(.7, .05, .25), skin="young_caucasian_female2", eyes="brownlight", hair=("short03", (.075, .042, .024)), top=("puffer", (.050, .092, .098), None), legs=(.4, .42, .5), shoes="shoes04"),
+    "SM_Win_Civ_D": dict(pose=p_civ_d, win=1, m=(0., .56, .45, .5, .5), race=(.7, .05, .25), skin="young_caucasian_female2", eyes="brownlight", hair=("braid01", (.075, .042, .024)), top=("puffer", (.050, .092, .098), None), legs=(.4, .42, .5), shoes="shoes04"),
     "SM_Roof_Civ_Sit_A": dict(pose=p_sit_a, seat=.45, m=(0., .54, .5, .5, .5), race=(.95, .0, .05), skin="young_caucasian_female", eyes="bluegreen", hair=("ponytail01", (.170, .070, .030)), top=("hoodie", (.125, .125, .118), None), legs=(.40, .42, .50), shoes="shoes01", blanket=1),
     "SM_Roof_Civ_Sit_B": dict(pose=p_sit_b, seat=.45, m=(1., .55, .65, .4, .6), race=(.05, .9, .05), skin="young_african_male", eyes="brown", hair=("short01", (.018, .015, .013)), top=("hoodie", (.165, .048, .026), None), vest=(.045, .058, .040), legs=(.34, .33, .33), shoes="shoes05", beanie=(.030, .042, .062)),
     "SM_Roof_Civ_Sit_C": dict(pose=p_sit_c, seat=.45, m=(1., .78, .5, .6, .52), race=(.75, .05, .2), skin="old_caucasian_male", eyes="grey", hair=("short02", (.27, .26, .245)), top=("jacket", (.050, .066, .092), (.12, .11, .10)), legs=(.62, .55, .44), shoes="shoes01", scarf=(.150, .055, .034)),
@@ -484,9 +501,13 @@ def civilian(c):
     body = H.create_human(scale=0.1, macro_detail_dict=dict(gender=g, age=age, muscle=mus, weight=wei, height=hei, proportions=.6, race=dict(zip(("caucasian", "african", "asian"), c["race"]))), feet_on_ground=True)
     rig = H.add_builtin_rig(body, "game_engine"); add = lambda k, n, t: H.add_mhclo_asset(P(k, n, n + ".mhclo"), body, asset_type=t, subdiv_levels=0); png = lambda k, n, s="": sorted(f for f in glob.glob(P(k, n, "*.png")) if s in f)[0]
     kind, col, col2 = c["top"]; suit = {"jacket": "male_casualsuit05", "flannel": "male_casualsuit01"}.get(kind, "male_casualsuit02"); parts = dict(body=body, eyes=add("eyes", "low-poly", "Eyes"), top=add("clothes", suit, "Clothes"), shoes=add("clothes", c["shoes"], "Clothes"), hair=add("hair", c["hair"][0], "Hair"))
-    B = {b.name: b.head_local.copy() for b in rig.data.bones}; co = coords(body); ey = {}
-    for n in ("joint-l-eye", "joint-r-eye"): i = body.vertex_groups[n].index; ey[n] = co[[v.index for v in body.data.vertices if any(q.group == i for q in v.groups)]].mean(0)
-    c["eyes_rest"] = V(sum(ey.values()) / 2); e = ey["joint-l-eye"]; ex, eyy, ez = abs(float(e[0])), float(e[1]), float(e[2]); hc = c["hair"][1]
+    B = {b.name: b.head_local.copy() for b in rig.data.bones}; co = coords(body); ey = {}; ms = [x for x in body.modifiers if x.show_viewport]
+    for x in ms: x.show_viewport = False
+    dg = bpy.context.evaluated_depsgraph_get(); dg.update(); real = coords(type("O", (), {"data": body.evaluated_get(dg).data})); er = {}
+    for x in ms: x.show_viewport = True
+    dg.update()
+    for n in ("joint-l-eye", "joint-r-eye"): i = body.vertex_groups[n].index; ey[n] = co[[v.index for v in body.data.vertices if any(q.group == i for q in v.groups)]].mean(0); er[n] = real[[v.index for v in body.data.vertices if any(q.group == i for q in v.groups)]].mean(0)      # ey: temel ag (doku uzayi), er: sekil anahtarlari uygulanmis gercek yer
+    c["eyes_rest"] = V(sum(er.values()) / 2); rz = c["eyes_rest"].z; e = ey["joint-l-eye"]; ex, eyy, ez = abs(float(e[0])), float(e[1]), float(e[2]); hc = c["hair"][1]
     # ---- kiyafet: pantolon ve ust ayri; ayakkabi adalari (suit01) atilir
     cl = parts["top"]; idx, n = islands(cl); cc = coords(cl); fz = np.array([cc[list(p.vertices)].mean(0) for p in cl.data.polygons]); pel = B["pelvis"].z; legs = np.zeros(len(idx), bool); dead = legs.copy()
     for i in range(n): f = idx == i; zc = fz[f, 2]; (legs if zc.min() < pel * .45 and zc.max() > pel * .8 else dead if zc.max() < pel * .45 else np.zeros(len(idx), bool))[f] = True
@@ -526,11 +547,11 @@ def civilian(c):
     # ---- sac: alfasi dusuk alanlar ince bolunup kesilir -> dogal tel tel kenar
     h = parts["hair"]; png_ = png("hair", c["hair"][0]); 
     while tris(h) < 14000: apply(h, "SUBSURF", subdivision_type="SIMPLE", levels=1, render_levels=1)
-    attr(h, "rest", coords(h), "FLOAT_VECTOR"); im = bpy.data.images.load(png_, check_existing=True); w_, h_ = im.size; px = np.empty(w_ * h_ * 4, "f"); im.pixels.foreach_get(px); px = px.reshape(h_, w_, 4); uv = h.data.uv_layers[0].data; al = np.array([px[int(v % 1 * (h_ - 1)), int(u % 1 * (w_ - 1)), 3] for u, v in (np.mean([uv[l].uv[:] for l in p.loop_indices], 0) for p in h.data.polygons)]); low = al < .42; print("  sac", len(low), "kesilen", low.sum())
+    attr(h, "rest", coords(h), "FLOAT_VECTOR"); im = bpy.data.images.load(png_, check_existing=True); w_, h_ = im.size; px = np.empty(w_ * h_ * 4, "f"); im.pixels.foreach_get(px); px = px.reshape(h_, w_, 4); uv = h.data.uv_layers[0].data; al = np.array([px[int(v % 1 * (h_ - 1)), int(u % 1 * (w_ - 1)), 3] for u, v in (np.mean([uv[l].uv[:] for l in p.loop_indices], 0) for p in h.data.polygons)]); low = al < (0 if "afro" in c["hair"][0] else .34); print("  sac", len(low), "kesilen", low.sum())
     if low.mean() < .7: drop_faces(h, low)
     sel = px[..., 3] > .6; mean = float((px[sel][:, :3] @ np.array([.2126, .7152, .0722])).mean()) ** 2.2; m = Mat("hair"); l = m.lum(m.tex(png_)); setmat(h, m.finish(m.mul(hc, m.rng(l, 0., max(mean, .004) * 3.2, .30, 2.3)), .38, m.bump(m.math("POWER", l, .45), .004)))
     # bere altinda sac kalmaz ama ense / sakaktaki dip rengi kalir
-    bv = tree(h); d = np.array([(bv.find_nearest(V(p))[3] if p[2] > ez - .09 else 9) for p in coords(body)]); attr(body, "scalp", np.clip(1.7 - d / .010, 0, 1)); return rig, parts
+    bv = tree(h); d = np.array([(bv.find_nearest(V(p))[3] if p[2] > rz - .09 else 9) for p in real]); attr(body, "scalp", np.clip(1.7 - d / np.where(real[:, 2] > rz + .075, .028, .010), 0, 1)); return rig, parts
 
 
 def quilt(o, c, amp, out, arms=True):
@@ -546,7 +567,7 @@ def wrinkle(o, amp, seed):
 # ================================================================ figur
 def shell(o):
     """Asker: ust uste binen 29 bin ucgenlik parcalar -> tek kapali kabuk."""
-    apply(o, "SOLIDIFY", thickness=.010, offset=-1); apply(o, "REMESH", mode="VOXEL", voxel_size=.0048); apply(o, "SMOOTH", factor=.5, iterations=2); idx, n = islands(o); ar = np.empty(len(o.data.polygons), "f"); o.data.polygons.foreach_get("area", ar); sz = np.bincount(idx, ar, n); small = (sz < .012)[idx]
+    apply(o, "SOLIDIFY", thickness=.010, offset=-1); apply(o, "REMESH", mode="VOXEL", voxel_size=.0040); apply(o, "SMOOTH", factor=.5, iterations=2); idx, n = islands(o); ar = np.empty(len(o.data.polygons), "f"); o.data.polygons.foreach_get("area", ar); sz = np.bincount(idx, ar, n); small = (sz < .012)[idx]
     if small.any(): drop_faces(o, small)
     lowpoly(o, 60000); cull_hidden([o])
 
@@ -575,17 +596,19 @@ def build(name, c):
         if kind == "hoodie": obs["hood"] = ring("hood", (J["neck_01"] + u * .004, f, s, u), tree(full), m_cloth("hood", tuple(x * .95 for x in col)), lambda t: .014 + .036 * t ** 1.3, .85, h=.012, back=.030, drop=.020, rough=.010, seed=2.)
         if kind == "puffer": obs["collar"] = ring("collar", (cen, f, s, u), tree(full), m_cloth("collar", col, .4), lambda t: .015, 2.1, h=.0, back=.004, rough=.005, seed=4.)
         if "scarf" in c:
-            sm = m_knit("scarf", c["scarf"], (0, 9)); obs["scarf"] = ring("scarf", (cen, f, s, u), tree(full), sm, lambda t: .027 - .004 * t, 1.05, h=-.004, rough=.013, seed=6.); obs["scarf2"] = ring("scarf2", (cen, f, s, u), tree(full), sm, lambda t: .023 + .003 * t, .9, h=-.040, drop=-.025, rough=.012, seed=9., gap=1.0)
+            sm = m_knit("scarf", c["scarf"], (0, 9)); obs["scarf"] = ring("scarf", (cen, f, s, u), tree(full), sm, lambda t: .023 + .002 * t, 1.0, h=-.022, rough=.013, seed=6.); obs["scarf2"] = ring("scarf2", (cen, f, s, u), tree(full), sm, lambda t: .023 + .003 * t, .9, h=-.052, drop=-.025, rough=.012, seed=9., gap=1.0)
             if not c.get("rest"): tl = m_knit("tail", c["scarf"], (7, 0)); obs["tail"] = scarf_tail(P, tree(full, top), tl, .045, .27, fr, 1.)
         if "vest" in c:
             v = dup(top, "vest"); drop_faces(v, np.array([max(arm[i] for i in p.vertices) > .55 for p in v.data.polygons])); bm = bmesh.new(); bm.from_mesh(v.data); bv_ = [x for x in bm.verts if x.is_boundary]
-            for _ in range(8): bmesh.ops.smooth_vert(bm, verts=bv_, factor=.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+            for _ in range(24): bmesh.ops.smooth_vert(bm, verts=bv_, factor=.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
             bm.to_mesh(v.data); bm.free(); quilt(v, c, .013, .012); m = Mat("vest"); s_ = m.math("ABSOLUTE", m.math("SINE", m.math("MULTIPLY", m.at("along", False), math.pi / .068))); x, y_, _ = m.xyz(m.at("rest")); zip_ = m.math("MULTIPLY", m.math("LESS_THAN", m.math("ABSOLUTE", x), .006), m.math("LESS_THAN", y_, 0.)); setmat(v, m.finish(m.mix(m.grime(m.mul(c["vest"], m.rng(s_, 0., .35, .42, 1.05)), .4), (.16, .15, .13), zip_), .4)); obs["vest"] = v
         if kind == "puffer": quilt(top, c, .012, .006)
         if "beanie" in c: kill(obs.pop("hair")); obs["beanie"] = beanie(P, obs["body"], m_knit("beanie", c["beanie"], (46, 0)), c)
-        if c.get("blanket"): obs["blanket"], obs["blanket_in"] = blanket(P, tree(full, top, *[obs[k] for k in ("hood",) if k in obs]), m_blanket(), pelvis.z - .06)
-        kill(full)
+        if c.get("blanket"): obs["blanket"] = blanket(P, tree(full, top, *[obs[k] for k in ("hood",) if k in obs]), m_blanket(), pelvis.z - .06)
+        obs["body"], old = full, obs["body"]; kill(old); full.name = "f_body"
     for o in list(src.values()) + [rig]: kill(o)
+    if "afro" in str(c.get("hair")) and "hair" in obs:
+        h = obs["hair"]; apply(h, "SOLIDIFY", thickness=.022, offset=-.2); apply(h, "REMESH", mode="VOXEL", voxel_size=.006); apply(h, "SMOOTH", factor=.5, iterations=6); smooth(h); N = normals(h); C = coords(h); put(h, C + N * np.array([.004 + .006 * mnoise.noise(V(p) * 55) + .004 * mnoise.noise(V(p) * 130) for p in C])[:, None]); attr(h, "rest", coords(h), "FLOAT_VECTOR"); m = Mat("afro"); n_ = m.noise(170, detail=5); setmat(h, m.finish(m.mul(c["hair"][1], m.rng(n_, .32, .68, .35, 1.9)), .25, m.bump(n_, .010))); h.data.polygons.foreach_set("material_index", [0] * len(h.data.polygons))
     obs.update(extra); allv = np.concatenate([coords(o) for k, o in obs.items() if k not in ("rifle", "mug", "binoc")]); body = obs["body"]
     # ---- yerlesim
     if c.get("win"):
@@ -601,28 +624,32 @@ def build(name, c):
             bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, -.35), plane_no=(0, 0, -1), clear_outer=True); bm.to_mesh(o.data); bm.free()
             if not o.data.polygons: kill(o); del obs[k]
     # ---- yuksek (hi) ve dusuk (lo) ciftleri
-    hi = {k: dup(o, "hi_" + k) for k, o in obs.items()}; keep = {}
+    src_rifle = Matrix.Translation(off) @ getattr(P, "gun", Matrix()); hi = {k: dup(o, "hi_" + k) for k, o in obs.items()}; keep = {}
     if op:
-        o = obs["body"]; co = coords(o); W = {k: groups(o, g) > .5 for k, g in (("head", ("head", "neck")), ("hand", ("hand", "index", "middle", "ring", "pinky", "thumb")))}; kd = KDTree(len(co)); [kd.insert(q, i) for i, q in enumerate(co)]; kd.balance(); shell(o); lowpoly(o, 22000); near = [kd.find(v.co)[1] for v in o.data.vertices]; keep["body"] = np.maximum(W["head"][near] * .55, W["hand"][near] * .45); T = {"body": budget - sum(tris(x) for k, x in obs.items() if k != "body")}
+        o = obs["body"]; co = coords(o); W = {k: groups(o, g) > .5 for k, g in (("head", ("head", "neck")), ("hand", ("hand", "index", "middle", "ring", "pinky", "thumb")))}; kd = KDTree(len(co)); [kd.insert(q, i) for i, q in enumerate(co)]; kd.balance(); shell(o); lowpoly(o, 22000); near = [kd.find(v.co)[1] for v in o.data.vertices]; keep["body"] = np.maximum(W["head"][near] * .68, W["hand"][near] * .5); T = {"body": budget - sum(tris(x) for k, x in obs.items() if k != "body")}
         g = obs.get("rifle")
         if g: lowpoly(g, 1150 if c.get("win") else 1500); g.data.set_sharp_from_angle(angle=R(35)); T["body"] = budget - tris(g)
     else:
         for k in ("top", "legs", "vest", "inner"):
             if k in hi: apply(hi[k], "SUBSURF", levels=1, render_levels=1); wrinkle(hi[k], .0028 if k != "legs" else .0022, len(name) + ord(k[0]))
         for k in ("body",): apply(hi[k], "SUBSURF", levels=1, render_levels=1)
-        skinny = [obs[k] for k in ("top", "legs", "shoes", "hair", "beanie", "scarf", "collar", "hood") if k in obs]; cull_hidden(list(obs.values())); under(obs["body"], [x for x in skinny if x.data.polygons], rows=3)
+        skinny = [obs[k] for k in ("top", "legs", "shoes", "beanie") if k in obs]; cull_hidden([o for k, o in obs.items() if k != "hair"])      # sac kafa derisini sildirmesin
+        if "hair" in obs: cull_hidden(list(obs.values()), [obs["hair"]])      # ama sacin gorunmeyen ic katmanlari ucgen butcesini yemesin
+        under(obs["body"], [x for x in skinny if x.data.polygons], rows=4)
         if "hair" in obs:                                         # kopuk ufak tutamlar atlasi parcalamasin
-            h = obs["hair"]; idx, n = islands(h); sz = np.bincount(idx, [p.area for p in h.data.polygons], n); drop_faces(h, (sz < .0010)[idx])
+            h = obs["hair"]; idx, n = islands(h); sz = np.bincount(idx, [p.area for p in h.data.polygons], n); drop_faces(h, (sz < .0010)[idx]); weld(h, .0015)
         if "vest" in obs: under(obs["top"], [obs["vest"]], .05, 2)
         if "blanket" in obs: under(obs["top"], [obs["blanket"]], .06, 3)
         if len(obs["shoes"].data.polygons if "shoes" in obs else []): under(obs["shoes"], [obs["legs"]], rows=1)
         for k in [k for k, o in obs.items() if not o.data.polygons]: kill(obs.pop(k)); kill(hi.pop(k))
-        o = obs["body"]; keep["body"] = np.maximum(groups(o, ("head", "neck")) * .7, groups(o, ("hand", "index", "middle", "ring", "pinky", "thumb")) * .62); win = c.get("win"); W = dict(body=(1500, 1900), eyes=(60, 70), hair=(620, 800), shoes=(0, 460), hood=(260, 300), collar=(190, 220), scarf=(340, 430), scarf2=(260, 320), tail=(110, 140), inner=(150, 180), blanket_in=(0, 260), beanie=(320, 380), blanket=(0, 1200), vest=(520, 640), mug=(150, 170)); T = {k: min(W[k][not win], tris(o)) for k, o in obs.items() if k in W}; left = budget - sum(T.values()); lt = tris(obs["legs"]) if "legs" in obs else 0; T["legs"] = min(lt, 170 if win else int(left * .36)); T["top"] = left - T["legs"]
+        o = obs["body"]; keep["body"] = np.maximum(groups(o, ("head", "neck")) * .7, groups(o, ("hand", "index", "middle", "ring", "pinky", "thumb")) * .62); win = c.get("win"); W = dict(body=(1500, 1900), eyes=(60, 70), hair=(620, 800), shoes=(0, 460), hood=(260, 300), collar=(190, 220), scarf=(340, 430), scarf2=(260, 320), tail=(110, 140), inner=(150, 180), blanket_in=(0, 260), beanie=(320, 380), blanket=(0, 950), vest=(520, 640), mug=(150, 170)); T = {k: min(W[k][not win], tris(o)) for k, o in obs.items() if k in W}; left = budget - sum(T.values()) - T.get("blanket", 0); lt = tris(obs["legs"]) if "legs" in obs else 0; T["legs"] = min(lt, 170 if win else int(left * .36)); T["top"] = left - T["legs"]
         if "legs" not in obs: del T["legs"]
     print("  yogun", {k: tris(o) for k, o in obs.items()}, "hedef", T)
     for k, t in T.items(): lowpoly(obs[k], max(t, 8), keep.get(k))
+    for o in obs.values(): apply(o, "TRIANGULATE")                # Unity cokgen atmasin, bake ve oyun ayni ucgenleri kullansin
+    if "afro" in str(c.get("hair")) and "hair" in obs: smart_uv(obs["hair"], 70)
     if "mug" in obs: obs["mug"].data.set_sharp_from_angle(angle=R(50))
-    if op: cluster_uv(obs["body"]); [cluster_uv(obs[k], .2, 6) for k in ("rifle", "binoc") if k in obs]
+    if op: cluster_uv(obs["body"]); [proj_uv(obs[k], src_rifle.inverted() if k == "rifle" else Matrix()) for k in ("rifle", "binoc") if k in obs]
     zneck = J["neck_01"].z + off.z
     for i, (k, o) in enumerate(obs.items()):
         ll = o.data.uv_layers; base = "UVMap" if "UVMap" in ll else ll[0].name
@@ -630,18 +657,19 @@ def build(name, c):
             lx = x.data.uv_layers; b_ = base if base in lx else (lx[0].name if len(lx) else None)
             if b_: lx[b_].name = "UVMap"; [lx.remove(lx[q]) for q in [l.name for l in lx if l.name != "UVMap"]]
         n = ll.new(name="Atlas"); buf = np.empty(len(o.data.loops) * 2, "f"); ll["UVMap"].data.foreach_get("uv", buf); n.data.foreach_set("uv", buf); wt = np.full(len(o.data.polygons), {"hair": .85, "shoes": .7, "legs": .8, "blanket": .85, "blanket_in": .45, "inner": .8, "rifle": .9}.get(k, 1.))
-        if k == "body" and not op:
+        if k == "body":
             idx, m = uv_islands(o); up = np.array([p.center.z for p in o.data.polygons]) > zneck
-            for q in range(m): wt[idx == q] = 1.55 if up[idx == q].mean() > .5 else 1.
-        o.data.attributes.new("uvw", "FLOAT", "FACE").data.foreach_set("value", wt); o.data.attributes.new("part", "INT", "POINT").data.foreach_set("value", [i] * len(o.data.vertices)); o.vertex_groups.clear(); hi[k].vertex_groups.clear()
+            for q in range(m): wt[idx == q] = 1.55 if up[idx == q].mean() > .5 else 1.15 if op else 1.
+        o.data.attributes.new("proj", "INT", "FACE").data.foreach_set("value", [1 if "proj" in o else 0] * len(o.data.polygons)); o.data.attributes.new("uvw", "FLOAT", "FACE").data.foreach_set("value", wt); o.data.attributes.new("part", "INT", "POINT").data.foreach_set("value", [i] * len(o.data.vertices)); o.vertex_groups.clear(); hi[k].vertex_groups.clear()
         for x in (o, hi[k]): x.data.transform(Matrix.Rotation(math.pi, 4, "Z")); x.data.transform(Matrix.Translation((0, 0, 3. * i)))      # bake sirasinda parcalar ayrik: isin baska parcaya carpmaz
         x.data.update()
-    first = next(iter(obs.values())); only(first); [o.select_set(True) for o in obs.values()]; bpy.ops.object.join(); first.name = first.data.name = name
+    obs_i = {k: i for i, k in enumerate(obs)}; first = next(iter(obs.values())); only(first); [o.select_set(True) for o in obs.values()]; bpy.ops.object.join(); first.name = first.data.name = name
     for h in hi.values(): h.hide_render = True; h.hide_set(True)
+    if "blanket" in obs_i: LINING[name] = obs_i["blanket"]
     HI[name] = list(hi.values()); print("  sure", round(time.time() - T0, 1), flush=True); return first
 
 
-HI = {}
+HI, LINING = {}, {}
 
 
 # ================================================================ atlas
@@ -651,12 +679,20 @@ def pack(obs):
     for o in obs: o.select_set(True); o.data.uv_layers.active = o.data.uv_layers["Atlas"]
     def edit(fn): bpy.context.view_layer.objects.active = obs[0]; bpy.ops.object.mode_set(mode="EDIT"); bpy.context.scene.tool_settings.use_uv_select_sync = True; bpy.ops.mesh.select_all(action="SELECT"); bpy.ops.uv.select_all(action="SELECT"); fn(); bpy.ops.object.mode_set(mode="OBJECT")
     edit(lambda: bpy.ops.uv.average_islands_scale(scale_uv=True))
+    tile, U3, W3, D = 0, 0., 0., []
     for o in obs:
-        w = o.data.attributes["uvw"].data; uv = o.data.uv_layers["Atlas"].data
-        for p in o.data.polygons:
-            for l in p.loop_indices: uv[l].uv = uv[l].uv * w[p.index].value
-        print("  uv adasi", o.name, uv_islands(o)[1])
-    edit(lambda: bpy.ops.uv.pack_islands(margin_method="FRACTION", margin=(PAD + .5) / ATLAS, rotate=True, scale=True, shape_method="CONCAVE"))
+        w = np.empty(len(o.data.polygons), "f"); o.data.attributes["uvw"].data.foreach_get("value", w); pj = np.empty(len(w), "i"); o.data.attributes["proj"].data.foreach_get("value", pj); L = o.data.uv_layers["Atlas"].data; uv = np.empty(len(L) * 2, "f"); L.foreach_get("uv", uv); uv = uv.reshape(-1, 3, 2); idx, n = uv_islands(o); wa = np.array([p.area for p in o.data.polygons]); fr = pj == 0
+        U3 += np.abs(np.cross(uv[fr, 1] - uv[fr, 0], uv[fr, 2] - uv[fr, 0])).sum() / 2; W3 += wa[fr].sum(); D.append((o, w, pj, L, uv, idx, n))
+    k = math.sqrt(U3 / W3); base = np.empty(0)
+    for o, w, pj, L, uv, idx, n in D:                             # her ada kendi karesine: merge_overlap yalniz silah izdusumunu birlestirsin
+        raw = np.empty(len(L) * 2, "f"); o.data.uv_layers["UVMap"].data.foreach_get("uv", raw); raw = raw.reshape(-1, 3, 2); step = 4 * max(1., k)
+        for i in range(n):
+            f = (idx == i) & (pj == 0)
+            if f.any(): uv[f] = (uv[f] - uv[f].reshape(-1, 2).min(0)) * w[f][0]; uv[f] += (tile % 50 * step, tile // 50 * step); tile += 1
+        f = pj == 1
+        if f.any(): uv[f] = raw[f] * k * .95 + ((tile % 50) * step, (tile // 50) * step); tile += 1
+        L.foreach_set("uv", uv.ravel().astype("f")); print("  uv adasi", o.name, n - len(set(idx[f])) + 3 * int(f.any()))
+    edit(lambda: bpy.ops.uv.pack_islands(margin_method="FRACTION", margin=(PAD + .5) / ATLAS, rotate=True, scale=True, merge_overlap=True, shape_method="CONCAVE"))
 
 
 def explode(o, sign):
@@ -699,7 +735,11 @@ def people_mat(name="People"):
 def finish(obs):
     mt = people_mat(); rep = {}
     for o in obs:
-        for a in [a.name for a in o.data.attributes if a.name in ("uvw", "part", "rest", "along", "arm", "hem", "shirt", "scalp")]: o.data.attributes.remove(o.data.attributes[a])
+        if o.name in LINING:                                      # battaniyenin ic yuzu: ayni UV, ters yuz
+            bm = bmesh.new(); bm.from_mesh(o.data); pl = bm.verts.layers.int["part"]; fs = [f for f in bm.faces if f.verts[0][pl] == LINING[o.name]]; bm.normal_update(); g = bmesh.ops.duplicate(bm, geom=fs)["geom"]; vs = [x for x in g if isinstance(x, bmesh.types.BMVert)]; bm.normal_update()
+            for v, n in [(v, v.normal.copy()) for v in vs]: v.co -= n * .005
+            bmesh.ops.reverse_faces(bm, faces=[x for x in g if isinstance(x, bmesh.types.BMFace)]); bm.to_mesh(o.data); bm.free()
+        for a in [a.name for a in o.data.attributes if a.name in ("uvw", "proj", "part", "rest", "along", "arm", "hem", "shirt", "scalp")]: o.data.attributes.remove(o.data.attributes[a])
         for a in [a.name for a in o.data.color_attributes]: o.data.color_attributes.remove(o.data.color_attributes[a])
         o.data.uv_layers.remove(o.data.uv_layers["UVMap"]); o.data.uv_layers["Atlas"].name = "UVMap"; setmat(o, mt); E.OUT = OUT; n = E.export(o); c = coords(o); u = np.stack([-c[:, 0], c[:, 2], -c[:, 1]], 1); rep[o.name] = dict(tris=n, min=[round(float(x), 3) for x in u.min(0)], max=[round(float(x), 3) for x in u.max(0)])
     json.dump(rep, open(os.path.join(OUT, "people_report.json"), "w"), indent=1); return rep
