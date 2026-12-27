@@ -7,7 +7,7 @@
     {
      "name": "gripR",
      "p": [
-      0,
+      0.0,
       -0.045,
       -0.03
      ]
@@ -15,7 +15,7 @@
     {
      "name": "gripL",
      "p": [
-      0,
+      0.0,
       -0.06,
       0.294
      ]
@@ -23,7 +23,7 @@
     {
      "name": "gripLAim",
      "p": [
-      0,
+      0.0,
       -0.03,
       0.13
      ]
@@ -31,23 +31,23 @@
     {
      "name": "muzzle",
      "p": [
-      0,
+      0.0,
       0.042,
-      0.6
+      0.524
      ]
     },
     {
      "name": "butt",
      "p": [
-      0,
+      0.0,
       0.012,
-      -0.325
+      -0.296
      ]
     },
     {
      "name": "railRear",
      "p": [
-      0,
+      0.0,
       -0.032,
       0.12
      ]
@@ -55,7 +55,7 @@
     {
      "name": "railFront",
      "p": [
-      0,
+      0.0,
       -0.032,
       0.4
      ]
@@ -71,7 +71,7 @@
     {
      "name": "magPull",
      "p": [
-      0,
+      0.0,
       -0.06,
       0.0
      ]
@@ -81,21 +81,29 @@
      "p": [
       -0.017,
       0.006,
-      0.092
+      0.082
      ]
     },
     {
      "name": "charge",
      "p": [
-      0,
+      0.0,
       0.06,
       -0.092
      ]
     },
     {
+     "name": "chargeRear",
+     "p": [
+      0.0,
+      0.06,
+      -0.172
+     ]
+    },
+    {
      "name": "Slot_Optic",
      "p": [
-      0,
+      0.0,
       0.068,
       0.03
      ]
@@ -103,15 +111,15 @@
     {
      "name": "Slot_Muzzle",
      "p": [
-      0,
+      0.0,
       0.042,
-      0.556
+      0.479
      ]
     },
     {
      "name": "Slot_Underbarrel",
      "p": [
-      0,
+      0.0,
       0.016,
       0.3
      ]
@@ -119,7 +127,7 @@
     {
      "name": "Slot_Side",
      "p": [
-      0,
+      0.0,
       0.072,
       0.34
      ]
@@ -127,17 +135,81 @@
     {
      "name": "Slot_Magazine",
      "p": [
-      0,
+      0.0,
       0.018,
       0.093
+     ]
+    },
+    {
+     "name": "ejection",
+     "p": [
+      0.018,
+      0.043,
+      0.052
      ]
     }
    ],
    "parts": [
     {
+     "name": "Bolt",
+     "p": [
+      0.0,
+      0.042,
+      0.052
+     ]
+    },
+    {
+     "name": "DustCover",
+     "p": [
+      0.0172,
+      0.0318,
+      0.052
+     ]
+    },
+    {
+     "name": "ChargingHandle",
+     "p": [
+      0.0,
+      0.0578,
+      -0.084
+     ]
+    },
+    {
+     "name": "Trigger",
+     "p": [
+      0.0,
+      0.0055,
+      0.027
+     ]
+    },
+    {
+     "name": "Selector",
+     "p": [
+      -0.0123,
+      0.0095,
+      -0.0275
+     ]
+    },
+    {
+     "name": "BoltCatch",
+     "p": [
+      -0.015,
+      0.011,
+      0.078
+     ]
+    },
+    {
+     "name": "Stock",
+     "p": [
+      0.0,
+      0.04,
+      -0.2
+     ]
+    },
+    {
      "name": "Magazine",
      "p": [
-      -0.0,
+      0.0,
       0.018,
       0.093
      ]
@@ -145,7 +217,7 @@
     {
      "name": "Att_Optic",
      "p": [
-      -0.0,
+      0.0,
       0.068,
       0.03
      ]
@@ -153,15 +225,15 @@
     {
      "name": "Att_Muzzle",
      "p": [
-      -0.0,
+      0.0,
       0.042,
-      0.556
+      0.479
      ]
     },
     {
      "name": "Att_Underbarrel",
      "p": [
-      -0.0,
+      0.0,
       0.016,
       0.3
      ]
@@ -169,10 +241,89 @@
     {
      "name": "Att_Side",
      "p": [
-      -0.0,
+      0.0,
       0.072,
       0.34
      ]
+    }
+   ],
+   "motion": [
+    {
+     "name": "Bolt",
+     "type": "slide",
+     "axis": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "distance": 0.066,
+     "note": "atis basina geri-ileri; kapak acikken gorunur"
+    },
+    {
+     "name": "ChargingHandle",
+     "type": "slide",
+     "axis": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "distance": 0.08,
+     "note": "geri cek-birak"
+    },
+    {
+     "name": "DustCover",
+     "type": "rotate",
+     "axis": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "angle": 165,
+     "note": "kapali modellendi; ilk atista asagi acilir"
+    },
+    {
+     "name": "Trigger",
+     "type": "rotate",
+     "axis": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "angle": 14,
+     "note": "tetik geri"
+    },
+    {
+     "name": "Selector",
+     "type": "rotate",
+     "axis": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "angle": 90,
+     "note": "0 SAFE, 90 SEMI, 180 AUTO"
+    },
+    {
+     "name": "BoltCatch",
+     "type": "rotate",
+     "axis": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "angle": 8,
+     "note": "ust pedal iceri"
+    },
+    {
+     "name": "Stock",
+     "type": "slide",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "distance": 0.082,
+     "note": "acik modellendi; ileri = kapali (756 mm)"
     }
    ]
   },
@@ -183,7 +334,7 @@
     {
      "name": "gripR",
      "p": [
-      0,
+      0.0,
       -0.06,
       -0.04
      ]
@@ -191,7 +342,7 @@
     {
      "name": "gripL",
      "p": [
-      0,
+      0.0,
       -0.03,
       0.31
      ]
@@ -199,7 +350,7 @@
     {
      "name": "gripLAim",
      "p": [
-      0,
+      0.0,
       -0.03,
       0.25
      ]
@@ -207,23 +358,23 @@
     {
      "name": "muzzle",
      "p": [
-      0,
+      0.0,
       0.05,
-      0.778
+      0.679
      ]
     },
     {
      "name": "butt",
      "p": [
-      0,
+      0.0,
       0.015,
-      -0.4
+      -0.352
      ]
     },
     {
      "name": "railRear",
      "p": [
-      0,
+      0.0,
       -0.03,
       0.25
      ]
@@ -231,7 +382,7 @@
     {
      "name": "railFront",
      "p": [
-      0,
+      0.0,
       -0.03,
       0.39
      ]
@@ -247,7 +398,7 @@
     {
      "name": "coverLatch",
      "p": [
-      0,
+      0.0,
       0.1,
       -0.08
      ]
@@ -255,7 +406,7 @@
     {
      "name": "coverFront",
      "p": [
-      0,
+      0.0,
       0.1,
       0.12
      ]
@@ -277,9 +428,17 @@
      ]
     },
     {
+     "name": "chargeRear",
+     "p": [
+      0.048,
+      0.02,
+      0.0
+     ]
+    },
+    {
      "name": "Slot_Optic",
      "p": [
-      0,
+      0.0,
       0.098,
       0.04
      ]
@@ -287,9 +446,9 @@
     {
      "name": "Slot_Muzzle",
      "p": [
-      0,
+      0.0,
       0.05,
-      0.728
+      0.634
      ]
     },
     {
@@ -299,13 +458,61 @@
       -0.015,
       0.07
      ]
+    },
+    {
+     "name": "ejection",
+     "p": [
+      0.036,
+      0.0465,
+      0.068
+     ]
     }
    ],
    "parts": [
     {
+     "name": "Bolt",
+     "p": [
+      0.0,
+      0.0465,
+      0.068
+     ]
+    },
+    {
+     "name": "ChargingHandle",
+     "p": [
+      0.0345,
+      0.02,
+      0.11
+     ]
+    },
+    {
+     "name": "Trigger",
+     "p": [
+      0.0,
+      -0.026,
+      0.009
+     ]
+    },
+    {
+     "name": "Selector",
+     "p": [
+      0.0,
+      -0.0205,
+      0.033
+     ]
+    },
+    {
+     "name": "Stock",
+     "p": [
+      0.0,
+      0.03,
+      -0.095
+     ]
+    },
+    {
      "name": "FeedCover",
      "p": [
-      -0.0,
+      0.0,
       0.075,
       -0.072
      ]
@@ -319,12 +526,172 @@
      ]
     },
     {
+     "name": "Belt",
+     "p": [
+      -0.01,
+      0.079,
+      0.0785
+     ]
+    },
+    {
+     "name": "BeltDrop",
+     "p": [
+      -0.048,
+      0.03,
+      0.0785
+     ]
+    },
+    {
+     "name": "CarryHandle",
+     "p": [
+      0.0,
+      0.072,
+      0.33
+     ]
+    },
+    {
+     "name": "Bipod",
+     "p": [
+      0.0,
+      0.02,
+      0.495
+     ]
+    },
+    {
+     "name": "Bipod_L",
+     "p": [
+      -0.0275,
+      0.005,
+      0.495
+     ]
+    },
+    {
+     "name": "Bipod_R",
+     "p": [
+      0.0275,
+      0.005,
+      0.495
+     ]
+    },
+    {
      "name": "Att_Muzzle",
      "p": [
-      -0.0,
+      0.0,
       0.05,
-      0.728
+      0.634
      ]
+    }
+   ],
+   "motion": [
+    {
+     "name": "Bolt",
+     "type": "slide",
+     "axis": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "distance": 0.072,
+     "note": "acik surgu: bekleme = geride, atista ileri carpar"
+    },
+    {
+     "name": "ChargingHandle",
+     "type": "slide",
+     "axis": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "distance": 0.11,
+     "note": "geri cek, one it; atista oynamaz"
+    },
+    {
+     "name": "FeedCover",
+     "type": "rotate",
+     "axis": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "angle": 70,
+     "note": "mentese arkada (oyun sozlesmesi); gercek silahta onde"
+    },
+    {
+     "name": "Belt",
+     "type": "slide",
+     "axis": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "distance": 0.0116,
+     "note": "atis basina bir adim saga, sonra basa al"
+    },
+    {
+     "name": "BeltDrop",
+     "type": "slide",
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "distance": 0.0116,
+     "note": "Belt ile ayni anda bir adim yukari, sonra basa al"
+    },
+    {
+     "name": "Trigger",
+     "type": "rotate",
+     "axis": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "angle": 14,
+     "note": "tetik geri"
+    },
+    {
+     "name": "Selector",
+     "type": "slide",
+     "axis": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "distance": 0.004,
+     "note": "emniyet pimi sola = FIRE"
+    },
+    {
+     "name": "Bipod_L",
+     "type": "rotate",
+     "axis": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "angle": 95,
+     "note": "katli modellendi; asagi acilir"
+    },
+    {
+     "name": "Bipod_R",
+     "type": "rotate",
+     "axis": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "angle": 95,
+     "note": "katli modellendi; asagi acilir"
+    },
+    {
+     "name": "CarryHandle",
+     "type": "rotate",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "angle": 40,
+     "note": "saga yatik modellendi; 40 = dik"
     }
    ]
   },
@@ -335,7 +702,7 @@
     {
      "name": "gripR",
      "p": [
-      0,
+      0.0,
       -0.045,
       -0.03
      ]
@@ -343,7 +710,7 @@
     {
      "name": "gripL",
      "p": [
-      0,
+      0.0,
       -0.07,
       0.18
      ]
@@ -351,7 +718,7 @@
     {
      "name": "gripLAim",
      "p": [
-      0,
+      0.0,
       -0.04,
       0.13
      ]
@@ -359,15 +726,15 @@
     {
      "name": "muzzle",
      "p": [
-      0,
+      0.0,
       0.042,
-      0.328
+      0.339
      ]
     },
     {
      "name": "butt",
      "p": [
-      0,
+      0.0,
       0.0,
       -0.34
      ]
@@ -375,7 +742,7 @@
     {
      "name": "railRear",
      "p": [
-      0,
+      0.0,
       -0.04,
       0.13
      ]
@@ -383,7 +750,7 @@
     {
      "name": "railFront",
      "p": [
-      0,
+      0.0,
       -0.04,
       0.21
      ]
@@ -399,7 +766,7 @@
     {
      "name": "magPull",
      "p": [
-      0,
+      0.0,
       -0.06,
       0.0
      ]
@@ -423,7 +790,7 @@
     {
      "name": "Slot_Optic",
      "p": [
-      0,
+      0.0,
       0.08,
       0.0
      ]
@@ -431,7 +798,7 @@
     {
      "name": "Slot_Muzzle",
      "p": [
-      0,
+      0.0,
       0.042,
       0.302
      ]
@@ -439,7 +806,7 @@
     {
      "name": "Slot_Underbarrel",
      "p": [
-      0,
+      0.0,
       -0.026,
       0.185
      ]
@@ -455,17 +822,65 @@
     {
      "name": "Slot_Magazine",
      "p": [
-      0,
+      0.0,
       -0.008,
       0.072
+     ]
+    },
+    {
+     "name": "ejection",
+     "p": [
+      0.022,
+      0.0515,
+      0.073
      ]
     }
    ],
    "parts": [
     {
+     "name": "Bolt",
+     "p": [
+      0.0,
+      0.0515,
+      0.073
+     ]
+    },
+    {
+     "name": "ChargingHandle",
+     "p": [
+      -0.02,
+      0.06,
+      0.2
+     ]
+    },
+    {
+     "name": "Trigger",
+     "p": [
+      0.0,
+      0.004,
+      0.023
+     ]
+    },
+    {
+     "name": "Selector",
+     "p": [
+      -0.02,
+      0.0165,
+      -0.0205
+     ]
+    },
+    {
+     "name": "Stock",
+     "p": [
+      0.019,
+      0.03,
+      -0.108
+     ]
+    },
+    {
      "name": "Magazine",
      "p": [
-      -0.0,
+      0.0,
       -0.008,
       0.072
      ]
@@ -473,7 +888,7 @@
     {
      "name": "Att_Optic",
      "p": [
-      -0.0,
+      0.0,
       0.08,
       0.0
      ]
@@ -481,7 +896,7 @@
     {
      "name": "Att_Muzzle",
      "p": [
-      -0.0,
+      0.0,
       0.042,
       0.302
      ]
@@ -489,7 +904,7 @@
     {
      "name": "Att_Underbarrel",
      "p": [
-      -0.0,
+      0.0,
       -0.026,
       0.185
      ]
@@ -501,6 +916,63 @@
       -0.008,
       0.19
      ]
+    }
+   ],
+   "motion": [
+    {
+     "name": "Bolt",
+     "type": "slide",
+     "axis": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "distance": 0.056,
+     "note": "atis basina geri-ileri"
+    },
+    {
+     "name": "ChargingHandle",
+     "type": "slide",
+     "axis": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "distance": 0.07,
+     "note": "charge -> chargeBack"
+    },
+    {
+     "name": "Trigger",
+     "type": "rotate",
+     "axis": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "angle": 14,
+     "note": "tetik geri"
+    },
+    {
+     "name": "Selector",
+     "type": "rotate",
+     "axis": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "angle": 90,
+     "note": "0 SAFE, 90 SEMI, 180 AUTO"
+    },
+    {
+     "name": "Stock",
+     "type": "rotate",
+     "axis": [
+      0.0,
+      -1.0,
+      0.0
+     ],
+     "angle": 175,
+     "note": "acik modellendi; saga katlanir (450 mm)"
     }
    ]
   }
