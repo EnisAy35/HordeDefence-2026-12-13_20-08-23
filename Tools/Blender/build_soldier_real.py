@@ -52,7 +52,7 @@ def pose(rig, name):
 
 VIEWS = {  # hedef (yukseklik orani degil, m), kamera yonu (on = 0 derece, saat yonu tersine), yukseklik acisi, mesafe, mercek, en/boy
     "front": ((0, 0, .93), 0, 4, 5.2, 85, (.50, 1)), "back34": ((0, 0, .93), 145, 6, 5.2, 85, (.50, 1)), "front34": ((0, 0, .93), 35, 5, 5.2, 85, (.50, 1)), "side": ((0, 0, .93), 90, 4, 5.2, 85, (.62, 1)),
-    "chest": ((.10, 0, 1.30), 28, 4, 2.3, 85, (.9, 1)), "legs": ((0, 0, .42), 25, 6, 2.6, 80, (.8, 1)), "face": ((0, 0, 0), 22, 1, 1.25, 85, (.8, 1)), "faceside": ((0, 0, 0), 90, 1, 1.35, 85, (.8, 1)), "faceback": ((0, 0, 0), 150, 4, 1.35, 85, (.8, 1)), "rts": ((0, 0, .9), 30, 48, 14, 85, (.8, 1)),
+    "game": ((0, 0, .9), 30, 52, 32, 256, (1, 1)), "chest": ((.10, 0, 1.30), 28, 4, 2.3, 85, (.9, 1)), "legs": ((0, 0, .42), 25, 6, 2.6, 80, (.8, 1)), "face": ((0, 0, 0), 22, 1, 1.25, 85, (.8, 1)), "faceside": ((0, 0, 0), 90, 1, 1.35, 85, (.8, 1)), "faceback": ((0, 0, 0), 150, 4, 1.35, 85, (.8, 1)), "rts": ((0, 0, .9), 30, 48, 14, 85, (.8, 1)),
 }
 
 
@@ -120,7 +120,7 @@ def full_body(rig, body):
     ob = bpy.data.objects.new("COL", me); bpy.context.scene.collection.objects.link(ob); return ob
 
 
-BOOT_TOP, HEM = .205, .150
+BOOT_TOP, HEM = .205, .140
 
 
 def simulate(out):
@@ -131,7 +131,7 @@ def simulate(out):
     col = full_body(rig, body); s = X["baked_copy"](suit, bpy.context.scene.collection, dg); s.name = "SUIT"
     import bmesh
     bm = bmesh.new(); bm.from_mesh(s.data); bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, HEM), plane_no=(0, 0, 1), clear_inner=True); bm.to_mesh(s.data); bm.free()
-    U.apply(s, "SUBSURF", levels=2)
+    U.apply(s, "SUBSURF", levels=1)                                                              # kaba ag: yalniz 4+ cm kivrim olusur, folyo gibi burusmaz
     B = {b.name: (b.head_local.copy(), b.tail_local.copy()) for b in rig.data.bones}; H = lambda n: B[n][0]
     bv = BVHTree.FromPolygons([v.co for v in col.data.vertices], [p.vertices[:] for p in col.data.polygons]); me = s.data; nr = [v.normal.copy() for v in me.vertices]; W = U.vweights(s)
     pin = s.vertex_groups.new(name="PIN"); slack = s.vertex_groups.new(name="SLACK")
@@ -141,18 +141,18 @@ def simulate(out):
     for v, n, ws in zip(me.vertices, nr, W):
         p = v.co; a, l = arm(ws), leg(ws); sd = "l" if p.x > 0 else "r"; ease, k, sl = .006, 0., .45
         if l > .5:
-            t = p.z; kn = H("calf_" + sd).z; ease = .024 + .009 * noise.noise(p * 8); sl = 1.
-            hem = 1 - smooth(t, HEM + .010, HEM + .022); st = [math.exp(-((t - z) / .013) ** 4) for z in (kn + .105, kn - .105)]
+            kn = H("calf_" + sd).z; t = p.z; ease = .029 + .006 * smooth(p.z, kn, kn + .25) + .006 * noise.noise(p * 7); sl = 1.
+            hem = 1 - smooth(t, HEM + .010, HEM + .022); st = [math.exp(-((t - z) / .013) ** 4) for z in (kn - .080,)]
             if sd == "r": st.append(math.exp(-((t - (H("thigh_r").z - .150)) / .018) ** 4))     # yalniz kilif bacaginda uyluk kayisi
-            k = max([hem] + st); ease = ease * (1 - max(st)) + .002 * max(st)
+            k = max([hem] + st); ease = ease * (1 - max(st)) + .009 * max(st)
             if hem > .3: ease = .013
         elif a > .5:
-            e = H("hand_" + sd); d = B["lowerarm_" + sd]; ax = (d[1] - d[0]).normalized(); t = (d[1] - p).dot(ax); ease = .020 + .007 * noise.noise(p * 9); sl = .9
+            e = H("hand_" + sd); d = B["lowerarm_" + sd]; ax = (d[1] - d[0]).normalized(); t = (d[1] - p).dot(ax); ease = .013 + .004 * noise.noise(p * 8); sl = .9
             k = 1 - smooth(t, .016, .026)
-            if k > .3: ease = .006
+            if k > .3: ease = .008
         else:
-            k = max(math.exp(-((p.z - zp - .028) / .030) ** 4), smooth(p.z, 1.555, 1.575)); c = smooth(abs(n.y), .55, .85) * smooth(p.z, 1.10, 1.14) * (1 - smooth(p.z, 1.46, 1.50)); k = max(k, c * .9)
-            ease = .007 - .004 * k
+            k = max(math.exp(-((p.z - zp - .028) / .030) ** 4), smooth(p.z, 1.555, 1.575)); c = smooth(abs(n.y), .55, .85) * smooth(p.z, 1.17, 1.21) * (1 - smooth(p.z, 1.46, 1.50)); k = max(k, c * .9)
+            ease = .007 - .004 * k + .012 * smooth(p.z, zp + .05, zp + .09) * (1 - smooth(p.z, zp + .13, zp + .20))
         q, qn, _, dist = bv.find_nearest(p)
         if q is not None:
             sg = (p - q).dot(qn); want = q + qn * max(sg, ease) if k < .5 else q + qn * ease
@@ -164,10 +164,12 @@ def simulate(out):
     s.shape_key_add(name="Basis"); rk = s.shape_key_add(name="Rest"); rk.value = 0.
     for v, ws in zip(me.vertices, W):
         p = v.co.copy(); a, l = arm(ws), leg(ws); sd = "l" if p.x > 0 else "r"; dv = Vector()
-        if l > .02: dv += Vector((0, 0, -1)) * max(0, zp - .02 - p.z) * .125 * min(1, l * 1.5)
-        if a > .02:
-            (h0, t0), (h1, t1) = B["upperarm_" + sd], (H("lowerarm_" + sd), H("hand_" + sd)); ax0, ax1 = (h1 - h0), (t1 - h1); L0, L1 = ax0.length, ax1.length; ax0.normalize(); ax1.normalize()
-            lw = sum(w for q_, w in ws if q_.startswith(("lowerarm", "hand"))) / max(a, 1e-3); u0 = max(0, min(L0, (p - h0).dot(ax0))); u1 = max(0, (p - h1).dot(ax1)) * lw; dv += (ax0 * u0 * .13 + ax1 * u1 * .15) * min(1, a * 1.5)
+        if l > .02:                                                                             # fazla boy yalniz kasik, diz ve bot ustunde
+            kn = H("calf_" + sd).z; dv += Vector((0, 0, -1)) * min(1, l * 1.5) * (.026 * smooth(p.z, zp - .02, zp - .15) + .040 * smooth(p.z, kn + .10, kn - .08) + .066 * smooth(p.z, .34, .18))
+        if a + l < .5: dv += Vector((0, 0, .050 * smooth(p.z, zp + .05, zp + .17)))               # gomlek kemer ustune bol dusuyor
+        if a > .02:                                                                             # dirsek ve manset ustu
+            h0, h1, t1 = H("upperarm_" + sd), H("lowerarm_" + sd), H("hand_" + sd); ax0, ax1 = (h1 - h0), (t1 - h1); L0, L1 = ax0.length, ax1.length; ax0.normalize(); ax1.normalize(); u0, u1 = (p - h0).dot(ax0), (p - h1).dot(ax1)
+            dv += (ax0 * .018 * smooth(u0, L0 - .10, L0) + ax1 * (.020 * smooth(u1, -.02, .09) + .024 * smooth(u1, L1 - .13, L1 - .03))) * min(1, a * 1.5)
         rk.data[v.index].co = p + dv
     for o in kids: o.hide_render = True; o.hide_viewport = True
     # hareket: hafif comelmis + kollar acik -> dinlenme pozu; kivrimlar asimetrik toplanir
@@ -181,9 +183,9 @@ def simulate(out):
     rot(rig, "thigh_l", X_, -32); rot(rig, "calf_l", X_, 48); rot(rig, "thigh_r", X_, -12); rot(rig, "calf_r", X_, 38); rot(rig, "upperarm_l", Y_, 14); rot(rig, "lowerarm_l", X_, -22); rot(rig, "upperarm_r", X_, 20); rot(rig, "lowerarm_r", X_, 24); rot(rig, "spine_02", (0, 0, 1), 7)
     key(1)
     cm = col.modifiers.new("Collision", "COLLISION"); col.collision.thickness_outer = .003; col.collision.cloth_friction = 12
-    md = s.modifiers.new("Cloth", "CLOTH"); c = md.settings; c.quality = 6; c.mass = .28; c.tension_stiffness = c.compression_stiffness = 22; c.shear_stiffness = 9; c.bending_stiffness = 1.6; c.rest_shape_key = rk; c.air_damping = 2.5; c.tension_damping = c.compression_damping = 8
-    c.vertex_group_mass = "PIN"; c.pin_stiffness = 4; c.vertex_group_shrink = "SLACK"; c.shrink_min = 0.; c.shrink_max = -.03
-    k = md.collision_settings; k.use_collision = True; k.distance_min = .003; k.collision_quality = 2; k.use_self_collision = True; k.self_distance_min = .0035; k.self_friction = 8
+    md = s.modifiers.new("Cloth", "CLOTH"); c = md.settings; c.quality = 6; c.mass = .28; c.tension_stiffness = c.compression_stiffness = 22; c.shear_stiffness = 9; c.bending_stiffness = 5.; c.rest_shape_key = rk; c.air_damping = 2.5; c.tension_damping = c.compression_damping = 8
+    c.vertex_group_mass = "PIN"; c.pin_stiffness = 4; c.vertex_group_shrink = "SLACK"; c.shrink_min = 0.; c.shrink_max = -.012
+    k = md.collision_settings; k.use_collision = True; k.distance_min = .003; k.collision_quality = 2; k.use_self_collision = True; k.self_distance_min = .006; k.self_friction = 8
     md.point_cache.frame_start = 1; md.point_cache.frame_end = 70
     import time; t0 = time.time()
     for f in range(1, 71):
@@ -194,7 +196,8 @@ def simulate(out):
     ob = bpy.data.objects.new("SUIT_SIM", res); sc.collection.objects.link(ob)
     for g in ("PIN", "SLACK"):
         if g in [x.name for x in ob.vertex_groups]: ob.vertex_groups.remove(ob.vertex_groups[g])
-    U.apply(ob, "SMOOTH", factor=.4, iterations=2)
+    for md_ in list(ob.modifiers): ob.modifiers.remove(md_)
+    U.apply(ob, "SMOOTH", factor=.4, iterations=2); U.apply(ob, "SUBSURF", levels=1)
     bpy.data.libraries.write(os.path.join(out, "work", "sim.blend"), {ob, col}, fake_user=True)
     clay(os.path.join(out, "work", "sim"), [ob, col])
 
@@ -315,8 +318,8 @@ class Gear:
                     if top:
                         for zc, hh in web:
                             b = smooth(abs(z - zc), hh / 2 + .0008, hh / 2 - .0012) * smooth(hx - abs(x), .008, .010); ph = x / .038 + .5
-                            if b > 0: a = b; tk = abs(ph - round(ph)) * .038; s = max(s, b * math.exp(-(tk / .0012) ** 2)); h += b * (.0016 + .0022 * abs(math.sin(math.pi * ph)) ** .6 * (1 + .5 * nz((x, z, 0), 25, sd)))
-                    if wr: P = (x, z, y); h += wr * (rdg((x, z * 1.6, y), 21, sd) + .5 * rdg((x * 1.5, z, y), 48, sd) - .35) * (.35 if a else 1)
+                            if b > 0: a = b; tk = abs(ph - round(ph)) * .038; s = max(s, b * math.exp(-(tk / .0012) ** 2)); h += b * (.0026 + .0022 * abs(math.sin(math.pi * ph)) ** .6 * (1 + .5 * nz((x, z, 0), 25, sd)))
+                    if wr: P = (x, z, y); h += wr * (.75 * nz((x, z * 1.3, y), 14, sd) + .55 * rdg((x, z * 1.7, y), 11, sd) + .16 * rdg((x * 1.5, z, y), 34, sd) - .25) * (.35 if a else 1)
                     if disp: h += disp(x, z) if top else 0
                     q += n * h
                 x2, z2 = shape(q.x, q.y) if shape else (q.x, q.y); p, nn = M(x2, z2); out.append(p + nn * q.z); A.append(a); S.append(s)
@@ -415,9 +418,9 @@ def build_gear(rig, L, T, TB, body, weights_of):
         o = lambda z, y: Q(0, z)[0] + Q.n * y; k_ = [o(.030, .035), o(.075, .032), o(.108, .026), o(.113, .013)]; g.strap("Front", k_, [Q.n, Q.n, (Q.n + Q.Z).normalized(), Q.Z], .013, "webbing_d", lo=4)
         g.pad("Front", flat(o(.020, .034), Q.n, 0, Q.Z), (.017, .036, .0045), "rubber", r=.002, lo=(0, 0), st=False, wr=0)
     Q = onto(pf, .008, .052, .031, -1.2); g.pad("Front", Q, (.158, .082, .017), "nylon_g", r=.008, lo=(1, 1), step=.0019, puff=.004, sag=.004, wob=.003, wr=.0014, disp=lambda x, z: -.0016 * math.exp(-((z - .026) / .0016) ** 2) + .0008 * math.exp(-((z - .026) / .005) ** 2))
-    q = onto(Q, -.036, -.008, .0195, 2.); g.pad("Front", q, (.052, .036, .0025), "patch_unit", r=.001, lo=(0, 0), wr=.0005); q = onto(Q, .034, -.008, .0195, -1.5); g.pad("Front", q, (.060, .036, .0025), "patch_acc", r=.001, lo=(0, 0), wr=.0005)
+    q = onto(Q, -.036, -.010, .0238, 2.); g.pad("Front", q, (.052, .036, .0025), "patch_unit", r=.001, lo=(0, 0), wr=.0005); q = onto(Q, .034, -.010, .0238, -1.5); g.pad("Front", q, (.060, .036, .0025), "patch_acc", r=.001, lo=(0, 0), wr=.0005)
     Q = onto(pf, .0, .124, .031); g.pad("Front", Q, (.150, .040, .003), "velcro", r=.0015, lo=(2, 0), wr=.0004)
-    Q = onto(pf, -.052, .122, .034, 78); g.pad("Front", Q, (.036, .078, .015), "webbing_d", r=.006, lo=(1, 1), wob=.003, wr=.002, step=.0018, disp=lambda x, z: -.0014 * (abs((x / .009) % 1 - .5) > .42)); g.pad("Front", onto(Q, 0, .012, .0135), (.012, .056, .007), "polymer", r=.003, lo=(0, 0), st=False, wr=0)
+    Q = onto(pf, -.050, .121, .035, -8); g.pad("Front", Q, (.080, .034, .014), "webbing_c", r=.005, lo=(1, 1), wob=.003, wr=.0015, step=.0018, disp=lambda x, z: -.0014 * (abs((z / .009) % 1 - .5) > .42)); g.pad("Front", onto(Q, .010, 0, .0125), (.056, .011, .007), "polymer", r=.003, lo=(0, 0), st=False, wr=0)
     Q = onto(TOR.sheet(64, BOT + .072, .014), 0, 0, 0, -3); g.pouch("Front", Q, (.082, .132, .040), "nylon_c", "spine_03")
     Q = onto(TOR.sheet(-62, BOT + .070, .014), 0, 0, 0, 3); g.pouch("Front", Q, (.074, .118, .034), "nylon_c", "spine_03", flap=.36)
     # telsiz (sol arka yan) + anten + kablo
@@ -457,18 +460,18 @@ def build_gear(rig, L, T, TB, body, weights_of):
         cg = TH.sheet(A(98), .275, .0); dz = -1                                                    # t asagi artar
         cp = lambda x, z: cg(x, -z); g.pad("Leg", cp, (.150, .178, .014), "camo", wS, r=.007, lo=(3, 3), step=.0022, puff=.007, sag=.011, wob=.006, wr=.0030); g.pad("Leg", lambda x, z: (lambda q: (q[0] + q[1] * .004, q[1]))(cp(x, z + .066)), (.158, .056, .0155), "camo", wS, r=.005, lo=(3, 1), puff=.004, wob=.005, wr=.0022)
         if s == "r":                                                                            # kilif: kemerden iner, uylukta tek kayis
-            Q = onto(lambda x, z: TH.sheet(A(92), .150, .016)(x, -z), 0, 0, 0, 0); g.pad("Holster", Q, (.074, .150, .008), "polymer", "thigh_r", r=.004, lo=(1, 1), st=False, wr=0)
+            Q = onto(lambda x, z: TH.sheet(A(92), .150, .006)(x, -z), 0, 0, 0, 0); g.pad("Holster", Q, (.074, .150, .008), "polymer", "thigh_r", r=.004, lo=(1, 1), st=False, wr=0)
             g.pad("Holster", flat(Q(0, -.018)[0] + Q.n * .008, Q.n, 4, Q.Z), (.050, .150, .030), "polymer", "thigh_r", r=.007, lo=(1, 1), st=False, wr=0, step=.0018, disp=lambda x, z: -.0015 * (abs(z - .045) < .0018) - .0012 * (abs(abs(x) - .015) < .0013 and z < .03))
             p = Q(0, .066)[0] + Q.n * .012; g.pad("Holster", flat(p, Q.n, -17, Q.Z), (.036, .100, .022), "rubber", "thigh_r", r=.006, lo=(1, 0), st=False, wr=0, step=.0018, back=True, disp=lambda x, z: .0007 * (math.sin(x * 2200) * math.sin(z * 2200) > 0) * (abs(z) < .032)); g.pad("Holster", flat(p + Q.Z * .042 - Q.X * .020 + Q.n * .003, Q.n, 0, Q.Z), (.070, .024, .016), "metal", "thigh_r", r=.004, lo=(0, 0), st=False, wr=0, back=True)
             q1 = BM2(arc[270], -.01, .016)[0]; g.strap("Holster", [q1, q1.lerp(Q(0, .07)[0], .5) + Q.n * .010, Q(0, .060)[0] + Q.n * .009], [Q.n] * 3, .046, "webbing_d", "pelvis", lo=3)
             t = .150; per_ = sum((TH.p(a + 10, t, .003) - TH.p(a, t, .003)).length for a in range(0, 360, 10)); cv = [TH.p(a, t + .006 * math.sin(a * .035), .004) for a in range(0, 361, 20)]; g.strap("Holster", cv, [TH.dir(a) for a in range(0, 361, 20)], .036, "webbing_d", wS, lo=18, wob=.002); g.buckle("Holster", flat(TH.p(A(28), t, .007), TH.n(A(28), t), 90, U3), wS, 1.1)
         # dizlik: ceket gibi oturan yumusak kenar + sert kabuk, iki kayis
-        CA = Polar(T, V_((h1.x, h1.y, 0)), U3, V_((0, -1, 0)), h1.z - .125, h1.z + .125, .125, 4, 3, .4); sh = CA.sheet(0, h1.z + .002, .000); w_k = lambda p, z=h1.z, s=s: {"calf_" + s: 1 - .42 * smooth(p.z, z, z + .10), "thigh_" + s: .42 * smooth(p.z, z, z + .10)}
+        CA = Polar(T, V_((h1.x, h1.y, 0)), U3, V_((0, -1, 0)), h1.z - .125, h1.z + .125, .125, 4, 3, .15); sh = CA.sheet(0, h1.z + .002, .000); w_k = lambda p, z=h1.z, s=s: {"calf_" + s: 1 - .42 * smooth(p.z, z, z + .10), "thigh_" + s: .42 * smooth(p.z, z, z + .10)}
         ko = lambda x, z: (x * (1 - .16 * abs(z / .095) ** 2.5), z)
         g.pad("Knee", sh, (.150, .188, .010), "nylon_c", w_k, r=.006, lo=(4, 4), step=.0022, puff=.004, wob=.002, shape=ko, wr=.0012)
         g.pad("Knee", lambda x, z: (lambda q: (q[0] + q[1] * .009, q[1]))(sh(x, z)), (.112, .142, .011), "kneecap", w_k, r=.009, lo=(4, 4), step=.0019, puff=.010, st=False, wr=0, shape=ko, disp=lambda x, z: -.0024 * smooth(abs(((abs(z) - .030) / .017) % 1 - .5), .38, .44) * (abs(z) > .030) * (abs(x) < .043) - .0016 * math.exp(-((abs(x) - .046) / .0016) ** 2))
         for dz, wd in ((.105, .026), (-.105, .028)):
-            z = h1.z + dz; cv = [CA.p(a, z + (.004 if dz > 0 else -.003) * math.cos(math.radians(a)), .0025) for a in range(38, 323, 19)]; g.strap("Knee", cv, [CA.dir(a) for a in range(38, 323, 19)], wd, "webbing_d", wS, lo=14, wob=.002)
+            z = h1.z + dz * .74; cv = [CA.p(a, z + (.004 if dz > 0 else -.003) * math.cos(math.radians(a)), .0025) for a in range(28, 337, 19)]; g.strap("Knee", cv, [CA.dir(a) for a in range(28, 337, 19)], wd, "webbing_d", wS, lo=14, wob=.002)
         # bot koncu: govde bacagindan; on tarafta baglar
         o = V_((f1.x, f1.y + .004, 0)); SF = Polar(TB, o, U3, V_((0, -1, 0)), .085, .22, .12, 4, 3, .6); w_b = lambda p, s=s: {"calf_" + s: smooth(p.z, .075, .135), "foot_" + s: 1 - smooth(p.z, .075, .135)}
         def shaft(u, v, H, SF=SF, sg=sg):
@@ -492,8 +495,7 @@ def build_gear(rig, L, T, TB, body, weights_of):
     def scarf(u, v, H):
         a = v * 360 - 180; d = az(a); ca = math.cos(math.radians(a)); front = max(0, ca); t = u * u * (3 - 2 * u); ztop = nk.z + .030 - .022 * front + .006 * math.sin(a * .05 + 1); zlow = nk.z - .040 - .050 * front ** 1.6
         z = ztop + (zlow - ztop) * t; c = V_((0, nk.y - .012 * t + (.004 if ca > 0 else 0), z)); h, _, _, ds = TB.ray_cast(c + d * .22, -d, .22); r = (.22 - ds) if h else .07; r = min(r, .066 + .062 * t + .012 * front * t)
-        P = c + d * r; sw = math.sin(u * 3.14159); q = (d.x * .055 + u * .03, d.y * .055, z * 1.9 + a * .00035); f = rdg(q, 14, 6.3) * .0090 + rdg((q[0] * 1.3, q[1] * 1.3, q[2] * 1.4), 27, 2.1) * .0042
-        if H: f += rdg(q, 60, 1.2) * .0012
+        P = c + d * r; sw = math.sin(u * 3.14159); q = (d.x * .050, d.y * .050, z * 1.35 + d.x * .030 + .012 * d.y); f = rdg(q, 13, 6.3) * .0130 + rdg(q, 24, 2.1) * .0034
         return P + d * (.004 + .017 * sw ** .6 + f * sw ** .4) + V_((0, 0, .004 * nz((d.x, d.y, u), 2.2, 3)))
     wn = lambda p: {"neck_01": .75 * smooth(p.z, nk.z - .035, nk.z + .025), "spine_03": 1 - .75 * smooth(p.z, nk.z - .035, nk.z + .025)}
     g.grid("Scarf", scarf, (9, 26), (130, 380), "scarf", wn, center=V_((0, nk.y, nk.z)))
@@ -519,7 +521,7 @@ def head_gear(g, rig, L, TB, b, body):
             w = (u - .86) / .14; o = -.0125 * min(1, w * 2.2); th = tm - .16 * max(0, w - .45) / .55; P = S(th, a); return P + n * o + U3 * (-.002 * math.sin(min(1, w * 2.2) * 3.14))
         h = .0016 * math.exp(-((k - 1) / .03) ** 2)
         if H:                                                                                   # kilif: dikisler, kenarda gerginlik kivrimlari
-            q = (P.x, P.y, P.z); ed = smooth(k, .55, .98); h += .0026 * ed * rdg((math.sin(math.radians(a)) * .5, math.cos(math.radians(a)) * .5, k * .06), 15, 5) + .0012 * rdg(q, 19, 8) + .0006 * rdg(q, 45, 1)
+            q = (P.x, P.y, P.z); ed = smooth(k, .55, .98); h += .0014 * ed * rdg((math.sin(math.radians(a)) * .5, math.cos(math.radians(a)) * .5, k * .06), 15, 5) + .0012 * rdg(q, 19, 8) + .0006 * rdg(q, 45, 1)
             sm_ = math.exp(-((abs(P.x) - .046) / .0013) ** 2) * (k > .12); h += -.0012 * sm_ + .0007 * math.exp(-((abs(P.x) - .046) / .005) ** 2) - .0010 * math.exp(-((k - .945) / .006) ** 2)
         return P + n * h
     g.grid("Helmet", shell, (15, 32), (200, 420), "helmet", "head", center=C)
@@ -572,7 +574,7 @@ def head_gear(g, rig, L, TB, b, body):
         if s > 0: q, n = P[3], N[3]; g.pad("Chin", flat(q + n * .002, n, 62), (.018, .026, .006), "polymer", "head", r=.0025, lo=(0, 0), st=False, wr=0, step=.0016, disp=lambda x, z: -.001 * (abs(z) < .0015))
     def cupM(x, z):
         c = V_((0, ch.y + .045, ch.z)); a = math.radians(x / .046 * 57.3); e = z / .046; d = V_((math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e))); h, n, _, _ = TB.ray_cast(c + d * .15, -d, .15); return (h if h else c + d * .045) + d * .0012, d
-    g.pad("Chin", cupM, (.052, .026, .0055), "rubber", "head", r=.0035, lo=(4, 1), st=False, wr=0, step=.0018, disp=lambda x, z: -.0012 * (abs((x / .009) % 1 - .5) > .38))
+    g.pad("Chin", cupM, (.038, .017, .0042), "rubber", "head", r=.0035, lo=(4, 1), st=False, wr=0, step=.0018, disp=lambda x, z: -.0012 * (abs((x / .009) % 1 - .5) > .38))
 
 
 # ================================================================ 3) yuzeyler: gercek kumas/deri taramalari (Poly Haven, CC0) + kivrima, kenara ve kullanima bagli yipranma
@@ -588,7 +590,7 @@ def surface(U, mt, kind, L, tex, seed=11):
         if kind not in ("skin", "eye"): nt.nodes.remove(n)
     U.nt = nt; N_ = nt.nodes.new; noise, sm, mix, mul, V, mx, mn, ab, fr, sat, ball, total, st, m = U.noise, U.sm, U.mix, U.mul, U.V, U.mx, U.mn, U.ab, U.fr, U.sat, U.ball, U.total, U.st, U.m
     dif = None
-    if kind in ("skin", "eye"): dif = next(n.image for n in nt.nodes if n.type == "TEX_IMAGE" and n.image and ("diff" in n.image.name.lower() or "eye" in n.image.name.lower()))
+    if kind in ("skin", "eye"): dif = U.base_source(mt)[1]
     P = N_("ShaderNodeTexCoord").outputs["Object"]; G = N_("ShaderNodeNewGeometry"); x, y, z = U.sep(P); nx, ny, nz_ = U.sep(G.outputs["Normal"]); pt = V(G.outputs["Pointiness"]); at = lambda n: U.attr(n, True)
     low, mid, hi = noise(P, 3.2, 5, seed=seed), noise(P, 14, 5, seed=seed + 1), noise(P, 75, 4, seed=seed + 2)
     an = N_("ShaderNodeAmbientOcclusion"); an.samples = 16; an.inputs["Distance"].default_value = .10; ao = V(an.outputs["AO"]); cav = sm(ao, .72, .20); tint, web, stc = at("a_tint"), at("a_web"), at("a_st")
@@ -607,10 +609,10 @@ def surface(U, mt, kind, L, tex, seed=11):
     dust = sat(ground * .85 + knee * .45 + elbow * .35 + seat * .28 + sm(nz_, .60, .98) * .14) * (mid * .8 + .35); dustc = (.235, .190, .130)
 
     if kind in ("camo", "helmet"):
-        q = U.vm("ADD", st(P, .80, .80, 1.25), U.vm("SCALE", U.nvec(P, 26), scale=.016)); n = lambda f, s, d=3, r=.5, v=q: noise(v, f, d, r, seed + s)
+        ks = 1.5 if kind == "helmet" else 1.; q = U.vm("ADD", st(P, .80 * ks, .80 * ks, 1.25 * ks), U.vm("SCALE", U.nvec(P, 26), scale=.016)); n = lambda f, s, d=3, r=.5, v=q: noise(v, f, d, r, seed + s)
         c = mix((.250, .205, .138), (.150, .142, .085), sm(n(4.2, 1), .36, .64)); c = mix(c, (.092, .100, .058), sm(n(7.5, 2), .575, .595)); c = mix(c, (.132, .092, .058), sm(n(8.6, 3), .612, .630))
         c = mix(c, (.052, .040, .027), sm(noise(st(q, .7, .7, 1.7), 14, 4, .55, seed + 4, .8), .705, .718)); c = mix(c, (.330, .285, .205), sm(noise(st(q, .75, .75, 1.6), 17, 3, .5, seed + 5, .5), .728, .742))
-        d, rg = scan("rough_linen", .42); col = mul(mul(c, 1 + d * .075), .90 + low * .20); H = H + d * .00016; rough = .90 + rg * .02 - ridge * .05
+        d, rg = scan("rough_linen", .42); col = mul(mul(c, 1 + d * .075), .76 + low * .18); H = H + d * .00016; rough = .90 + rg * .02 - ridge * .05
         rip = total([sm(ab(fr(a_ / .0085) - .5) * 2, .84, .93) * sm(ab(n_), .85, .65) for a_, n_ in ((x, nx), (y, ny), (z, nz_))]); H = H + rip * .00016; col = mul(col, 1 + rip * .045)
         w5 = U.vm("ADD", P, U.vm("SCALE", U.nvec(P, 30), scale=.006)); fine = m("POWER", sat(1 - ab(noise(w5, 62, 2, .5, seed + 9) - .5) * 5), 2); H = H + fine * .00045 * sm(low * .5 + mid * .5, .40, .62)
         col = mix(col, mul(U.hsv(col, .78, 1.0), 1.32), ridge * .42 + sm(mid * low, .30, .5) * .16); col = mul(col, 1 - crease * .30)                             # sirtlar agarir, cukurlar koyu
@@ -623,17 +625,17 @@ def surface(U, mt, kind, L, tex, seed=11):
         dz = sat(dust * .85)
     elif kind == "scarf":
         d, rg = scan("hessian_380", .30); chk = sm(ab(fr((x + y * .4 + (low - .5) * .03) / .030) - .5), .36, .42) * .5 + sm(ab(fr((z * 1.1 + y * .5 + (mid - .5) * .02) / .030) - .5), .36, .42) * .5
-        col = mul(mix((.265, .215, .140), (.120, .105, .070), chk * .75), 1 + d * .09); H = H + d * .00035 + (noise(P, 60, 3, seed=2) - .5) * .0010; col = mix(mul(col, 1 - crease * .4), (.33, .28, .20), ridge * .35); col = mul(col, .80 + mid * .35); rough = .95 + rg * .01; dz = sat(dust * .5)
+        col = mul(mix((.265, .215, .140), (.120, .105, .070), chk * .75), 1 + d * .09); H = H + d * .00016 + (noise(P, 60, 3, seed=2) - .5) * .0010; col = mix(mul(col, 1 - crease * .4), (.33, .28, .20), ridge * .35); col = mul(col, .80 + mid * .35); rough = .95 + rg * .01; dz = sat(dust * .5)
     elif FAM.get(kind) in ("nylon", "patch"):
-        d, rg = scan("hessian_380", .20 if "web" not in kind else .13, .02); base = {"nylon_g": (.092, .094, .064), "webbing_g": (.105, .105, .072), "nylon_c": (.215, .162, .100), "webbing_c": (.235, .180, .115), "webbing_d": (.060, .058, .050), "velcro": (.074, .076, .054), "liner": (.030, .030, .028), "patch_acc": (.045, .150, .050), "patch_unit": (.190, .155, .105), "lace": (.150, .115, .075)}[kind]
-        col = mul(base, .82 + tint * .34); col = mul(col, 1 + d * .085); H = H + d * .00022; rough = .86 + rg * .03
-        if kind in ("nylon_g", "nylon_c"): col = mix(col, mul(U.hsv(col, .85), 1.22), web * .75); rough = rough - web * .10; H = H + web * m("SINE", z * 2600) * .00012
+        d, rg = scan("rough_linen", .30 if "web" not in kind else .20, .02); base = {"nylon_g": (.092, .094, .064), "webbing_g": (.105, .105, .072), "nylon_c": (.215, .162, .100), "webbing_c": (.235, .180, .115), "webbing_d": (.060, .058, .050), "velcro": (.074, .076, .054), "liner": (.030, .030, .028), "patch_acc": (.050, .130, .052), "patch_unit": (.190, .155, .105), "lace": (.150, .115, .075)}[kind]
+        col = mul(base, .82 + tint * .34); col = mul(col, 1 + d * .045); H = H + d * .00007; rough = .86 + rg * .03
+        if kind in ("nylon_g", "nylon_c"): col = mix(col, mul(U.hsv(col, .85), 1.22), web * .55); col = mul(col, 1 - (1 - web) * sm(cav, .15, .6) * .25); rough = rough - web * .10; H = H + web * m("SINE", z * 2600) * .00012
         if "webbing" in kind: H = H + m("SINE", (x + y + z) * 2300) * .00012; rough = rough - .10
         if kind == "velcro": H = H + (noise(P, 700, 2, seed=5) - .5) * .0009; rough = low * 0 + .97; col = mul(col, .8 + hi * .4)
         if kind == "patch_unit": ch = sm(ab(fr((z - ab(ab(x) - .036) * .8) / .012) - .5), .20, .15); col = mix(col, (.055, .052, .040), ch * .85); H = H + ch * .0004
         if kind == "patch_acc": col = mul(col, .85 + (noise(st(P, 1, 1, 6), 60, 2, seed=1)) * .3); H = H + m("SINE", z * 2800) * .00015
-        nb = bevel(.0022); edge = sat(sm(U.dot(nb, G.outputs["True Normal"]), .97, .72) * .6 + sm(pt, .535, .62)); wear = edge * sm(mid, .34, .62); fade = sm(low * .55 + mid * .45, .44, .64)
-        col = mix(col, mul(U.hsv(col, .62), 1.75), sat(wear * .60 + stc * .30)); col = mix(col, mul(U.hsv(col, .75), 1.22), fade * .55); col = mul(col, 1 - sm(noise(P, 9, 5, .6, seed + 5), .58, .74) * .32); dz = sat(dust * .75 + sm(noise(st(P, 1, 1, .5), 22, 4, seed=seed + 6), .60, .80) * .30 + cav * .14)
+        nb = bevel(.0022); edge = sat(sm(U.dot(nb, G.outputs["True Normal"]), .97, .72) * .6 + sm(pt, .535, .62)); wear = edge * sm(mid, .42, .66); fade = sm(low * .55 + mid * .45, .44, .64)
+        col = mix(col, mul(U.hsv(col, .62), 1.75), sat(wear * .60 + stc * .30)); col = mix(col, mul(U.hsv(col, .75), 1.22), fade * .55); col = mul(col, 1 - sm(noise(P, 9, 5, .6, seed + 5), .58, .74) * .32); dz = sat(dust * .75 + sm(noise(st(P, 1, 1, .5), 22, 4, seed=seed + 6), .60, .80) * .16 + cav * .14)
     elif kind in ("polymer", "fde", "kneecap", "earcup", "rubber", "metal", "lens"):
         base = {"polymer": (.036, .036, .034), "fde": (.190, .148, .095), "kneecap": (.165, .126, .078), "earcup": (.070, .074, .050), "rubber": (.026, .026, .025), "metal": (.11, .10, .085), "lens": (.012, .016, .020)}[kind]
         nb = bevel(.0016); edge = sm(U.dot(nb, G.outputs["True Normal"]), .985, .82); scr = sm(noise(st(P, 1, 1, .06), 160, 2, seed=2), .72, .78) + sm(noise(st(P, .07, 1, 1), 180, 2, seed=3), .74, .80); wear = sat(edge * sm(mid, .30, .60) * .9 + scr * sm(low * .5 + mid * .5, .45, .62) * (.9 if kind == "kneecap" else .5))
@@ -646,16 +648,16 @@ def surface(U, mt, kind, L, tex, seed=11):
         col = mix(col, (.062, .056, .046), sat(palm + kn * .85)); col = mul(col, 1 + d * .16); H = H + d * .00040 + (noise(st(P, 1, 1, 1), 85, 4, .6, seed=3) - .5) * .0016 + kn * .0008; rough = .72 + rg * .05 - palm * .12; col = mul(mix(col, mul(col, 1.7), ridge * .35), 1 - crease * .40); dz = sat(dust * .4 + sm(mid, .52, .78) * .38)
     elif kind == "boots":
         d, rg = scan("brown_leather", .24); d2, _ = scan("rough_linen", .30); toe = total([ball(P, L["ball_" + s] + Vector((0, -.03, .03)), .075, warp=(mid - .5) * .5, soft=.6) for s in "lr"]); sole = sm(z, .030, .025); up = sm(z, .10, .108)
-        col = mul(mix((.205, .150, .092), (.180, .140, .092), up), 1 + d * .15 * (1 - up) + d2 * .08 * up); fx = m("SINE", y * 430 + (mid - .5) * 6) * total([ball(P, L["ball_" + s] + Vector((0, .035, .055)), .050, (.6, 1, 1), None, .8) for s in "lr"]); H = H + d * .00035 * (1 - up) + d2 * .00022 * up + fx * .0010 - sm(ab(z - .104), .0016, .0004) * .0007
+        col = mul(mix((.205, .150, .092), (.180, .140, .092), up), 1 + d * .15 * (1 - up) + d2 * .08 * up); fx = m("SINE", y * 430 + (mid - .5) * 6) * total([ball(P, L["ball_" + s] + Vector((0, .035, .055)), .050, (.6, 1, 1), None, .8) for s in "lr"]); H = H + d * .00035 * (1 - up) + d2 * .00022 * up + fx * .0010 - sm(ab(z - .104), .0016, .0004) * .0007 - sm(ab(ball(P, L['ball_l'] + Vector((0, -.045, .02)), .075, soft=.9) + ball(P, L['ball_r'] + Vector((0, -.045, .02)), .075, soft=.9) - .30), .045, .012) * .0008 * sm(z, .034, .042)
         col = mix(col, (.34, .285, .20), sat(toe * sm(hi * .5 + mid * .5, .42, .62) * .65 + ridge * .30)); col = mul(col, 1 - crease * .35); col = mix(col, (.075, .062, .046), sole); H = H + sm(ab(fr(y / .015) - .5), .22, .12) * sole * .0018; rough = .80 + rg * .05 - toe * .06; dz = sat(ground * (mid * .9 + .30) * .85)
     elif kind == "skin":
         img = U.image(dif); li = U.lum(img); col = U.hsv(img, 1.02, .66); mt_ = L["mouth"]; nose = ball(P, mt_ + Vector((0, -.012, .042)), .030, warp=(mid - .5) * .2, soft=.9); chk_ = total([ball(P, mt_ + Vector((s * .047, .030, .038)), .036, warp=(mid - .5) * .4, soft=.95) for s in (1, -1)]); ears = total([ball(P, Vector((s * .082, L["eyes"].y + .10, L["eyes"].z - .02)), .038, soft=.7) for s in (1, -1)])
-        eyes = total([ball(P, L["eye_" + s] + Vector((0, -.006, -.004)), .025, (.80, .8, 1.1), (mid - .5) * .3, .9) for s in "lr"]); col = U.shade(col, (1.06, .74, .66), sat(nose * .55 + chk_ * .50 + ears * .6)); col = U.shade(col, (.70, .60, .60), eyes * .55); fore = sm(z, L["eyes"].z + .012, L["eyes"].z + .045); col = U.shade(col, (1.05, .98, .84), fore * .35)
+        eyes = total([ball(P, L["eye_" + s] + Vector((0, -.006, -.004)), .025, (.80, .8, 1.1), (mid - .5) * .3, .9) for s in "lr"]); col = U.shade(col, (1.06, .74, .66), sat(nose * .20 + chk_ * .34 + ears * .35)); col = U.shade(col, (.70, .60, .60), eyes * .55); fore = sm(z, L["eyes"].z + .012, L["eyes"].z + .045); col = U.shade(col, (1.05, .98, .84), fore * .35)
         mot = noise(P, 34, 5, .62, seed + 3); col = U.shade(col, (.86, .72, .68), sm(mot, .44, .72) * .45); col = U.shade(col, (.62, .46, .36), sm(U.voro(P, 210), .16, .06) * sm(noise(P, 40, 2, seed=9), .60, .72) * .55)                       # leke, cil
         bmask = ball(P, mt_ + Vector((0, .034, -.022)), .080, (.98, .72, 1.02), (mid - .5) * .35, .55) * sm(ball(P, mt_ + Vector((0, -.004, .001)), .021, (.72, .5, 2.2), None, .5), .75, .2); hair = sm(noise(st(P, 1, 1, .45), 900, 2, .6, seed=4), .44, .70)
-        col = U.shade(col, (.66, .66, .70), bmask * .62); col = mix(col, (.055, .042, .034), bmask * hair * .62); br = []
-        for s, e in ((1, L["eye_l"]), (-1, L["eye_r"])): d_ = U.sep(U.vm("SUBTRACT", P, e + Vector((s * .004, 0, .0225)))); arc = d_[2] + d_[0] * d_[0] * 8.0 - ab(d_[0]) * .02; br.append(sm(ab(arc + (hi - .5) * .003), .0058, .0012) * sm(ab(d_[0]), .025, .015) * sm(d_[1], .03, .015))
-        strands = sm(noise(st(P, .55, 1, 1.0), 520, 2, seed=8), .30, .58); brow = mx(*br); col = U.shade(col, (.72, .66, .62), brow * .6); col = mix(col, (.050, .035, .025), brow * strands * .80)
+        col = U.shade(col, (.66, .66, .70), bmask * .80); col = mix(col, (.055, .042, .034), bmask * hair * .80); br = []
+        for s, e in ((1, L["eye_l"]), (-1, L["eye_r"])): d_ = U.sep(U.vm("SUBTRACT", P, e + Vector((s * .004, 0, .0190)))); arc = d_[2] + d_[0] * d_[0] * 8.0 - ab(d_[0]) * .02; br.append(sm(ab(arc + (hi - .5) * .003), .0058, .0012) * sm(ab(d_[0]), .025, .015) * sm(d_[1], .03, .015))
+        strands = sm(noise(st(P, .55, 1, 1.0), 520, 2, seed=8), .30, .58); brow = mx(*br); col = U.shade(col, (.72, .66, .62), brow * .6); col = mix(col, (.050, .035, .025), brow * (.35 + strands * .50))
         hl = sm(z + (mid - .5) * .02, L["eyes"].z - .012, L["eyes"].z + .020) * sm(y, L["skull"].y - .050, L["skull"].y - .032); col = mix(col, (.050, .037, .028), hl * (.55 + strands * .35))
         dirt = sm(noise(P, 15, 5, .62, seed + 4), .52, .76); col = U.shade(col, (.60, .52, .44), dirt * .42); lips = ball(P, mt_ + Vector((0, -.006, 0)), .024, (.95, .5, 2.6), (hi - .5) * .2, .5); col = U.shade(col, (.92, .66, .64), lips * .6)
         H = H - sm(U.voro(P, 700), .22, .05) * .00016 + (noise(P, 330, 3, seed=5) - .5) * .00030 + (noise(st(P, 1, 1, 2.2), 95, 4, .6, seed) - .5) * .0006 + bmask * hair * .00018 + brow * strands * .0006; oil = sat(nose * .7 + fore * .55 + chk_ * .25); rough = .54 - oil * .15 * (.5 + mid) + dirt * .16 + bmask * .06 - lips * .12 + eyes * .02; skin = 1 - hl * .7; dz = low * 0; crease = crease * .4; col = mul(col, 1 - cav * .10)
@@ -672,6 +674,7 @@ def surface(U, mt, kind, L, tex, seed=11):
 # ================================================================ 4) birlestirme, bake, FBX
 def mesh_ob(name, v, f, kind, mats, attrs=None):
     me = bpy.data.meshes.new(name); me.from_pydata(v, [], f); me.materials.append(mats[kind]); ob = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(ob); me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
+    if attrs and kind in ("polymer", "metal", "lens"): me.set_sharp_from_angle(angle=.55)
     for k, a in (attrs or {}).items(): me.attributes.new(k, "FLOAT", "POINT").data.foreach_set("value", a)
     return ob
 
@@ -696,7 +699,18 @@ def build(out, res, preview=False):
             if md.type == "DECIMATE": md.show_viewport = False
     bd, ey, sh = (X["baked_copy"](c, coll, dg) for c in (body, eye, shoe))
     for c in kids: bpy.data.objects.remove(c, do_unlink=True)
+    bpy.context.view_layer.update()
     vg = [g.name for g in sim.vertex_groups]
+    # benzetimde duz kalan iki yer: yelek-kemer arasi sarkan gomlek ve kasiktan yayilan cekme kivrimlari
+    nr_ = [v.normal.copy() for v in sim.data.vertices]; zp = L["pelvis"].z; cr = Vector((0, L["pelvis"].y, zp - .115))
+    for v, n in zip(sim.data.vertices, nr_):
+        p = v.co; aw = sum(q.weight for q in v.groups if vg[q.group].startswith(("upperarm", "lowerarm", "hand")))
+        if p.z < .62: v.co += Vector((n.x, n.y, 0)) * (.013 * smooth(p.z, .148, .185) * (1 - smooth(p.z, .27, .42)) + .006 * smooth(p.z, .20, .30))    # paca bot agzina dokulur
+        if aw > .3 or p.z < zp - .34: continue
+        wst = smooth(p.z, zp + .045, zp + .075) * (1 - smooth(p.z, zp + .15, zp + .22)); an_ = math.atan2(p.x, -p.y); q = (math.cos(an_) * .16, math.sin(an_) * .16, p.z * 1.9 + .035 * math.sin(an_ * 2.3 + 1)); h = wst * (.007 + .017 * rdg(q, 9.5, 3.3) + .006 * rdg(q, 19, 1.7))
+        d = p - cr; rr_ = d.length; k = smooth(rr_, .015, .06) * (1 - smooth(rr_, .15, .30)) * (1 - smooth(p.z, zp - .02, zp + .02)); th = math.atan2(d.z, abs(d.x) + .02); h += k * .0085 * (rdg((th * .30, rr_ * .30, (1 if p.x > 0 else 3) + (p.y > cr.y)), 11, 2.2) - .15)
+        v.co += n * h
+    sim.data.update()
     # dikis cizgisi uzakligi: MPFB kalibinin UV ada sinirlari = gercek yan / ic / kol dikisleri
     bm = bmesh.new(); bm.from_mesh(sim.data); uv = bm.loops.layers.uv.active; seams = [e for e in bm.edges if len(e.link_loops) == 2 and (e.link_loops[0][uv].uv - e.link_loops[1].link_loop_next[uv].uv).length > 1e-4]; pts = [e.verts[0].co.lerp(e.verts[1].co, k / 3) for e in seams for k in range(3)] + [e.verts[0].co.copy() for e in bm.edges if e.is_boundary]; bm.free(); kd = KDTree(max(1, len(pts)))
     for i, p in enumerate(pts): kd.insert(p, i)
@@ -716,8 +730,8 @@ def build(out, res, preview=False):
     HIM = {k: bpy.data.materials.new("hi_" + k) for k in FAM if k not in ("skin", "eye")}; skin_i = next(i for i, mt in enumerate(bd.data.materials) if mt and "Gloves" not in mt.name); HIM["skin"] = bd.data.materials[skin_i].copy(); HIM["eye"] = ey.data.materials[0].copy()
     # ---- organik parcalar: yuksek
     def hi_copy(o, lv, mats):
-        q = o.copy(); q.data = o.data.copy(); coll.objects.link(q); q.data.materials.clear()
-        for k in mats: q.data.materials.append(HIM[k])
+        q = o.copy(); q.data = o.data.copy(); coll.objects.link(q); 
+        for i, k in enumerate(mats): q.data.materials[i] = HIM[k]
         if lv: U.apply(q, "SUBSURF", levels=lv)
         q.data.polygons.foreach_set("use_smooth", [True] * len(q.data.polygons)); q.data.attributes.new("a_tint", "FLOAT", "POINT").data.foreach_set("value", [.5] * len(q.data.vertices)); return q
     bk = ["skin" if i == skin_i else "glove" for i in range(len(bd.data.materials))]; gl = {i for p in bd.data.polygons if bk[p.material_index] == "glove" for i in p.vertices}; nr = [v.normal.copy() for v in bd.data.vertices]
@@ -728,8 +742,7 @@ def build(out, res, preview=False):
     for part, L_ in g.hi.items(): HI[part] = [join([mesh_ob("h", v, f, k, HIM, {"a_web": A, "a_st": S_, "a_tint": [t] * len(v)}) for v, f, A, S_, k, t in L_], "HI_" + part)]
     # ---- dusuk
     def setm(o, ks_):
-        o.data.materials.clear()
-        for k in ks_: o.data.materials.append(LOM[k])
+        for i, k in enumerate(ks_): o.data.materials[i] = LOM[k]
     setm(bd, bk); setm(ey, ["eye"]); setm(sh, ["boots"] * len(sh.data.materials)); setm(sim, ["camo"] * max(1, len(sim.data.materials)))
     pr = [min(1., (.9 if v.co.y < L["skull"].y and L["mouth"].z - .05 < v.co.z < L["eyes"].z + .05 else .25) if v.co.z > L["neck_01"].z else .28) for v in bd.data.vertices]
     pf = [v for v in bd.data.vertices if v.co.z > L["eyes"].z + .075 or (v.co.z < L["neck_01"].z and abs(v.co.x) < .3)]; dead = {v.index for v in pf}     # kask / atki altinda gorunmeyen deri
