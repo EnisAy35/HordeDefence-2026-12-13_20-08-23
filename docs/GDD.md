@@ -145,6 +145,7 @@ Sonra eklenecek: çömel/yat emri, birden fazla tim, doğrudan kontrol (C seçen
   - Boş şarjör/kutu fizikle yere düşer (görüş ışınını kesmez, 25 s sonra silinir).
 - **Panel:** kartta "M4A1 27/30" (çeyreğin altında kırmızı), değiştirirken yüzde ve "Şarjör/Kutu değiştiriyor".
 - **Ekler (altyapı hazır, oyunda seçim sonra):** her silahta yuvalar: Nişangah, Namlu ucu, Alt ray, Yan ray, Şarjör. Varsayılanlar ayrı parça (M4A1: kırmızı nokta, birdcage, dikey tutamak, PEQ; UMP45: kırmızı nokta, namlu ucu, dikey tutamak, fener; M249: namlu ucu, kapak rayında nişangah yuvası). `AttachmentData` (menzil/hasar/isabet/tepme/değiştirme süresi çarpanı, şarjör eki) `WeaponInstance.Equip` ile takılır; değerler `UnitCombat`a yeniden uygulanır.
+- **Model ve hareketli parçalar:** silahlar tek doku atlasıyla (renk, normal, maske) çizilir; vida, dikiş, yazı ve aşınma dokudadır. Her atışta sürgü gidip gelir, tetik çekilir, M4'ün toz kapağı açılır, M249'un şeridi ilerler; şarjör bitince sürgü geride kalır (`Combat/WeaponMotion`).
 - Kod: `Combat/WeaponData` (ScriptableObject, `Assets/Data/Weapons/WD_*`), `Combat/AttachmentData`, `Combat/WeaponInstance`, `Units/WeaponHolder.Reload.cs`; noktalar `Assets/Art/Weapons/WeaponPoints.json` (Blender yazar).
 
 ### 4.7 Dalgalar, Kapı ve Üs Savunması (uygulandı)
@@ -457,3 +458,4 @@ Oynanış etkilenmez: collider, NavMesh ve siper noktaları eski kutulardadır; 
 | 2026-12-25 | Beton duvarın yerine iki katlı, koyu gri demir duvar + iki gözetleme kulesi; kapı yukarı açılır. Kuleye yalnız arkadaki merdivenden **tırmanılır** (kodla kurulan hareket: el ve ayaklar basamaklara oturur, silah sırtta); duvardan kuleye geçiş yok |
 | 2026-12-25 | Sokaktaki her bina yükseltilebilir: Baraka, Sivil Merkezi, Teknoloji Merkezi. Parçalar binaya otomatik uyar; maliyet ve seviye sonra kararlaştırılacak |
 | 2026-12-26 | Üs alanı oyuncu tarafından inşa edilir: Kışla (asker) ve Garaj (devriye aracı), ızgaraya yerleştirme, sağ altta panel. Binanın her yerine tıklanır, seçili bina açık mavi parlar. Araç arkadaki hedefe geri geri gider |
+| 2026-12-27 | Yeni silah modelleri ve atışta oynayan parçalar. Gözetleme kuleleri 5,2 m'den 6,4 m'ye uzatıldı: kuledeki asker duvardakiyle üst üste binmesin. Sırada: devriye aracı Humvee görünümünde olacak, tarette ateş eden bir asker duracak |

@@ -26,6 +26,7 @@ MonoBehaviour:
   - {fileID: 1498275697821228391, guid: a087e68273085d846bec5b9e1b90d225, type: 3}
   - {fileID: 3392714689886742358, guid: f7dbffb5f137f6046aafbee39f662153, type: 3}
   - {fileID: 8046089447457338934, guid: 626664ab51d295d46a66982ea6b11f9a, type: 3}
+  - {fileID: 517856163814393354, guid: 6a4fb698b944df14792119f8d1da9d06, type: 3}
   windowRoom: {fileID: 2100000, guid: 1369958b7ea907b469f38f3d2e7dbfc3, type: 2}
   windowShare: 0.7
   maxWindows: 9

@@ -15,13 +15,14 @@ public static class BuildingUpgrades
         EnvMat("PaintPale", "M_Steel", new Color(.52f, .52f, .48f), .35f, .1f); EnvMat("ClothBlue", "M_Awning", new Color(.20f, .26f, .33f), .1f, 0); EnvMat("ClothCream", "M_Awning", new Color(.60f, .54f, .42f), .1f, 0); EnvMat("DishTrim", "M_WallTrim", null, 0, 0);
         var fol = Shader("M_Foliage", "Universal Render Pipeline/Lit"); fol.SetColor("_BaseColor", new Color(.16f, .26f, .08f)); fol.SetFloat("_Smoothness", .2f);
         var room = Room("M_RoomWarm", new Color(1f, .56f, .24f) * .62f); var cool = Room("M_RoomCool", new Color(.25f, .75f, 1f) * .55f);
-        var people = Shader("M_WindowPerson", "HordeDefence/WindowPerson"); people.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture>(Tex + "T_UpPeople_Albedo.png"));
-        var body = Shader("M_RoofPerson", "Universal Render Pipeline/Lit"); body.SetTexture("_BaseMap", people.GetTexture("_BaseMap")); body.SetFloat("_Smoothness", .2f);
+        var people = Shader("M_WindowPerson", "HordeDefence/WindowPerson"); people.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture>(Tex + "T_UpPeople_Albedo.png")); var pn = AssetDatabase.LoadAssetAtPath<Texture>(Tex + "T_UpPeople_Normal.png"); var pm = AssetDatabase.LoadAssetAtPath<Texture>(Tex + "T_UpPeople_Mask.png"); people.SetTexture("_BumpMap", pn); people.SetTexture("_MaskMap", pm);
+        var body = Shader("M_RoofPerson", "Universal Render Pipeline/Lit"); body.SetTexture("_BaseMap", people.GetTexture("_BaseMap")); body.SetFloat("_Smoothness", 1f);
+        body.SetTexture("_BumpMap", pn); body.SetTexture("_MetallicGlossMap", pm); body.SetTexture("_OcclusionMap", pm); body.EnableKeyword("_NORMALMAP"); body.EnableKeyword("_METALLICSPECGLOSSMAP"); body.EnableKeyword("_OCCLUSIONMAP");
         GameObject Win(string n) => Prefab(n, n, people);
 
         Def(BuildingType.Barracks, "Baraka", "20 asker daha yerleştirilebilir.", new Color(.45f, .62f, .28f), 20, 0, false, Banner("Barracks"), new[] { Win("SM_Win_Soldier_A"), Win("SM_Win_Soldier_B") }, room,
             R(Post(), 2.8f, 2.2f), R(P("SM_Up_AmmoCrates"), 1.5f, 1.1f, 2), R(P("SM_Up_Antennas"), 1.6f, 1.4f, 1, false), R(Flood(), 1f, .9f, 2));
-        Def(BuildingType.Civilian, "Sivil Merkezi", "Kurtarılan 30 sivil burada barınır.", new Color(.93f, .72f, .36f), 0, 30, false, Banner("Civilian"), new[] { Win("SM_Win_Civ_A"), Win("SM_Win_Civ_B"), Win("SM_Win_Civ_C") }, room,
+        Def(BuildingType.Civilian, "Sivil Merkezi", "Kurtarılan 30 sivil burada barınır.", new Color(.93f, .72f, .36f), 0, 30, false, Banner("Civilian"), new[] { Win("SM_Win_Civ_A"), Win("SM_Win_Civ_B"), Win("SM_Win_Civ_C"), Win("SM_Win_Civ_D") }, room,
             R(CivRoof(), 3.7f, 2.7f), R(Chimney(), 1.1f, 1.1f, 1, false), R(P("SM_Up_Laundry"), 3.2f, .8f), R(P("SM_Up_Planters"), 2.1f, 1.1f, 2));
         Def(BuildingType.Technology, "Teknoloji Merkezi", "Teknoloji araştırmalarını açar.", new Color(.25f, .72f, .78f), 0, 0, true, Banner("Tech"), new GameObject[0], cool,
             R(Radar(), 2.4f, 2.4f, 1, true, .6f), R(P("SM_Up_TechRack"), 2.4f, 1.4f), R(P("SM_Up_SatDish"), 1.4f, 1.4f, 2), R(P("SM_Up_Antennas"), 1.6f, 1.4f, 1, false));
@@ -81,8 +82,8 @@ public static class BuildingUpgrades
     });
     static GameObject CivRoof() => Compose("Up_Civilian_Roof", r =>
     {
-        Add(r, P("SM_Up_CivRoof"), Vector3.zero); string[] who = { "SM_Roof_Civ_Sit_A", "SM_Roof_Civ_Sit_B" };
-        for (int i = 0; i < Seats.Length; i++) Add(r, Prefab(who[i % 2], who[i % 2], Body), new Vector3(Seats[i].x, 0, Seats[i].y), Seats[i].z);
+        Add(r, P("SM_Up_CivRoof"), Vector3.zero); string[] who = { "SM_Roof_Civ_Sit_A", "SM_Roof_Civ_Sit_B", "SM_Roof_Civ_Sit_C" };
+        for (int i = 0; i < Seats.Length; i++) Add(r, Prefab(who[i % who.Length], who[i % who.Length], Body), new Vector3(Seats[i].x, 0, Seats[i].y), Seats[i].z);
         Add(r, Prefab("SM_Roof_Civ_Stand", "SM_Roof_Civ_Stand", Body), CivStand, 20);
         var l = new GameObject("Lantern").AddComponent<Light>(); l.transform.SetParent(r, false); l.transform.localPosition = Lantern; l.type = LightType.Point; l.color = new Color(1f, .66f, .34f); l.intensity = 1.3f; l.range = 6; l.shadows = LightShadows.None;
     });
