@@ -20,6 +20,7 @@ import hd_env as E
 A = sys.argv[sys.argv.index("--") + 1:]
 OUT = os.path.abspath(A[0]); ONLY = A[A.index("--only") + 1].split(",") if "--only" in A else None
 ATLAS, PAD, ROOF, WIN = 2048, 8, 5950, 3950
+if "--fast" in sys.argv: ATLAS = 1024                         # deneme: kucuk atlas, az ornek
 CHARS = os.path.join(E.ROOT, "ArtSource", "Blender", "Characters")
 OPTEX = os.path.join(E.ROOT, "Assets", "Art", "Characters", "Operators", "Textures", "T_Operator_%s_%s.png")
 V = Vector
@@ -370,9 +371,9 @@ def snap(o, lines, dist):
         best = min(((a + (b - a) * max(0, min(1, (v.co - a).dot(b - a) / max((b - a).length_squared, 1e-12))) for q in lines for a, b in zip(map(V, q), map(V, np.roll(q, -1, 0))))), key=lambda x: (x - v.co).length)
         if (best - v.co).length < dist: v.co = best
     bm.to_mesh(o.data); bm.free()
-def piping(name, q, mat, rad=.009, n=20):
+def piping(name, q, mat, rad=.009, n=20, sides=4, soft=1):
     """Kenar biyesi: halka boyunca ince boru."""
-    q = even(q, n, 1); c = q.mean(0); T = np.roll(q, -1, 0) - np.roll(q, 1, 0); T /= np.linalg.norm(T, axis=1)[:, None]; A = q - c; A -= T * (A * T).sum(1)[:, None]; A /= np.linalg.norm(A, axis=1)[:, None]; Bn = np.cross(T, A); G = np.stack([q + (A * math.cos(b) + Bn * math.sin(b)) * rad for b in (0, math.tau / 4, math.tau / 2, math.tau * .75, math.tau)], 1)
+    q = even(q, n, soft); c = q.mean(0); T = np.roll(q, -1, 0) - np.roll(q, 1, 0); T /= np.linalg.norm(T, axis=1)[:, None]; A = q - c; A -= T * (A * T).sum(1)[:, None]; A /= np.linalg.norm(A, axis=1)[:, None]; Bn = np.cross(T, A); G = np.stack([q + (A * math.cos(b) + Bn * math.sin(b)) * rad for b in np.linspace(0, math.tau, sides + 1)], 1)
     o = grid(name, G, mat, True); C, N = coords(o), normals(o); kd = np.array([q[np.argmin(((q - x) ** 2).sum(1))] for x in C])
     if ((C - kd) * N).sum() < 0: o.data.flip_normals()
     return o
@@ -386,36 +387,127 @@ def lining(name, q, bv, to, mat, n=12):
     return o
 
 
-def strands(h, full, c, HMi, hm3, roof):
-    """Kask gibi duran sac kabugu -> tek kapali kabuk + tepeden yayilan tutam sirtlari + incelen sac cizgisi + kabuktan ayrilan sivri tutamlar."""
-    long_ = "long" in c["hair"][0]; bv = tree(full); sc_ = np.empty(len(full.data.vertices), "f"); full.data.attributes["hairtint"].data.foreach_get("value", sc_); hd = groups(full, ("head",)) > .5; FC = coords(full); bare = FC[(sc_ < .05) & hd]; kd = KDTree(len(bare)); [kd.insert(x, i) for i, x in enumerate(bare)]; kd.balance()
-    apply(h, "SOLIDIFY", thickness=.008, offset=0); apply(h, "REMESH", mode="VOXEL", voxel_size=.0045); apply(h, "SMOOTH", factor=.5, iterations=5); idx, n = islands(h); drop_faces(h, np.bincount(idx, minlength=n)[idx] < 400); smooth(h); crown = np.array(c["eyes_rest"]) + (0, .095, .115); M = np.array(HMi); 
-    def flow(X): q = X @ M[:3, :3].T + M[:3, 3] - crown; a = np.arctan2(q[:, 0], -q[:, 1]); return np.stack([np.cos(a) * .1, np.sin(a) * .1, np.linalg.norm(q, axis=1) * .16], 1)
-    C, N = coords(h), normals(h); F = flow(C); e = np.array([kd.find(x)[2] for x in C]); nz = np.array([mnoise.noise(V(x) * 62) + .5 * mnoise.noise(V(x) * 150) for x in F]); C = C + N * (nz * (.0045 if not long_ else .0055))[:, None]
-    for i in np.where(e < .026)[0]:                               # sac cizgisi tene dogru incelir
-        s_ = bv.find_nearest(V(C[i]))
-        if s_[0] and s_[3] < .035: w = max(.22, e[i] / .026); q = np.array(s_[0]); C[i] = q + (C[i] - q) * w
-    put(h, C); attr(h, "rest", F, "FLOAT_VECTOR"); m = Mat("strand"); n1, n2 = m.noise(75, detail=3), m.noise(210, detail=3); lo_, hi_ = (.70, 1.28) if sum(c["hair"][1]) > .4 else (.45, 1.9); mt = m.finish(m.mul(c["hair"][1], m.mul(m.rng(n1, .32, .68, lo_, hi_), m.rng(n2, .3, .7, .82, 1.18))), .30, m.bump(m.math("ADD", n1, m.math("MULTIPLY", n2, .4)), .006)); setmat(h, mt); h.data.polygons.foreach_set("material_index", [0] * len(h.data.polygons)); h["shell"] = 1
-    fr = np.array([.004 + .013 * max(0, .5 + 1.3 * mnoise.noise(V(x) * 95)) for x in F]); drop_faces(h, np.array([max(e[i] - fr[i] for i in p.vertices) < 0 for p in h.data.polygons]))      # duz kesim yerine kirik sac cizgisi
-    C = coords(h); e = np.array([kd.find(x)[2] for x in C]); sb = tree(h)
-    # sivri tutamlar
-    N = normals(h); rnd = np.random.default_rng(7); cr = np.array(HMi.inverted() @ V(crown)); dn = hm3 @ V((0, 0, -1)); skin_d = np.array([bv.find_nearest(V(x), .3)[3] or 0 for x in C]); outw = ((C - cr) * N).sum(1) > 0; ok = np.where(outw)[0]; pr = np.where(e[ok] < .022, 5., 1.) * np.where(np.linalg.norm(C[ok] - cr, axis=1) < .05, .4, 1.); vs, fs, uv = [], [], []; want = 120 if roof else 90; got = []
-    for i in rnd.choice(ok, 4000, p=pr / pr.sum()):
-        if len(got) >= want: break
-        x, nn = V(C[i]), V(N[i])
-        if any((x - g).length < .013 for g in got): continue
-        t = x - V(cr); t = dn.copy() if t.length > .17 else t.normalized() + dn * .5; t = t - nn * t.dot(nn)
-        if t.length < .15: continue
-        got.append(x); t = (t.normalized() + nn.cross(t).normalized() * rnd.uniform(-.35, .35)).normalized(); sd = nn.cross(t).normalized(); L = rnd.uniform(.045, .085) if long_ else (rnd.uniform(.012, .022) if e[i] < .022 else rnd.uniform(.022, .034)); wd = rnd.uniform(.005, .008); tip = x + t * L + nn * rnd.uniform(.001, .005); z_ = sb.find_nearest(tip, .06) if long_ else (None,)
-        if z_[0]: tip = z_[0] + z_[1] * .003
-        if long_ and kd.find(tip)[2] < .022: got.pop(); continue
-        q = bv.find_nearest(tip, .03)
-        if q[0] and (tip - q[0]).dot(q[1]) < .003: tip = q[0] + q[1] * .003
-        b = len(vs); vs += [x - sd * wd - nn * .003, x + nn * .0035, x + sd * wd - nn * .003, tip]; fs += [(b, b + 1, b + 3), (b + 1, b + 2, b + 3)]; uv += [(-wd, 0), (0, 0), (0, L), (0, 0), (wd, 0), (0, L)]
-    me = bpy.data.meshes.new("locks"); me.from_pydata([tuple(v) for v in vs], [], fs); me.uv_layers.new(name="UVMap").data.foreach_set("uv", np.array(uv, "f").ravel()); k = link("f_locks", me); smooth(k)
-    for q in [0]:
-        if len(fs) and (V(me.polygons[0].normal)).dot(V(vs[1]) - V(cr)) < 0: me.flip_normals()
-    attr(k, "rest", flow(coords(k)), "FLOAT_VECTOR"); setmat(k, mt); k["proj"] = 1; return k
+HLINE = {   # sac cizgisi: |aci| (0 on, 90 kulak, 180 ense) -> goz hizasindan yukseklik (m)
+    "men": ((0, .069), (20, .070), (38, .085), (54, .058), (66, .000), (75, -.008), (82, .038), (100, .043), (114, .010), (126, -.058), (180, -.076)),
+    "pull": ((0, .072), (28, .068), (48, .050), (64, .012), (74, .006), (82, .041), (101, .046), (114, .006), (126, -.055), (180, -.072)),
+    "long": ((0, .070), (28, .066), (48, .048), (64, .014), (74, .008), (82, .041), (103, .044), (113, -.030), (122, -.165), (180, -.175))}
+STYLE = {"short02": "men", "braid01": "bun", "ponytail01": "pony", "long01": "long"}
+def hline(st, a): k = HLINE.get(st, HLINE["pull"] if st in ("bun", "pony") else HLINE["men"]); return np.interp(np.abs(np.degrees(a)), [x for x, _ in k], [y for _, y in k])
+def hjit(a): return .0045 * mnoise.noise(V((math.cos(a) * 3, math.sin(a) * 3, 2.))) + .0042 * mnoise.noise(V((math.cos(a) * 17, math.sin(a) * 17, 5.))) + .0025 * mnoise.noise(V((math.cos(a) * 45, math.sin(a) * 45, 9.)))
+def sstep(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
+
+
+class Head:
+    """Kafa dinlenme uzayinda: icten disa isin (kulak kepcesi takilmaz)."""
+    def __init__(s, full, c, HM):
+        s.HM, s.I = HM, np.array(HM.inverted()); X = coords(full) @ s.I[:3, :3].T + s.I[:3, 3]; s.X, s.eye = X, np.array(c["eyes_rest"]); s.S = V(s.eye + (0, .088, .030)); s.bv = BVHTree.FromPolygons([V(x) for x in X], [p.vertices[:] for p in full.data.polygons])
+    def r(s, o, d): h = s.bv.ray_cast(o, d, .16)[0]; return (h - o).length if h else None
+    def out(s, o): o.data.transform(s.HM); o.data.update(); return o
+def tint(full, H, st, k=1.):
+    """Sac dibi rengi: cizgiye dogru yumusayan gecis; kulak haric."""
+    t = np.zeros(len(H.X))
+    for i in np.where((H.X[:, 2] > H.eye[2] - .10) & (np.linalg.norm(H.X - np.array(H.S), axis=1) < .16))[0]:
+        d = V(H.X[i]) - H.S; q = H.r(H.S, d.normalized())
+        if q is None or d.length > q + .005: continue
+        a = math.atan2(d.x, -d.y); t[i] = np.clip((H.X[i][2] - H.eye[2] - hline("men" if st is None else st, a) + .010) / .018, 0, 1) * k
+    attr(full, "hairtint", t)
+
+
+def skullhair(full, c, H, st, roof):
+    """Kafatasini izleyen sac: kenarda sifira inen kalinlik, ayrik cizgisi, tutam yonunde sirtlar, kirik sac cizgisi + tek tek teller."""
+    long_, men = st == "long", st == "men"; part = {"men": .030, "long": .004, "bun": -.024}.get(st); top, side, back = {"men": (.017, .007, .011), "long": (.014, .010, .015)}.get(st, (.010, .007, .009)); nu, nv = 300, 84; Q = np.zeros((nu, nv, 3)); K = np.zeros((nu, nv)); S = H.S; Tie = np.array(S + V((0, 1, .12)).normalized() * ((H.r(S, V((0, 1, .12)).normalized()) or .1) + .008))
+    for i in range(nu):
+        a = i / nu * math.tau; aa = abs(math.degrees(math.atan2(math.sin(a), math.cos(a)))); h = V((math.sin(a), -math.cos(a), 0)); zl = H.eye[2] + float(hline(st, math.atan2(math.sin(a), math.cos(a)))) + hjit(a) * (1.6 if men and aa < 60 else 1); pts, last = [], .09
+        for th in np.linspace(0, 125, 110):
+            d = h * math.sin(R(th)) + V((0, 0, math.cos(R(th)))); q = H.r(S, d); last = q if q and q < .15 else last; x = S + d * last
+            if long_ and aa > 108 and th > 88: break
+            pts.append((x, d))
+            if x.z < zl and th > 20: break
+        if long_ and aa > 108:
+            z0, rr = pts[-1][0].z, (pts[-1][0] - S).dot(h)
+            for z in np.arange(z0 - .004, zl, -.004): q = H.r(V((S.x, S.y, z)), h); rr = max(rr - .0009, q if q and q < .14 else 0); pts.append((V((S.x, S.y, z)) + h * rr, h))
+        L = np.array([p[:] for p, _ in pts]); D = np.array([d[:] for _, d in pts]); s_ = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(L, axis=0), axis=1))]); w = np.linspace(0, s_[-1], nv)
+        for j in range(nv):
+            x = np.array([np.interp(w[j], s_, L[:, k]) for k in range(3)]); d = np.array([np.interp(w[j], s_, D[:, k]) for k in range(3)]); d /= np.linalg.norm(d); f = s_[-1] - w[j]; e = 1 - math.exp(-f / .013); e = max(e, float(sstep(110, 124, aa)) * .95) if long_ else e
+            wt = float(sstep(.45, .85, d[2])); T = (side + (back - side) * float(sstep(105, 150, aa))) * (1 - wt) + top * wt
+            if st in ("bun", "pony"): g = math.atan2(d[0], d[2]) * .10; al = np.linalg.norm(x - Tie); n1 = mnoise.noise(V((g / .0065, al / .07, 1.))); n2 = mnoise.noise(V((g / .0026, al / .05, 4.)))
+            else:
+                g1, l1 = x[1] + .4 * abs(x[0] - part), x[0]; g2, l2 = a, x[2]; F = lambda k, z_: mnoise.noise(V((g1 / k, l1 / .05, z_))) * wt + mnoise.noise(V((math.cos(g2) * .085 / k, math.sin(g2) * .085 / k, l2 / .06 + z_))) * (1 - wt); n1, n2 = F(.0075, 1.), F(.0028, 4.)
+            sv = .5 + .55 * n1 + .35 * n2; T *= 1 + .30 * n1 + .12 * mnoise.noise(V(x * 22))
+            if part is not None and x[1] < S.y + .035 and d[2] > .3: gr = math.exp(-((x[0] - part) / .0055) ** 2); T *= 1 - .72 * gr; sv -= .42 * gr
+            sv -= .22 * math.exp(-f / .006) if not men else 0; Q[i, j] = x + d * (.0022 + T * e + .0011 * n2 * e); K[i, j] = np.clip(sv, 0, 1)
+    m = Mat("hair_" + st); col = c["hair"][1]; lo_, hi_ = (.62, 1.36) if sum(col) > .4 else (.40, 2.0); mt = m.finish(m.mul(col, m.rng(m.at("streak", False), 0., 1., lo_, hi_)), .34)
+    h = grid("f_hair", Q, mt, True)
+    if ((coords(h) - np.array(S)) * normals(h)).sum() < 0: h.data.flip_normals()
+    ni, nj = (34, 11) if roof else (28, 10)
+    if st in ("bun", "pony"): ni, nj = (30, 10) if roof else (25, 9)
+    I = np.linspace(0, nu, ni, endpoint=False).astype(int); jj = np.linspace(0, 1, nj) ** .85; Jx = (jj * (nv - 1)).round().astype(int); q = Q[I][:, Jx].copy(); av = sum(np.roll(Q, k, 0) for k in range(-3, 4)) / 7; q[:, 1:-1] = q[:, 1:-1] * .5 + av[I][:, Jx][:, 1:-1] * .5; lo = grid("f_hairlo", q, mt, True)
+    for l in lo.data.uv_layers[0].data: l.uv = (l.uv[0] * .46, l.uv[1] * (.36 if long_ else .19))
+    if ((coords(lo) - np.array(S)) * normals(lo)).sum() < 0: lo.data.flip_normals()
+    attr(lo, "streak", np.full(len(lo.data.vertices), .5)); c["lo"] = H.out(lo)
+    kd = KDTree(nu * nv); [kd.insert(x, i) for i, x in enumerate(Q.reshape(-1, 3))]; kd.balance(); attr(h, "streak", [K.reshape(-1)[kd.find(v.co)[1]] for v in h.data.vertices]); ex = {}
+    # arkada toplanan sac
+    if st in ("bun", "pony"):
+        n, mm = 40, 40; G = np.zeros((n, mm, 3)); KK = np.zeros((n, mm)); C = []
+        for j in range(mm):
+            t = j / (mm - 1)
+            if st == "bun": ph = math.pi * t; cc = Tie + (0, .020, -.004); ax, rad = np.array((0, -math.cos(ph) * .026, 0)), math.sin(ph) * .033
+            else: cc = Tie + (0, .008 + .050 * math.sin(min(1, t * 1.6) * math.pi / 2), .016 * math.sin(min(1, t * 2.5) * math.pi) - .19 * t ** 1.5); ax = np.zeros(3); rad = np.interp(t, (0, .08, .35, .8, 1), (.013, .012, .023, .015, .002))
+            for i in range(n):
+                b = i / n * math.tau; q = b + (t * 4.5 if st == "bun" else .8 * t); n1 = mnoise.noise(V((math.cos(q) * 3.2, math.sin(q) * 3.2, t * 2.5))); n2 = mnoise.noise(V((math.cos(q) * 8, math.sin(q) * 8, t * 3))); rr = rad * (1 + .22 * n1 + .08 * n2); e1, e2 = np.array((1., 0, 0)), np.array((0, 0, 1.)) if st == "bun" or t < .15 else np.array((0, 1., .35)); G[i, j] = cc + ax + (e1 * math.cos(b) + e2 * math.sin(b)) * rr; KK[i, j] = np.clip(.5 + .6 * n1 + .35 * n2, 0, 1)
+        k_ = grid("f_knot", G, mt, True); mid = G.mean(0)
+        kd2 = KDTree(n * mm); [kd2.insert(x, i) for i, x in enumerate(G.reshape(-1, 3))]; kd2.balance(); ix = [kd2.find(v.co)[1] for v in k_.data.vertices]; attr(k_, "streak", KK.reshape(-1)[ix])
+        if ((coords(k_) - mid[np.array(ix) % mm]) * normals(k_)).sum() < 0: k_.data.flip_normals()
+        ex["knot"] = H.out(k_)
+    # tek tek teller: alinda, sakakta, ensede; tene yatik
+    rnd = random.Random(len(st) + roof); vs, fs, uv = [], [], []; want = 80 if roof else 60
+    def on(a, z):
+        """a yonunde, z yuksekligindeki ten noktasi."""
+        q = None
+        for th in np.linspace(8, 150, 143):
+            d = V((math.sin(a) * math.sin(R(th)), -math.cos(a) * math.sin(R(th)), math.cos(R(th)))); l = H.r(S, d)
+            if l and l < .15: q = S + d * l
+            if q and q.z <= z: break
+        return q
+    def tel(a, dr, ln, wd, up=.004):
+        x = on(a, H.eye[2] + float(hline(st, a)) + .006)
+        if x is None: return
+        row = []
+        for k, hh in ((0, up), (.5, up * .9), (1, .0017)):
+            y = x + V(dr).normalized() * ln * k; q, n_, _, _ = H.bv.find_nearest(y); row.append((q + n_ * hh, n_))
+        t = (row[2][0] - row[0][0]); 
+        if t.length < .004: return
+        sd = row[1][1].cross(t).normalized(); b = len(vs); vs.extend([row[0][0] - sd * wd, row[0][0] + sd * wd, row[1][0] - sd * wd * .75, row[1][0] + sd * wd * .75, row[2][0]]); tr = [(b, b + 1, b + 3), (b, b + 3, b + 2), (b + 2, b + 3, b + 4)]; g = {b: (-wd, 0), b + 1: (wd, 0), b + 2: (-wd * .75, ln / 2), b + 3: (wd * .75, ln / 2), b + 4: (0, ln)}
+        if (vs[b + 1] - vs[b]).cross(vs[b + 3] - vs[b]).dot(row[0][1]) < 0: tr = [q[::-1] for q in tr]
+        fs.extend(tr); uv.extend(g[v] for q in tr for v in q)
+    if men:
+        for i in range(16): a = R(rnd.uniform(-38, 38)); tel(a, (-1.3 + rnd.uniform(-.5, .5), -.25, -1), rnd.uniform(.012, .034), rnd.uniform(.0025, .0045), .006)
+    else:
+        for sg in (-1, 1):
+            for a, l_ in ((63, .055), (69, .034)): tel(sg * R(a + rnd.uniform(-2, 2)), (0, .22, -1), l_ * rnd.uniform(.85, 1.1), .0030, .005)
+        for i in range(5): a = R(rnd.uniform(-45, 45)); tel(a, (math.copysign(1, a), .1, -.45), rnd.uniform(.014, .024), .0022)
+    while len(fs) < want * 3 - 3:
+        sg = rnd.choice((-1, 1)); a = sg * R(rnd.choice((rnd.uniform(44, 74), rnd.uniform(80, 106), rnd.uniform(118, 180)) if not long_ else (rnd.uniform(44, 74), rnd.uniform(80, 104)))); n0 = len(fs); tel(a, (0, .45, -1), rnd.uniform(.009, .017), rnd.uniform(.0028, .0045), .003)
+        if len(fs) == n0: want -= 1
+    me = bpy.data.meshes.new("locks"); me.from_pydata([tuple(v) for v in vs], [], fs); me.uv_layers.new(name="UVMap").data.foreach_set("uv", np.array(uv, "f").ravel()); k = link("f_locks", me); smooth(k); attr(k, "streak", np.full(len(vs), .5)); setmat(k, mt); k["proj"] = 1; ex["locks"] = H.out(k); ex["hair"] = H.out(h); return ex
+
+
+def despike(o, keep, lim=2.3):
+    """Sadelesmeden kalan igne / yuzgec koseler: toplam yuz acisi kucuk, kenarlari uzun -> komsularinin ortasina cek."""
+    bm = bmesh.new(); bm.from_mesh(o.data); tot = 0
+    for _ in range(12):
+        bm.verts.ensure_lookup_table(); bad = []
+        for v in bm.verts:
+            if not v.link_faces or any((v.co - g).length < q for g, q in keep): continue
+            ang = sum(l.calc_angle() for l in v.link_loops); ln = max(e.calc_length() for e in v.link_edges)
+            if ang < lim and ln > .025: bad.append(v)
+        if not bad: break
+        for v in bad:
+            if v.is_valid: q = [e.other_vert(v).co.copy() for e in v.link_edges]; v.co = sum(q, V()) / len(q)
+        tot += len(bad); bmesh.ops.dissolve_degenerate(bm, edges=bm.edges[:], dist=.0015)
+    bmesh.ops.triangulate(bm, faces=bm.faces[:]); bm.to_mesh(o.data); bm.free(); smooth(o); print("  igne", tot)
+def tidy(o):
+    bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.dissolve_degenerate(bm, edges=bm.edges[:], dist=.0003); bmesh.ops.triangulate(bm, faces=bm.faces[:]); bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_area() < 2e-8], context="FACES"); bm.to_mesh(o.data); bm.free()
 
 
 def beanie(P, head, mat, c):
@@ -584,6 +676,12 @@ def soldier(c):
         return f_
     with bpy.data.libraries.load(os.path.join(CHARS, "Upgraded_%s.blend" % key)) as (src, dst): dst.objects = [n for n in src.objects if n in ("OP_" + key, "SK_Operator_" + key)]
     rig, body = bpy.data.objects["OP_" + key], bpy.data.objects["SK_Operator_" + key]; [bpy.context.scene.collection.objects.link(o) for o in (rig, body)]; rig.location = (0, 0, 0)
+    if key == "Engineer":                                         # sirttaki 9 mm kablolar ve kemerdeki isik cubuklari dusuk poligonda igneye donusuyor
+        idx, n = islands(body); C = coords(body); mask = np.zeros(len(idx), bool)
+        for i in range(n):
+            x = C[sorted({v for f in np.where(idx == i)[0] for v in body.data.polygons[f].vertices})]
+            if len(x) > 3 and x[:, 2].min() > .8 and x[:, 2].mean() < 1.62: e = np.sqrt(np.maximum(np.linalg.eigvalsh(np.cov((x - x.mean(0)).T)), 0))[::-1] * 3.46; mask |= (idx == i) & bool(e[0] > .09 and e[1] < .019)
+        print("  ince parca yuzu", int(mask.sum())); drop_faces(body, mask)
     m = Mat(key); q = m.n("SeparateColor"); m.k(m.tex(tx("Mask"), True), q.inputs[0]); setmat(body, m.finish(m.tex(tx("BaseColor")), q.outputs[1], m.nmap(tx("Normal"), 1.))); return rig, {"body": body}
 
 
@@ -687,14 +785,14 @@ def build(name, c):
             q = coords(top); lapz = pelvis.z + .02; m_ = (arm < .3) & (q[:, 1] < pelvis.y - .05); q[m_, 2] = np.maximum(q[m_, 2], lapz); put(top, q)
         cen = J["neck_01"].lerp(J["head"], .22); fr = (cen, f, s, u); col = c["top"][1]
         if kind == "hoodie": obs["hood"] = ring("hood", (J["neck_01"] + u * .004, f, s, u), tree(full), m_cloth("hood", tuple(x * .95 for x in col)), lambda t: .014 + .036 * t ** 1.3, .85, h=.012, back=.030, drop=.020, rough=.010, seed=2.)
-        if kind == "puffer": obs["collar"] = ring("collar", (cen, f, s, u), tree(full), m_cloth("collar", col, .4), lambda t: .015, 2.1, h=.0, back=.004, rough=.005, seed=4.)
+        if kind == "puffer": obs["collar"] = ring("collar", (cen, f, s, u), tree(full), m_cloth("collar", col, .4), lambda t: .013, 1.5, h=-.034 if c["pose"] is p_stand_b else -.016, back=.004, rough=.005, seed=4.)
         if "scarf" in c:
             sm = m_knit("scarf", c["scarf"], (0, 9)); obs["scarf"] = ring("scarf", (cen, f, s, u), tree(full), sm, lambda t: .023 + .002 * t, 1.0, h=-.022, rough=.013, seed=6.); obs["scarf2"] = ring("scarf2", (cen, f, s, u), tree(full), sm, lambda t: .023 + .003 * t, .9, h=-.052, drop=-.025, rough=.012, seed=9., gap=1.0)
             if not c.get("rest"): tl = m_knit("tail", c["scarf"], (7, 0)); obs["tail"] = scarf_tail(P, tree(full, top), tl, .045, .27, fr, 1.)
         if "vest" in c:
             fa = arm.copy(); ed = np.array([e.vertices[:] for e in top.data.edges]); deg = np.maximum(np.bincount(ed.ravel(), minlength=len(fa)), 1)
             for _ in range(14): fa = fa * .4 + .6 * (np.bincount(ed[:, 0], fa[ed[:, 1]], len(fa)) + np.bincount(ed[:, 1], fa[ed[:, 0]], len(fa))) / deg
-            v = dup(top, "vest"); iso_cut(v, fa, .46); bm = bmesh.new(); bm.from_mesh(v.data); bv_ = [x for x in bm.verts if x.is_boundary]
+            nk = np.array(B["neck_01"]); fa = np.maximum(fa, .46 + (.112 - np.linalg.norm(r - nk, axis=1)) * 4); v = dup(top, "vest"); iso_cut(v, fa, .46); bm = bmesh.new(); bm.from_mesh(v.data); bv_ = [x for x in bm.verts if x.is_boundary]
             for _ in range(10): bmesh.ops.smooth_vert(bm, verts=bv_, factor=.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
             bm.to_mesh(v.data); bm.free(); quilt(v, c, .013, .012); m = Mat("vest"); s_ = m.math("ABSOLUTE", m.math("SINE", m.math("MULTIPLY", m.at("along", False), math.pi / .068))); x, y_, _ = m.xyz(m.at("rest")); zip_ = m.math("MULTIPLY", m.math("LESS_THAN", m.math("ABSOLUTE", x), .006), m.math("LESS_THAN", y_, 0.)); setmat(v, m.finish(m.mix(m.grime(m.mul(c["vest"], m.rng(s_, 0., .35, .42, 1.05)), .4), (.16, .15, .13), zip_), .4)); push_out(v, tree(top), .011); obs["vest"] = v; tm = m_cloth("trim", tuple(x * .62 for x in c["vest"]))
             sh_ = [P.head("upperarm_l"), P.head("upperarm_r"), J["neck_01"]]; done = set()
@@ -705,12 +803,16 @@ def build(name, c):
         if kind == "puffer": quilt(top, c, .012, .006)
         if "beanie" in c: kill(obs.pop("hair")); obs["beanie"] = beanie(P, obs["body"], m_knit("beanie", c["beanie"], (46, 0)), c)
         if c.get("blanket"): obs["blanket"] = blanket(P, tree(full, top, *[obs[k] for k in ("hood",) if k in obs]), m_blanket(), pelvis.z - .06)
-        obs["body"], old = full, obs["body"]; kill(old); full.name = "f_body"; guard = [(P.head("hand_l"), .055), (P.head("hand_r"), .055), (J["neck_01"], .10)]; lm_ = m_cloth("lining", tuple(x * .55 for x in col)); done = set()
+        obs["body"], old = full, obs["body"]; kill(old); full.name = "f_body"; guard = [(P.head("hand_l"), .055), (P.head("hand_r"), .055), (J["neck_01"], .10)]; lm_ = m_cloth("lining", tuple(x * .55 for x in col)); hm_ = m_cloth("hem", tuple(x * .8 for x in col)); hems = P.hems = []; done = set()
         for q in loops(top):                                      # manset / yaka ici
             for k, (g, rad) in enumerate(guard):
-                if k not in done and (.16 if k < 2 else .32) < perim(q) < (.6 if k < 2 else 1.1) and (V(q.mean(0)) - g).length < (.10 if k < 2 else .11): done.add(k); obs["lining%d" % k] = lining("lining%d" % k, q, tree(full), (g - P.head(("lowerarm_l", "lowerarm_r")[k])) if k < 2 else u, lm_); break
+                if k not in done and (.16 if k < 2 else .32) < perim(q) < (.6 if k < 2 else 1.1) and (V(q.mean(0)) - g).length < (.10 if k < 2 else .11): done.add(k); hems.append(even(q, 9 if k < 2 else 14, 1)); obs["hem%d" % k] = piping("hem%d" % k, q, hm_, .0055 if k < 2 else .007, 9 if k < 2 else 14, 3); obs["lining%d" % k] = lining("lining%d" % k, q, tree(full), (g - P.head(("lowerarm_l", "lowerarm_r")[k])) if k < 2 else u, lm_); break
         print("  astar", sorted(done))
-        if c["hair"][0] in ("short02", "long01") and "hair" in obs: obs["locks"] = strands(obs["hair"], full, c, HM().inverted(), P.head3, not c.get("win"))
+        st = STYLE.get(c["hair"][0]); H = Head(full, c, HM())
+        if "afro" not in c["hair"][0]: tint(full, H, st, .85 if st is None else 1.)
+        if st and "hair" in obs: kill(obs.pop("hair")); obs.update(skullhair(full, c, H, st, not c.get("win")))
+        if hems: snap(top, hems, .03)
+    HL = [P.head("hand_l"), P.head("hand_r")]
     for o in list(src.values()) + [rig]: kill(o)
     if "afro" in str(c.get("hair")) and "hair" in obs:
         h = obs["hair"]; apply(h, "SOLIDIFY", thickness=.022, offset=-.2); apply(h, "REMESH", mode="VOXEL", voxel_size=.006); apply(h, "SMOOTH", factor=.5, iterations=6); smooth(h); N = normals(h); C = coords(h); put(h, C + N * np.array([.004 + .006 * mnoise.noise(V(p) * 55) + .004 * mnoise.noise(V(p) * 130) for p in C])[:, None]); attr(h, "rest", coords(h), "FLOAT_VECTOR"); m = Mat("afro"); n_ = m.noise(170, detail=5); setmat(h, m.finish(m.mul(c["hair"][1], m.rng(n_, .32, .68, .35, 1.9)), .25, m.bump(n_, .010))); h.data.polygons.foreach_set("material_index", [0] * len(h.data.polygons))
@@ -723,7 +825,7 @@ def build(name, c):
         dy = max(dy, -.245 - min(coords(g)[:, 1].min() for g in obs.values())); off = V((-pelvis.x, dy, dz))
     elif c.get("seat"): q = coords(obs["legs"]); hip = q[(groups(obs["legs"], ("pelvis", "thigh")) > .7) & (q[:, 1] > pelvis.y - .12)]; off = V((-pelvis.x, -pelvis.y, c["seat"] - np.percentile(hip[:, 2], 2))); print("  ayak tabani z", round(float(allv[:, 2].min() + off.z), 3))
     else: off = V((-pelvis.x, -pelvis.y, -allv[:, 2].min()))
-    for o in obs.values(): o.data.transform(Matrix.Translation(off))
+    for o in list(obs.values()) + ([c["lo"]] if "lo" in c else []): o.data.transform(Matrix.Translation(off))
     guard = [] if op else [(g + off, q) for g, q in guard]
     if c.get("win"):
         for k, o in list(obs.items()):
@@ -731,6 +833,7 @@ def build(name, c):
             if not o.data.polygons: kill(o); del obs[k]
     # ---- yuksek (hi) ve dusuk (lo) ciftleri
     src_rifle = Matrix.Translation(off) @ getattr(P, "gun", Matrix()); hi = {k: dup(o, "hi_" + k) for k, o in obs.items()}; keep = {}
+    if "lo" in c: kill(obs["hair"]); obs["hair"] = c.pop("lo")
     if op:
         o = obs["body"]; co = coords(o); W = {k: groups(o, g) > .5 for k, g in (("head", ("head", "neck")), ("hand", ("hand", "index", "middle", "ring", "pinky", "thumb")))}; kd = KDTree(len(co)); [kd.insert(q, i) for i, q in enumerate(co)]; kd.balance(); shell(o); lowpoly(o, 22000); near = [kd.find(v.co)[1] for v in o.data.vertices]; keep["body"] = np.maximum(W["head"][near] * .68, W["hand"][near] * .5); T = {"body": budget - sum(tris(x) for k, x in obs.items() if k != "body")}
         g = obs.get("rifle")
@@ -739,21 +842,26 @@ def build(name, c):
         for k in ("top", "legs", "vest", "inner"):
             if k in hi: apply(hi[k], "SUBSURF", levels=1, render_levels=1); wrinkle(hi[k], .0028 if k != "legs" else .0022, len(name) + ord(k[0]))
         for k in ("body",): apply(hi[k], "SUBSURF", levels=1, render_levels=1)
-        skinny = [obs[k] for k in ("top", "legs", "shoes", "beanie") if k in obs]; vis = [o for k, o in obs.items() if k not in ("hair", "locks")]; cull_hidden(vis, [o for o in vis if not o.name.startswith("lining")], guard)      # sac kafa derisini sildirmesin
+        skinny = [obs[k] for k in ("top", "legs", "shoes", "beanie") if k in obs]; vis = [o for k, o in obs.items() if k not in ("hair", "locks", "knot")]; cull_hidden(vis, [o for o in vis if not o.name.startswith("lining")], guard)      # sac kafa derisini sildirmesin
         if "hair" in obs: cull_hidden(list(obs.values()), [obs["hair"]])      # ama sacin gorunmeyen ic katmanlari ucgen butcesini yemesin
         under(obs["body"], [x for x in skinny if x.data.polygons], rows=4, guard=guard)
         if "hair" in obs:                                         # kopuk ufak tutamlar atlasi parcalamasin
-            h = obs["hair"]; idx, n = islands(h); sz = np.bincount(idx, [p.area for p in h.data.polygons], n); drop_faces(h, (sz < .0010)[idx]); weld(h, .0015)
+            h = obs["hair"]; idx, n = islands(h); sz = np.bincount(idx, [p.area for p in h.data.polygons], n); drop_faces(h, (sz < .0010)[idx])
         if "vest" in obs: under(obs["top"], [obs["vest"]], .05, 2)
         if "blanket" in obs: under(obs["top"], [obs["blanket"]], .06, 3)
         if len(obs["shoes"].data.polygons if "shoes" in obs else []): under(obs["shoes"], [obs["legs"]], rows=1)
         for k in [k for k, o in obs.items() if not o.data.polygons]: kill(obs.pop(k)); kill(hi.pop(k))
-        o = obs["body"]; keep["body"] = np.maximum(groups(o, ("head", "neck")) * .7, groups(o, ("hand", "index", "middle", "ring", "pinky", "thumb")) * .62); win = c.get("win"); W = dict(body=(1500, 1900), eyes=(60, 70), hair=(620, 800), shoes=(0, 460), hood=(260, 300), collar=(190, 220), scarf=(340, 430), scarf2=(260, 320), tail=(110, 140), inner=(150, 180), blanket_in=(0, 260), beanie=(320, 380), blanket=(0, 950), vest=(520, 640), trim0=(160, 160), trim1=(160, 160), trim2=(160, 160), lining0=(24, 24), lining1=(24, 24), lining2=(24, 24), locks=(180, 240), mug=(150, 170)); W["hair"] = (480, 640) if "locks" in obs else W["hair"]; T = {k: min(W[k][not win], tris(o)) for k, o in obs.items() if k in W}; left = budget - sum(T.values()) - T.get("blanket", 0); lt = tris(obs["legs"]) if "legs" in obs else 0; T["legs"] = min(lt, 170 if win else int(left * .36)); T["top"] = left - T["legs"]
+        o = obs["body"]; keep["body"] = np.maximum(groups(o, ("head", "neck")) * .7, groups(o, ("hand", "index", "middle", "ring", "pinky", "thumb")) * .62); win = c.get("win"); W = dict(body=(1500, 1900), eyes=(60, 70), hair=(620, 800), shoes=(0, 460), hood=(260, 300), collar=(190, 220), scarf=(340, 430), scarf2=(260, 320), tail=(110, 140), inner=(150, 180), blanket_in=(0, 260), beanie=(320, 380), blanket=(0, 950), vest=(520, 640), trim0=(160, 160), trim1=(160, 160), trim2=(160, 160), lining0=(24, 24), lining1=(24, 24), lining2=(24, 24), locks=(180, 240), mug=(150, 170)); W["hair"] = ((400, 560) if "knot" in obs else (500, 680)) if "locks" in obs else W["hair"]; W.update(knot=(130, 180), hem0=(60, 60), hem1=(60, 60), hem2=(90, 90)); W.update(dict(blanket=(0, 700), shoes=(0, 340), body=(0, 1800), locks=(0, 150)) if "blanket" in obs else {}); T = {k: min(W[k][not win], tris(o)) for k, o in obs.items() if k in W}; left = budget - sum(T.values()) - T.get("blanket", 0); lt = tris(obs["legs"]) if "legs" in obs else 0; T["legs"] = min(lt, 170 if win else int(left * .36)); T["top"] = left - T["legs"]
         if "legs" not in obs: del T["legs"]
+        if P.hems: Z = np.concatenate([np.concatenate([q * (1 - t) + np.roll(q, -1, 0) * t for t in (0, .33, .66)]) for q in P.hems]) + np.array(off); keep["top"] = np.array([.6 if ((Z - x) ** 2).sum(1).min() < .008 ** 2 else 0. for x in coords(obs["top"])])
         if "vest" in obs: kt = KDTree(sum(len(o.data.vertices) for k, o in obs.items() if k[:4] == "trim")); [kt.insert(x, 0) for k, o in obs.items() if k[:4] == "trim" for x in coords(o)]; kt.balance(); keep["vest"] = np.array([.95 if (kt.find(x)[2] or 9) < .014 else 0. for x in coords(obs["vest"])])
     print("  yogun", {k: tris(o) for k, o in obs.items()}, "hedef", T)
     for k, t in T.items(): lowpoly(obs[k], max(t, 8), keep.get(k))
     if "vest" in obs: snap(obs["vest"], [q + np.array(off) for q in P.lines], .03)
+    if not op and P.hems: snap(obs["top"], [q + np.array(off) for q in P.hems], .025)
+    win_ = c.get("win")
+    if op: despike(obs["body"], [(J["head"] + off + V((0, 0, .08)), .20), (HL[0] + off, .16), (HL[1] + off, .16)], 2.3 if win_ else 2.9)
+    for o in obs.values(): tidy(o)
     for o in obs.values(): apply(o, "TRIANGULATE")                # Unity cokgen atmasin, bake ve oyun ayni ucgenleri kullansin
     if "hair" in obs and ("afro" in str(c.get("hair")) or "shell" in obs["hair"]): smart_uv(obs["hair"], 70)
     if "mug" in obs: obs["mug"].data.set_sharp_from_angle(angle=R(50))
@@ -816,7 +924,7 @@ def bake(obs):
     for x in allo: x.hide_render = True
     for o in obs: setmat(o, tgt); o.data.polygons.foreach_set("material_index", [0] * len(o.data.polygons)); o.data.uv_layers.active = o.data.uv_layers["Atlas"]; o.data.uv_layers["Atlas"].active_render = True
     for what, kind, spp, dist in (("COL", "EMIT", 6, 0), ("SMO", "EMIT", 2, 0), ("NRM", "NORMAL", 8, 0), ("AOH", "AO", 40, .06), ("AOL", "AO", 64, .40)):
-        set_pass(what); tn.image = ims[what]; sc.cycles.samples = spp; s2a = what != "AOL"; sc.world.light_settings.distance = dist or 1.; t0 = time.time()
+        set_pass(what); tn.image = ims[what]; sc.cycles.samples = max(1, spp // 5) if "--fast" in sys.argv else spp; s2a = what != "AOL"; sc.world.light_settings.distance = dist or 1.; t0 = time.time()
         for o in obs:
             only(o); o.hide_render = False
             k_ = "Soldier" in o.name; b.cage_extrusion, b.max_ray_distance = (.030, .055) if k_ else (.016, .040)      # asker kabugu yelegin altina cokebiliyor: isin disaridan baslasin
@@ -848,7 +956,7 @@ def finish(obs):
             bm = bmesh.new(); bm.from_mesh(o.data); pl = bm.verts.layers.int["part"]; fs = [f for f in bm.faces if f.verts[0][pl] == LINING[o.name]]; bm.normal_update(); g = bmesh.ops.duplicate(bm, geom=fs)["geom"]; vs = [x for x in g if isinstance(x, bmesh.types.BMVert)]; bm.normal_update()
             for v, n in [(v, v.normal.copy()) for v in vs]: v.co -= n * .005
             bmesh.ops.reverse_faces(bm, faces=[x for x in g if isinstance(x, bmesh.types.BMFace)]); bm.to_mesh(o.data); bm.free()
-        for a in [a.name for a in o.data.attributes if a.name in ("uvw", "proj", "part", "rest", "along", "arm", "hem", "shirt", "hairtint")]: o.data.attributes.remove(o.data.attributes[a])
+        for a in [a.name for a in o.data.attributes if a.name in ("uvw", "proj", "part", "rest", "along", "arm", "hem", "shirt", "hairtint", "streak")]: o.data.attributes.remove(o.data.attributes[a])
         for a in [a.name for a in o.data.color_attributes]: o.data.color_attributes.remove(o.data.color_attributes[a])
         o.data.uv_layers.remove(o.data.uv_layers["UVMap"]); o.data.uv_layers["Atlas"].name = "UVMap"; setmat(o, mt); E.OUT = OUT; n = E.export(o); c = coords(o); u = np.stack([-c[:, 0], c[:, 2], -c[:, 1]], 1); rep[o.name] = dict(tris=n, min=[round(float(x), 3) for x in u.min(0)], max=[round(float(x), 3) for x in u.max(0)])
     json.dump(rep, open(os.path.join(OUT, "people_report.json"), "w"), indent=1); return rep
