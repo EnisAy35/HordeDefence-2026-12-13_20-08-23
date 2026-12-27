@@ -5,7 +5,7 @@ namespace HordeDefence.RTS
 {
     /// <summary>
     /// RTS kamera: WASD/oklar veya ekran kenari ile kaydir, tekerlek ile yakinlas,
-    /// Q/E veya orta tus surukleyerek don. Kamera bir "pivot" etrafinda yorunge yapar.
+    /// Q/E veya orta tus surukleyerek don. Kamera bir "pivot" etrafinda yorunge yapar; gezinme siniri yoktur (oyuncu istegi).
     /// </summary>
     public class RTSCameraController : MonoBehaviour
     {
@@ -18,7 +18,6 @@ namespace HordeDefence.RTS
         public float edgePan = 12f;
         public bool useEdgePan = true;
         public float rotateSpeed = 90f;
-        public Vector2 boundsX = new Vector2(-12, 12), boundsZ = new Vector2(-60, 50);
 
         float targetDistance;
 
@@ -65,8 +64,6 @@ namespace HordeDefence.RTS
             Vector3 fwd = rot * Vector3.forward, right = rot * Vector3.right;
             float speed = panSpeed * Mathf.Lerp(0.5f, 1.6f, Mathf.InverseLerp(minDistance, maxDistance, distance));
             pivot += (fwd * move.y + right * move.x) * speed * dt;
-            pivot.x = Mathf.Clamp(pivot.x, boundsX.x, boundsX.y);
-            pivot.z = Mathf.Clamp(pivot.z, boundsZ.x, boundsZ.y);
             distance = Mathf.Lerp(distance, targetDistance, 1f - Mathf.Exp(-10f * dt));
             Apply();
         }
@@ -74,8 +71,8 @@ namespace HordeDefence.RTS
         /// <summary>Kamerayi bir noktaya ortalar (yaw/zoom korunur).</summary>
         public void FocusOn(Vector3 point)
         {
-            pivot.x = Mathf.Clamp(point.x, boundsX.x, boundsX.y);
-            pivot.z = Mathf.Clamp(point.z, boundsZ.x, boundsZ.y);
+            pivot.x = point.x;
+            pivot.z = point.z;
             Apply();
         }
 
