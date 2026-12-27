@@ -49,7 +49,7 @@ Duvar tek parça değil, **segmentli** (sol–kapı–sağ); her segmentin ayrı
 
 **Test sokağı (TestArena, prototip ölçüleri):** sokak 28 m genişlik (4 şeritli 20 m yol + 2×4 m kaldırım).
 Duvar koyu gri **demirden, iki katlı ve portatif**: orta kat 1,9 m'de (askerler pencerelerden ateş eder), üst kat 4,3 m'de; tepesi 5,9 m. Orta kata arkadaki rampalardan, üst kata duvarın içindeki merdivenden çıkılır.
-Ana kapı yukarı doğru, iki kanat halinde açılır. Kapının iki yanında birer kişilik **gözetleme kulesi** var (zemin 5,2 m). Kuleye **yalnız arkadaki tırmanma merdiveninden** çıkılır; duvardan geçiş yoktur, zombiler tırmanamaz, merdiveni aynı anda bir asker kullanır.
+Ana kapı yukarı doğru, iki kanat halinde açılır. Kapının iki yanında birer kişilik **gözetleme kulesi** var (zemin 6,4 m; duvarın üst katındaki askerin başının üstünde). Kuleye **yalnız arkadaki tırmanma merdiveninden** çıkılır; duvardan geçiş yoktur, zombiler tırmanamaz, merdiveni aynı anda bir asker kullanır.
 Siper noktaları (`CoverPoint`) toplam 29 tane: duvar üstünde mazgal aralarında alçak, dişlerin arkasında yüksek siper; ayrıca sokakta 2 kum torbası yuvası (3’er nokta) ve bir kum torbası hattı. NavMesh testiyle 29’unun da erişilebilir olduğu doğrulandı.
 Üssün içinde ikinci hat da var: iki kum torbası mevzisi ve kapının arkasında bir kum torbası hattı. Toplam 29 nokta.
 Siper sistemi (Men of War tarzı) bu noktaları kullanır (§4.1).

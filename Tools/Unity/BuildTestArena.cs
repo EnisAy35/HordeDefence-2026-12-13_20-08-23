@@ -424,7 +424,7 @@ public static class BuildTestArena
         {
             var srf = surfaces[i];
             srf.BuildNavMesh();
-            string navPath = i == 0 ? $"{navDir}/NavMesh-Environment.asset" : $"{navDir}/NavMesh-{srf.name}-{i}.asset";
+            string navPath = $"{navDir}/NavMesh-{(srf.agentTypeID == 0 ? "Environment" : "Vehicle")}.asset";   // adi yuzey sirasina degil ajan turune gore
             AssetDatabase.DeleteAsset(navPath);
             AssetDatabase.CreateAsset(srf.navMeshData, navPath);
             EditorUtility.SetDirty(srf);

@@ -4,7 +4,7 @@
 using System.Collections.Generic; using System.Linq; using UnityEditor; using UnityEditor.SceneManagement; using UnityEngine; using UnityEngine.AI; using HordeDefence.Combat; using HordeDefence.Units; using HordeDefence.Visuals;
 public static class SteelWall
 {
-    const string Props = "Assets/Art/Models/Env/Props/", Mat = "Assets/Art/Materials/Environment/"; const float D1 = 1.9f, D2 = 4.3f, TX = 8.95f, TZ = 3.75f, TD = 5.2f, GH = 3.7f, X0 = 3.55f, MW = 2.09f;
+    const string Props = "Assets/Art/Models/Env/Props/", Mat = "Assets/Art/Materials/Environment/"; const float D1 = 1.9f, D2 = 4.3f, TX = 8.95f, TZ = 3.75f, TD = 6.4f, GH = 3.7f, X0 = 3.55f, MW = 2.09f;
     static Transform col, vis, covers; const float Foot = 2.25f + D1 / .4478f; static Dictionary<string, Material> slot;
 
     public static string Apply()
