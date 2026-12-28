@@ -100,7 +100,7 @@ namespace HordeDefence.Units
             repathTimer = cooldown = flinchTimer = animSpeed = spotTimer = shoveT = 0f;
             lastDest = Vector3.zero;
             thinkTimer = Random.Range(0f, 0.3f);
-            climbRoutes = null; climbAt = 0f; GateRusher = false; spread = Random.Range(-1f, 1f); side = Random.Range(0f, 360f); nearT = 0f; raider = Random.value < raiderShare;
+            climbRoutes = null; climbAt = idleT = 0f; patience = Random.Range(0.8f, 2.5f); GateRusher = false; spread = Random.Range(-1f, 1f); side = Random.Range(0f, 360f); nearT = 0f; raider = Random.value < raiderShare;
             if (animator != null) animator.SetFloat("Cycle", Random.value);   // ayni anda ayni pozda durmasinlar
         }
 
@@ -143,6 +143,26 @@ namespace HordeDefence.Units
 
         /// <summary>Bu zombi celik duvara tirmanir. past: kapi onundeki askerleri es gecer; degilse once onlara saldirir, onlar olunce tirmanir.</summary>
         public void WillClimb(WallRoutes routes, bool past) { climbRoutes = routes; climbPast = past; climbAt = 0f; }
+
+        // ---- duvarin ustunde bosta kalan: butun askerlerin basi doluysa ya da yerinde sayiyorsa usse atlar
+        float idleT, patience;
+        bool LeaveRampart(Vector3 me)
+        {
+            if (!OnRampart || attacking || me.y < 1.5f) { idleT = 0f; return false; }
+            bool full = true;
+            foreach (var s in Health.Soldiers)
+            {
+                if (!Health.Alive(s)) continue;
+                var p = s.transform.position; if (p.y < 1.4f || p.y - me.y > 1.4f || Mathf.Abs(p.z) > 3f) continue;   // yerdeki ya da kuledeki
+                if (Mathf.Abs(p.y - me.y) < 1.2f && Flat(p - me).magnitude < attackRange + 0.4f) { idleT = 0f; return false; }   // dibinde: savasir
+                if (Around(s) < MaxAround) full = false;
+            }
+            idleT = full || agent.velocity.sqrMagnitude < 0.1f ? idleT + 0.25f : 0f;
+            if (idleT < patience) return false;
+            idleT = patience - 0.75f;   // atlayacak yer yoksa biraz sonra yeniden
+            if (!WallCrawler.DropIn(this)) return false;
+            SetTarget(null); idleT = 0f; return true;
+        }
 
         /// <summary>Kapi onundeki askerlere bakmadan dogruca kapiya yuklenir (yolunu kesen, dibindeki askere saldirir).</summary>
         public bool GateRusher { get; set; }
@@ -312,7 +332,7 @@ namespace HordeDefence.Units
             if (OnRampart && !attacking && !WallCrawler.Manned()) { if (transform.position.y > 4f && WallCrawler.DropIn(this)) return; OnRampart = false; }   // duvarda asker kalmadi: usse atla
             var gate = Structure.Barrier;   // acik ya da kirik kapi engel degil
             Vector3 me = transform.position;
-            if (TryClimb(gate, me)) return;
+            if (TryClimb(gate, me) || LeaveRampart(me)) return;
             if (GateRusher && Aggro && gate != null && gate.IsOutside(me))
             {
                 bool blocked = false;
