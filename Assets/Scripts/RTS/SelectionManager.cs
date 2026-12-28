@@ -59,7 +59,7 @@ namespace HordeDefence.RTS
             Vector2 mp = mouse.position.ReadValue();
             bool shift = kb != null && kb.shiftKey.isPressed;
             bool overUI = IsPointerOverUI != null && IsPointerOverUI(mp);
-            if (UI.BuildPanel.Placing) { pressing = dragging = false; Visuals.Highlight.Hover = null; HidePreview(); return; }   // bina dikiliyor: tiklamalar onun
+            if (UI.BuildPanel.Placing || UI.BombPanel.Dragging) { pressing = dragging = false; Visuals.Highlight.Hover = null; HidePreview(); return; }   // bina dikiliyor: tiklamalar onun
             UpdatePreview(mp, overUI); HoverBuilding(mp, overUI);
             // G: ana kapiyi ac/kapat (askerler disari cikar; acikken zombiler de iceri girer)
             if (kb != null && kb.gKey.wasPressedThisFrame && Combat.Structure.LiveGate is Combat.Structure gt) gt.ToggleOpen();

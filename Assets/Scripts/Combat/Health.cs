@@ -31,7 +31,9 @@ namespace HordeDefence.Combat
         public Vector3 Surface(Vector3 from) => hull != null && hull.enabled ? hull.ClosestPoint(from) : transform.position;
         /// <summary>Govdenin yukarisi: bina yuzunde ilerleyen zombide duvardan disari.</summary>
         [System.NonSerialized] public Vector3 aimUp = Vector3.up;
-        public Vector3 AimPoint => transform.position + aimUp * aimHeight;
+        /// <summary>Yerde yatan zombi: nisan kemige (kalca) alinir, kok nesne savruldugu yerde kalir.</summary>
+        [System.NonSerialized] public Transform aimBone;
+        public Vector3 AimPoint => aimBone != null ? aimBone.position : transform.position + aimUp * aimHeight;
 
         // ---- gorus ve nisan noktalari: zombi yalniz gogsunden degil, gorunen herhangi bir yerinden gorulur ve vurulur
         /// <summary>0 gogus, 1 sol omuz, 2 sag omuz, 3 bas, 4 kalca (deneme sirasi).</summary>
@@ -89,7 +91,7 @@ namespace HordeDefence.Combat
         void Awake() => Hp = prefabMax = maxHp;
 
         /// <summary>Havuza donen birim: prefab canina ve canli duruma doner (listeye OnEnable ekler; nesne kapaliyken cagir).</summary>
-        public void Revive() { IsDead = false; aimUp = Vector3.up; Hp = maxHp = prefabMax; }
+        public void Revive() { IsDead = false; aimUp = Vector3.up; aimBone = null; Hp = maxHp = prefabMax; }
 
         /// <summary>Azami cani degistirir ve doldurur (dalga zorlugu).</summary>
         public void SetMax(float hp) { maxHp = hp; if (!IsDead) Hp = hp; }

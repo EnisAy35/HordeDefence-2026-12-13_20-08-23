@@ -83,6 +83,8 @@ namespace HordeDefence.Combat
         /// <summary>Son isabetin bolgesi ve yonu (ragdoll olumde itkiyi buna gore verir).</summary>
         public GoreZone LastZone => lastZone;
         public Vector3 LastDir => lastDir;
+        /// <summary>Bu olumde uzuv kopmaz (kalabalik patlamada yalniz merkezdekiler parcalanir).</summary>
+        public bool KeepLimbs { get; set; }
 
         public float Multiplier(GoreZone z) => z == GoreZone.Head ? headMultiplier : z == GoreZone.Torso ? 1f : limbMultiplier;
 
@@ -162,7 +164,7 @@ namespace HordeDefence.Combat
                 case GoreZone.LegL: case GoreZone.LegR:
                     if (Random.value < limbOnDeathChance) Sever(lastZone, Random.value < 0.6f); break;
                 default:
-                    if (Random.value < torsoDeathLimbChance)
+                    if (!KeepLimbs && Random.value < torsoDeathLimbChance)
                     {
                         var z = (GoreZone)Random.Range(2, 6);
                         if (!zoneGone[(int)z]) Sever(z, Random.value < 0.6f);

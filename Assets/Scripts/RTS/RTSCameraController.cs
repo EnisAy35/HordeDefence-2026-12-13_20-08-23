@@ -19,7 +19,10 @@ namespace HordeDefence.RTS
         public bool useEdgePan = true;
         public float rotateSpeed = 90f;
 
-        float targetDistance;
+        float targetDistance, shake;
+
+        /// <summary>Patlama sarsintisi: uzaktaki daha az sallar.</summary>
+        public void Shake(Vector3 at, float amount) => shake = Mathf.Min(1.2f, shake + amount * Mathf.Clamp01(1.4f - Vector3.Distance(transform.position, at) / 60f));
 
         void Start()
         {
@@ -65,6 +68,7 @@ namespace HordeDefence.RTS
             float speed = panSpeed * Mathf.Lerp(0.5f, 1.6f, Mathf.InverseLerp(minDistance, maxDistance, distance));
             pivot += (fwd * move.y + right * move.x) * speed * dt;
             distance = Mathf.Lerp(distance, targetDistance, 1f - Mathf.Exp(-10f * dt));
+            shake = Mathf.MoveTowards(shake, 0f, dt * (0.6f + shake * 2.5f));
             Apply();
         }
 
@@ -81,6 +85,10 @@ namespace HordeDefence.RTS
             var rot = Quaternion.Euler(pitch, yaw, 0);
             transform.position = pivot - rot * Vector3.forward * distance;
             transform.rotation = rot;
+            if (shake <= 0f) return;
+            float t = Time.unscaledTime * 24f, a = shake * shake; float N(float s) => Mathf.PerlinNoise(t, s) * 2f - 1f;
+            transform.position += rot * new Vector3(N(1.3f), N(5.1f), 0f) * (a * 0.02f * distance);
+            transform.rotation = rot * Quaternion.Euler(N(9.7f) * a * 1.2f, N(3.9f) * a * 1.2f, N(7.7f) * a * 1.6f);
         }
     }
 }

@@ -28,7 +28,35 @@ namespace HordeDefence.Combat
         Animator animator;
         ZombieGore gore;
         SkinnedMeshRenderer smr;
-        bool pending, active;
+        bool pending, active, alive, hasBlast;
+        Vector3 blast;
+        /// <summary>Su an fizikle hareket eden bedenler (donmamis).</summary>
+        public static readonly List<ZombieRagdoll> Loose = new List<ZombieRagdoll>();
+        // kalabalik patlamada butun bedenler ayni karede kurulmasin
+        const int BuildsPerFrame = 6; static int builtFrame, built;
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void ResetStatics() { Loose.Clear(); builtFrame = -1; built = 0; }
+
+        /// <summary>Olmeden hemen once: beden bu hizla savrulur.</summary>
+        public void Blast(Vector3 velocity) { blast = velocity; hasBlast = true; if (active) Kick(velocity); }
+        /// <summary>Canliyken yere serer; Release ile biter.</summary>
+        public void Knock(Vector3 velocity) { if (active) { Kick(velocity); return; } blast = velocity; hasBlast = pending = alive = true; }
+        /// <summary>En hizli bolumun hizi.</summary>
+        public float Speed { get { float v = 0f; foreach (var rb in bodies) if (rb != null) v = Mathf.Max(v, rb.linearVelocity.magnitude); return v; } }
+        /// <summary>Kurulu bedeni savurur; bolumler biraz farkli hiz alir (takla atar).</summary>
+        public void Kick(Vector3 velocity)
+        {
+            foreach (var rb in bodies) if (rb != null && !rb.isKinematic) rb.linearVelocity = velocity * Random.Range(0.85f, 1.15f) + Random.insideUnitSphere * (velocity.magnitude * 0.18f);
+            if (byBone.TryGetValue(HumanBodyBones.Hips, out var h) && h != null && !h.isKinematic) h.angularVelocity = Random.insideUnitSphere * 9f + Vector3.Cross(Vector3.up, velocity) * 0.8f;
+        }
+        /// <summary>Yakindaki yeni patlama (zaten savrulmus beden).</summary>
+        public void Push(Vector3 center, float radius, Explosion e)
+        {
+            if (!active || !byBone.TryGetValue(HumanBodyBones.Hips, out var h) || h == null || h.isKinematic) return;
+            Vector3 to = h.position - center; float d = to.magnitude; if (d > radius || alive && !health.IsDead) return;   // canlilari patlama kendisi savurur
+            to.y = 0f; Kick(e.Throw(to.normalized, d));
+        }
+        /// <summary>Canli zombi kalkiyor: fizik kalkar, Animator geri gelir.</summary>
+        public void Release() { foreach (var rb in bodies) if (rb != null) rb.isKinematic = true; ResetBody(); }
         Vector3 lastPos, moveVel;
         readonly List<Rigidbody> bodies = new List<Rigidbody>();
         readonly Dictionary<HumanBodyBones, Rigidbody> byBone = new Dictionary<HumanBodyBones, Rigidbody>();
@@ -57,12 +85,12 @@ namespace HordeDefence.Combat
                 Destroy(rb);
             }
             bodies.Clear(); byBone.Clear();
-            pending = active = false;
+            pending = active = alive = hasBlast = false; Loose.Remove(this);
             if (animator != null) animator.enabled = true;
             if (smr != null) smr.updateWhenOffscreen = false;
         }
 
-        void OnDestroy() { if (health != null) health.Died -= OnDied; }
+        void OnDestroy() { Loose.Remove(this); if (health != null) health.Died -= OnDied; }
 
         void OnDied(GameObject source) => pending = true;   // govdeler LateUpdate'te: gore kopmalari ve son poz hazir
 
@@ -75,7 +103,16 @@ namespace HordeDefence.Combat
                 lastPos = transform.position;
                 return;
             }
-            if (pending) { pending = false; Activate(); }
+            if (!pending) return;
+            if (active)
+            {   // yerde yatarken oldu: ZombieAI butun carpismalari kapatti, bedenin ki geri acilir
+                pending = alive = false;
+                foreach (var rb in bodies) if (rb != null) foreach (var c in rb.GetComponents<Collider>()) c.enabled = true;
+                StartCoroutine(Settle()); return;
+            }
+            if (builtFrame != Time.frameCount) { builtFrame = Time.frameCount; built = 0; }
+            if (hasBlast && built >= BuildsPerFrame) return;   // sirasi gelecek karede
+            built++; pending = false; alive &= !health.IsDead; Activate();
         }
 
         Transform B(HumanBodyBones b) => animator.GetBoneTransform(b);
@@ -136,6 +173,8 @@ namespace HordeDefence.Combat
             Limb(HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, rbH, 0.11f, 0.05f, 0.075f, 0.06f, true, fwd, lateral);
             Limb(HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, rbH, 0.11f, 0.05f, 0.075f, 0.06f, true, fwd, lateral);
 
+            Loose.Add(this);
+            if (hasBlast) { hasBlast = false; Kick(blast); if (!alive) StartCoroutine(Settle()); return; }
             // --- ilk hizlar: hareket momentumu + isabet itkisi
             Vector3 carry = moveVel; carry.y = Mathf.Min(carry.y, 0f);
             carry *= carryMomentum;
@@ -200,6 +239,7 @@ namespace HordeDefence.Combat
             rb.interpolation = RigidbodyInterpolation.Interpolate;
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
             rb.solverIterations = 12;
+            rb.maxLinearVelocity = 11f; rb.maxDepenetrationVelocity = 3f;   // ic ice duran kalabalik birbirini firlatmasin
             bodies.Add(rb);
             byBone[id] = rb;
             return rb;
@@ -258,6 +298,7 @@ namespace HordeDefence.Combat
                 still = maxV < 0.08f ? still + 0.25f : 0f;
                 if (t > 1.5f && still >= 1f) break;
             }
+            Loose.Remove(this);
             // dondur: eklemler ve govdeler kalkar, carpisma kapanir (gorus hattini/atislari engellemez)
             foreach (var j in GetComponentsInChildren<CharacterJoint>()) Destroy(j);
             foreach (var rb in bodies)

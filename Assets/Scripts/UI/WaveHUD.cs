@@ -42,6 +42,8 @@ namespace HordeDefence.UI
             AttackButton("Normal saldırı  [N]", -91f, () => spawner.StartWave(), Accent2);
             AttackButton("Sürü saldırısı  [H]", 91f, () => spawner.StartHorde(), new Color(0.95f, 0.36f, 0.25f, 1f));
 
+            if (GetComponent<BombPanel>() == null) gameObject.AddComponent<BombPanel>();
+
             // yapi cubuklari
             barsRoot = Rect("Structures", transform);
             barsRoot.anchorMin = barsRoot.anchorMax = barsRoot.pivot = new Vector2(1f, 1f);

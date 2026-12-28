@@ -164,6 +164,17 @@ Sonra eklenecek: çömel/yat emri, birden fazla tim, doğrudan kontrol (C seçen
 - **Oyun sonu:** **Ana Üs Kamyonu yıkılırsa "ÜS DÜŞTÜ"**; R ile yeniden. Panel: üst orta dalga/kalan/öldürülen, sağ üst yapı can çubukları.
 - Kod: `Combat/WaveSpawner`, `Combat/Structure`, `UI/WaveHUD`, `Units/ZombieAI` (hedef önceliği), `UnitCombat.LeanOver` + `WeaponHolder` (sarkma pozu).
 
+### 4.8 Patlayıcılar
+Patlama yalnız alan hasarı değildir: zombiler merkezden dışarı savrulur, ölenler parçalanabilir, sağ kalanlar yere serilir ve birkaç saniye sonra kalkıp saldırıya döner. Ölüm sayısının üst sınırı vardır; asıl etki dağıtmaktır.
+
+| Tür | Boy | En çok ölen | Yere serme yarıçapı | Kim kullanacak |
+|---|---|---|---|---|
+| El bombası | küçük | 4 | 2,9 m | askerler |
+| Tank mermisi | orta | 5 | 4,5 m | zırhlı araçlar |
+| Havan topu | büyük | 6 | 6,2 m | havan |
+
+Şimdilik yalnız deneme paneli var (sürükle bırak; tuşlar B, C, V) ve askerler patlamadan zarar görmez. Bombayı atan asker, araç ve havan sonraki iş.
+
 ## 5. Birimler
 
 ### 5.1 Askerler (Kışla'da yetişir)
@@ -480,3 +491,4 @@ Oynanış etkilenmez: collider, NavMesh ve siper noktaları eski kutulardadır; 
 | 2026-12-28 | Sürü saldırısı: iki ayrı düğme, 100 zayıf zombi, bina yüzünden gelenler, çelik duvara tırmananlar, boş duvardan üsse atlama. Hazır paket kullanılmadı (NavMesh dik duvarda güvenilir değil); yol cephe haritasından hesaplanır. Sırada: 100'den çok zombi için hızlandırma, el bombası ve patlayıcılar (ragdoll savrulması) |
 | 2026-12-28 | Sürü 200 zombi; kapıdan girenler yapılara dağılır; duvardaki ve kuledeki askerler içeriye de ateş eder |
 | 2026-12-28 | Sürü kapı önünde üçe bölünür: askerlere, kapıya, duvara; tırmanma yalnız doğuşta seçilenlere bağlı değil |
+| 2026-12-28 | Üç patlayıcı: el bombası (küçük), tank mermisi (orta), havan topu (büyük). Ölüm sayısı sınırlı, sağ kalan zombiler savrulup yerden kalkar. Unity'nin kendi fiziği kullanılır; Jolt için Unity'de yalnız topluluk bağlantısı var |
