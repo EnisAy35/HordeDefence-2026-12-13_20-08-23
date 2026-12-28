@@ -30,6 +30,8 @@ namespace HordeDefence.Combat
         [Tooltip("Besleme kapagi (M249); orijini mentese")]
         public Transform feedCover;
 
+        [Tooltip("Atista oynayan parcalar (surgu, tetik, serit...); bos olabilir")] public WeaponMotion motion;
+
         [Header("El noktalari (silah uzayi)")]
         public Vector3 magGrip;
         public Vector3 boltCatch, charge, chargeBack;

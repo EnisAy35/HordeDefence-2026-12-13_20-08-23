@@ -17,7 +17,7 @@ namespace HordeDefence.RTS
     public class SelectionManager : MonoBehaviour
     {
         public Camera cam;
-        public float dragThreshold = 6f;
+        public float dragThreshold = 12f;
         public float doubleClickTime = 0.3f;
         public float formationSpacing = 1.3f;
         [Tooltip("Tiklanan noktaya bu mesafedeki siper noktasi varsa siper emri olur")]
@@ -59,7 +59,8 @@ namespace HordeDefence.RTS
             Vector2 mp = mouse.position.ReadValue();
             bool shift = kb != null && kb.shiftKey.isPressed;
             bool overUI = IsPointerOverUI != null && IsPointerOverUI(mp);
-            UpdatePreview(mp, overUI);
+            if (UI.BuildPanel.Placing) { pressing = dragging = false; Visuals.Highlight.Hover = null; HidePreview(); return; }   // bina dikiliyor: tiklamalar onun
+            UpdatePreview(mp, overUI); HoverBuilding(mp, overUI);
             // G: ana kapiyi ac/kapat (askerler disari cikar; acikken zombiler de iceri girer)
             if (kb != null && kb.gKey.wasPressedThisFrame && Combat.Structure.LiveGate is Combat.Structure gt) gt.ToggleOpen();
             if (overUI && !pressing) return;
@@ -71,7 +72,7 @@ namespace HordeDefence.RTS
             {
                 pressing = false;
                 if (dragging) BoxSelect(dragStart, mp, shift);
-                else if (!ClickSpawnPad(mp) && !ClickGate(mp) && !ClickBuilding(mp)) ClickSelect(mp, shift);
+                else if (!ClickSpawnPad(mp) && !ClickGate(mp) && !ClickVehicle(mp, shift) && !ClickBuilding(mp)) ClickSelect(mp, shift);
                 dragging = false;
             }
 
@@ -79,8 +80,10 @@ namespace HordeDefence.RTS
             // olen askerler secimden duser
             if (selected.RemoveAll(u => u == null || u.IsDead) > 0) SelectionChanged?.Invoke();
 
-            if (mouse.rightButton.wasPressedThisFrame && selected.Count > 0 && ZombieUnderCursor(mp) is Combat.Health zt)
+            bool any = selected.Count > 0 || cars.Count > 0;
+            if (mouse.rightButton.wasPressedThisFrame && any && ZombieUnderCursor(mp) is Combat.Health zt)
             {
+                foreach (var v in cars) if (v != null) v.ForceTarget(zt);
                 // sag tik zombiye: secili askerler yalnizca ona nisan alir (olene ya da yeni emre kadar)
                 CancelWaiting();
                 foreach (var u in selected)
@@ -90,15 +93,15 @@ namespace HordeDefence.RTS
                 }
                 MoveMarker.Spawn(zt.transform.position, new Color(1f, 0.25f, 0.2f, 1f));
             }
-            else if (mouse.rightButton.wasPressedThisFrame && selected.Count > 0)
+            else if (mouse.rightButton.wasPressedThisFrame && any)
             {
                 bool run = Time.unscaledTime - lastRightClick < doubleClickTime;
                 lastRightClick = Time.unscaledTime;
-                if (GroundPoint(mp, out var point)) IssueMove(point, run);
+                if (GroundPoint(mp, out var point)) { if (cars.Count > 0) MoveMarker.Spawn(point, new Color(0.5f, 0.85f, 1f, 1f)); MoveCars(point); IssueMove(point, run); }
             }
 
             if (kb == null) return;
-            if (kb.xKey.wasPressedThisFrame) { CancelWaiting(); foreach (var u in selected) u.Stop(); }
+            if (kb.xKey.wasPressedThisFrame) { CancelWaiting(); foreach (var u in selected) u.Stop(); foreach (var v in cars) if (v != null) v.Stop(); }
 
             // ---- kontrol gruplari
             for (int i = 1; i <= 9; i++)
@@ -268,11 +271,21 @@ namespace HordeDefence.RTS
         {
             var menu = UI.BuildingMenu.Instance;
             if (menu == null) return false;
-            Buildings.BuildingSite site = null;
-            if (UnitUnderCursor(mp) == null && Physics.Raycast(cam.ScreenPointToRay(mp), out var hit, 1000f, ~0, QueryTriggerInteraction.Ignore)) site = hit.collider.GetComponentInParent<Buildings.BuildingSite>();
-            if (site == null) { menu.Close(); return false; }
-            menu.Open(site);
-            return true;
+            Buildings.BuildingSite site = null; Buildings.BaseBuilding built = null;
+            if (UnitUnderCursor(mp) == null) Buildings.BuildingPicker.Pick(cam.ScreenPointToRay(mp), out site, out built);
+            if (site != null) menu.Open(site); else if (built != null) menu.Open(built); else menu.Close();
+            return site != null || built != null;
+        }
+
+        Buildings.BuildingSite hoverSite; Buildings.BaseBuilding hoverBuilt;
+        /// <summary>Fare altindaki bina hafifce parlar: tiklanabilir oldugu gorunur. Asker seciliyken kapali (emir verilirken goz yormasin).</summary>
+        void HoverBuilding(Vector2 mp, bool overUI)
+        {
+            Buildings.BuildingSite site = null; Buildings.BaseBuilding built = null; var menu = UI.BuildingMenu.Instance;
+            if (!overUI && !dragging && selected.Count == 0 && cars.Count == 0 && Application.isFocused && UnitUnderCursor(mp) == null) Buildings.BuildingPicker.Pick(cam.ScreenPointToRay(mp), out site, out built);
+            if (menu != null && (site != null && menu.Site == site || built != null && menu.Built == built)) { site = null; built = null; }   // secili olan zaten parliyor
+            if (site == hoverSite && built == hoverBuilt && (site != null || built != null) == (Visuals.Highlight.Hover != null)) return;
+            hoverSite = site; hoverBuilt = built; Visuals.Highlight.Hover = Buildings.BuildingPicker.Outline(site, built);
         }
 
         Combat.Health ZombieUnderCursor(Vector2 mp)
@@ -318,6 +331,11 @@ namespace HordeDefence.RTS
                 if (sp.z > 0 && rect.Contains(sp)) inBox.Add(u);
             }
             SetSelection(inBox, additive);
+            foreach (var v in Vehicle.All)
+            {
+                var sp = cam.WorldToScreenPoint(v.transform.position + Vector3.up);
+                if (sp.z > 0 && rect.Contains(sp) && !v.IsDead && !cars.Contains(v)) SelectVehicle(v, true);
+            }
         }
 
         void SetSelection(List<UnitController> units, bool additive)
@@ -331,12 +349,40 @@ namespace HordeDefence.RTS
             if (!additive)
             {
                 foreach (var u in selected) if (u != null) u.SetSelected(false);
-                selected.Clear();
+                selected.Clear(); ClearCars();
             }
             if (units != null)
                 foreach (var u in units)
                     if (u != null && !selected.Contains(u)) { u.SetSelected(true); selected.Add(u); }
             SelectionChanged?.Invoke();
+        }
+
+        // ================= araclar (askerlerle birlikte secilebilir) =================
+        readonly List<Vehicle> cars = new List<Vehicle>();
+        public IReadOnlyList<Vehicle> Cars => cars;
+
+        public void SelectVehicle(Vehicle v, bool additive)
+        {
+            if (v == null || v.IsDead) return;
+            if (!additive) SetSelection(null, false);
+            if (cars.Remove(v)) v.SetSelected(false); else { cars.Add(v); v.SetSelected(true); }
+            SelectionChanged?.Invoke();
+        }
+        void ClearCars() { foreach (var v in cars) if (v != null) v.SetSelected(false); cars.Clear(); }
+
+        bool ClickVehicle(Vector2 mp, bool additive)
+        {
+            if (!Physics.Raycast(cam.ScreenPointToRay(mp), out var hit, 1000f, ~0, QueryTriggerInteraction.Ignore)) return false;
+            var v = hit.collider.GetComponentInParent<Vehicle>(); if (v == null || v.IsDead) return false;
+            SelectVehicle(v, additive); return true;
+        }
+
+        /// <summary>Araclar noktanin cevresine yan yana dagilir; askerler de seciliyse arkalarinda kalir.</summary>
+        void MoveCars(Vector3 point)
+        {
+            cars.RemoveAll(v => v == null || v.IsDead); if (cars.Count == 0) return;
+            Vector3 dir = point - cars[0].transform.position; dir.y = 0f; Vector3 right = Vector3.Cross(Vector3.up, dir.sqrMagnitude > 0.1f ? dir.normalized : Vector3.forward);
+            for (int i = 0; i < cars.Count; i++) cars[i].MoveTo(point + right * ((i - (cars.Count - 1) * 0.5f) * 3.6f) + (selected.Count > 0 ? dir.normalized * 3.5f : Vector3.zero));
         }
 
         /// <summary>Tek askeri secime ekler/cikarir (UI kartina Shift+tik).</summary>

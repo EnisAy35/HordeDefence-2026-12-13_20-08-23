@@ -39,6 +39,11 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: HD_Steel
     second: {fileID: 2100000, guid: 172036110f3d4c941b3e01f5b4065eb4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: HD_Weapon_HeavyGunner
+    second: {fileID: 2100000, guid: f5060070e617fb142b16de0b1c19a4ab, type: 2}
   materials:
     materialImportMode: 1
     materialName: 0
@@ -70,7 +75,7 @@ ModelImporter:
   meshes:
     lODScreenPercentages: []
     globalScale: 1
-    meshCompression: 2
+    meshCompression: 0
     addColliders: 0
     useSRGBMaterialColor: 1
     sortHierarchyByName: 1

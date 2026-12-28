@@ -186,32 +186,60 @@ def build(rig, key, G, objs):
     def hp(th, ph, o):
         a, f = math.radians(th), math.radians(ph); sy = math.sin(f); ry = Rf if sy < 0 else Rb; e = Vector((Rx + o, ry + o, Rz + o))
         p = Vector((e.x * math.sin(a) * math.cos(f), e.y * math.sin(a) * sy, e.z * math.cos(a))); return hc + p, Vector((p.x / e.x ** 2, p.y / e.y ** 2, p.z / e.z ** 2)).normalized()
+    def hq(th, ph, o):
+        """hp gibi, ama 82 dereceden sonra kivrilmaz: kabuk kafanin yanindan duz asagi iner (kask kafayi kavrar)."""
+        p, n = hp(min(th, 82), ph, o); return p - Vector((0, 0, math.radians(max(0, th - 82)) * (Rz + o))), n
+    def skin(p, o):
+        """Nokta tenin icinde ya da cok yakininda kaldiysa disari iter (kayis yuze gomulmesin)."""
+        q, n, _, _ = FACE.find_nearest(p); k = (p - q).dot(n); return p + n * (o - k) if abs(k) < .03 and k < o else p
+    def strip(pts, w, mt, o=.004):
+        """Yuze yatan kayis: noktalar kafanin ekseninden disari dogru tene oturtulur."""
+        q = []
+        for a in pts:
+            c = Vector((0, a.y * .35 + (hd.y + .005) * .65, a.z)); dv = Vector((a.x, a.y - c.y, 0)).normalized(); h, _, _, _ = FACE.ray_cast(c + dv * .25, -dv, .25); q.append((c + dv * (((h - c).length if h else (a - c).length) + o), dv))  # disaridan iceri: agzin ic yuzeyine takilmaz
+        rows = [[], []]
+        for i, (a, dv) in enumerate(q):
+            t_ = (q[min(i + 1, len(q) - 1)][0] - q[max(i - 1, 0)][0]).normalized(); sd_ = t_.cross(dv).normalized() * w / 2; rows[0].append(skin(a - sd_, o * .8)); rows[1].append(skin(a + sd_, o * .8))
+        ax_ = Vector((0, hd.y, 0)); hx.grid(rows, mt, outward_hint=lambda p: Vector((0, ax_.y, p.z))); hx.grid([[x + dv * -.002 for x, (_, dv) in zip(rw, q)] for rw in rows[::-1]], mt)
+        return [x for x, _ in q]
     hx = N("HeadKit"); nk = b["neck_01"]; co = N("NeckBand"); rows = []
     for z, o in ((nk.z + .000, .010), (nk.z + .020, .008), (nk.z + .040, .009)):
         c = Vector((nk.x, nk.y, z)); rows.append([c + dv * ((outer(FACE, c, dv, maxd=.2, gap=.02) or .06) + o) for dv in (pol(a) for a in lin(-180, 180, 25)[:-1])])
     co.grid(rows, CM, closed=True, outward_hint=lambda p: Vector((nk.x, nk.y, p.z))); co.done(rig, "neck_01", solidify=.005)
     if key != "Engineer":                                                                      # yuksek kesim: yanlar kulak ustunde, arka ensede
-        def cut(ph): s_ = math.sin(math.radians(ph)); return 71 + (13 * s_ * s_ if s_ < 0 else 30 * s_ ** 4)
-        he = N("Shell"); he.grid([[hp(max(u, .02) * cut(ph), ph, .021 - .006 * u ** 3)[0] for ph in lin(-180, 180, 41)[:-1]] for u in lin(0, 1, 12)], CV, closed=True, outward_hint=lambda p: hc); he.done(rig, "head", solidify=.009, rim=RU)
+        SH = .025                                                                              # kabugun kafadan uzakligi; arka enseye, yanlar kulakligin ustune kadar iner
+        def cut(ph): s_ = math.sin(math.radians(ph)); k = min(1, max(0, (s_ - .12) / .5)); return 80 + (6 * s_ * s_ if s_ < 0 else 29 * k * k * (3 - 2 * k))
+        A = lin(-180, 180, 41)[:-1]
+        he = N("Shell"); he.grid([[hq(max(u, .02) * cut(ph), ph, SH)[0] for ph in A] for u in lin(0, 1, 13)], CV, closed=True, outward_hint=lambda p: hc); he.done(rig, "head", solidify=.009, rim=RU)
+        li = N("Liner"); li.grid([[hq(cut(ph) - 1 - 22 * (1 - u), ph, .004 + (SH - .005) * (1 - u) ** .5 * .8)[0] for ph in A] for u in lin(0, 1, 4)], RU, closed=True, outward_hint=lambda p: hc); li.done(rig, "head", solidify=.004)
     if key != "Engineer":
         for ph in (0, 180):
-            p, d = hp(66, ph, .034); F = frame(p, d); hx.box(F, (.125, .012, .020), PO); hx.box(off(F, dy=.007), (.115, .006, .008), RU)
+            p, d = hp(68, ph, .037); F = frame(p, d); hx.box(F, (.125, .012, .020), PO); hx.box(off(F, dy=.007), (.115, .006, .008), RU)
             for dx in (-.045, 0, .045): hx.box(off(F, dy=.008, dx=dx), (.012, .006, .024), PO)
-        for th, ph, sz in ((8, 0, (.070, .005, .050)), (42, 28, (.055, .005, .038)), (42, 152, (.055, .005, .038)), (44, 90, (.07, .005, .04))): p, d = hp(th, ph, .032); hx.box(frame(p, d, up=Vector((0, -1, 0)) if th < 20 else Vector((0, 0, 1))), sz, RP)
-        p, d = hp(8, 0, .036); hx.box(frame(p, d, up=Vector((0, -1, 0))), (.050, .004, .030), AC); p, d = hp(44, 90, .036); hx.box(frame(p, d), (.05, .004, .026), AC)
-        p, d = hp(63, -90, .031); hx.box(frame(p, d), (.052, .014, .044), PO); hx.box(off(frame(p, d), dy=.012), (.030, .016, .026), PO)
-        p, d = hp(74, 90, .034); soft(hx, off(frame(p, d), dy=.012), (.105, .034, .058), CP, 6); p, d = hp(28, 118, .034); soft(hx, off(frame(p, d), dy=.008), (.030, .024, .050), RP, 6, 1)
+        for th, ph, sz in ((8, 0, (.070, .005, .050)), (42, 28, (.055, .005, .038)), (42, 152, (.055, .005, .038)), (44, 90, (.07, .005, .04))): p, d = hp(th, ph, .034); hx.box(frame(p, d, up=Vector((0, -1, 0)) if th < 20 else Vector((0, 0, 1))), sz, RP)
+        p, d = hp(8, 0, .038); hx.box(frame(p, d, up=Vector((0, -1, 0))), (.050, .004, .030), AC); p, d = hp(44, 90, .038); hx.box(frame(p, d), (.05, .004, .026), AC)
+        p, d = hp(63, -90, .036); hx.box(frame(p, d), (.052, .014, .044), PO); hx.box(off(frame(p, d), dy=.012), (.030, .016, .026), PO)
+        p, d = hp(78, 90, .036); soft(hx, off(frame(p, d), dy=.009), (.105, .034, .058), CP, 6); p, d = hp(28, 118, .036); soft(hx, off(frame(p, d), dy=.008), (.030, .024, .050), RP, 6, 1)
         if key == "Rifleman":                                                                  # yukari kaldirilmis cift tup
             p, d = hp(50, -90, .062); fw = Vector((0, -.80, .62)).normalized(); hx.box(frame(p, Vector((0, -1, .2)).normalized()), (.075, .034, .030), PO)
             for x in (-.027, .027): a = p + Vector((x, -.006, .004)); hx.cyl(a, a + fw * .058, .0165, .0150, PO, segs=10); hx.cyl(a + fw * .058, a + fw * .074, .0185, .0185, RU, segs=10); hx.cyl(a + fw * .074, a + fw * .076, .015, .015, GL, segs=10)
-        cn = Vector((0, ec.y + .052, ec.z - .050)); pts = [cn + dv * ((outer(FACE, cn, dv, maxd=.16, gap=.03) or .07) + (.004 if key != "HeavyGunner" else .013)) for dv in (Vector((math.cos(math.radians(a)), 0, math.sin(math.radians(a)))) for a in lin(-205, 25, 17))]
-        hx.grid([[p + Vector((0, dy, 0)) for p in pts] for dy in (-.008, .008)], BI, outward_hint=lambda p: cn)   # cene kayisi
+        up_ = .0075 if key != "HeavyGunner" else .014                                           # dort noktali cene kayisi: kasktan iki kayis cene kosesinde birlesir
+        J = Vector((.075, hd.y - .022, ec.z - .062))
+        for sx in (-1, 1):
+            j_ = Vector((sx * J.x, J.y, J.z))
+            for ph in (-38, 42):
+                a = hq(cut(ph) - 4, ph if sx > 0 else 180 - ph, .012)[0]; q = strip([a.lerp(j_, u) for u in lin(0, 1, 12)], .015, BI, up_); hx.cyl(q[0], q[0] + Vector((sx * .004, 0, 0)), .007, .007, PO, segs=8)
+            F = frame(q[-1], Vector((sx, -.2, 0)).normalized()); hx.box(off(F, dy=.002), (.024, .007, .022), PO)
+        cn = Vector((0, J.y, J.z)); pts = [cn + dv * ((outer(FACE, cn, dv, maxd=.16, gap=.03) or .07) + up_) for dv in (Vector((math.cos(math.radians(a)), 0, math.sin(math.radians(a)))) for a in lin(-180, 0, 21))]
+        hx.grid([[skin(p + Vector((0, dy, 0)), up_ * .8) for p in pts] for dy in (-.008, .008)], BI, outward_hint=lambda p: cn)   # cenenin altindan
         hx.grid([[p + (p - cn).normalized() * -.002 + Vector((0, dy, 0)) for p in pts] for dy in (.008, -.008)], BI)
+        if key != "HeavyGunner":                                                               # cenenin onunden (yarim maske varsa gorunmez)
+            zc = ec.z - .104; strip([Vector((.09 * math.cos(math.radians(a)), hd.y - .02 + .10 * math.sin(math.radians(a)), J.z + (zc - J.z) * math.sin(math.radians(-a)) ** .8)) for a in lin(-180, 0, 27)], .014, BI, up_)
     for sx in (-1, 1):                                                                         # kulaklik + mikrofon
-        d = Vector((sx, .05, 0)).normalized(); c = Vector((hd.x, hd.y + .010, hd.z + .062)); r = outer(FACE, c, d, maxd=.3, gap=.06) or .08; p = c + d * (r - .002); F = frame(p, d)
+        d = Vector((sx, .05, 0)).normalized(); c = Vector((hd.x, hd.y + .010, hd.z + (.062 if key == "Engineer" else .054))); r = outer(FACE, c, d, maxd=.3, gap=.06) or .08; p = c + d * (r - .002); F = frame(p, d)
         soft(hx, off(F, dy=.010), (.076, .026, .092), RU, 3.2); soft(hx, off(F, dy=.030), (.066, .030, .082), RP if key != "Engineer" else CP, 3.6); hx.box(off(F, dy=.046), (.030, .006, .045), PO if key != "Engineer" else AC)
         if sx > 0: tube(hx, [F @ Vector((0, .030, -.03)), Vector((ec.x + .062, ef + .035, ec.z - .058)), Vector((ec.x + .030, ef - .006, ec.z - .072))], .0032, PO); soft(hx, Matrix.Translation((ec.x + .024, ef - .009, ec.z - .073)), (.024, .014, .014), RU, 3, 1)
-        if key == "Engineer": tube(hx, [F @ Vector((0, .026, .04))] + [hp(th, 0 if sx > 0 else 180, .030)[0] for th in (62, 42, 21, 0)], .0058, PO, 6)
+        if key == "Engineer": tube(hx, [F @ Vector((0, .026, .04))] + [hp(th, 0 if sx > 0 else 180, .012 + .006 * math.sin(th / 84 * 3.1) + .009)[0] for th in (76, 62, 48, 34, 20, 8, 0)], .0058, PO, 6)
 
     def lens(h, o, w, mt, notch=0., sol=.003, name="Lens"):
         c = Vector((ec.x, ec.y + .060)).to_tuple() if False else (ec.x, ec.y + .060); r = ec.y + .060 - ef + o; rows = []
@@ -241,13 +269,13 @@ def build(rig, key, G, objs):
         rows = [[Vector((hd.x, hd.y + .02, ec.z + dz)) + dv * ((outer(FACE, Vector((hd.x, hd.y + .02, ec.z + dz)), dv, maxd=.2, gap=.03) or .09) + .011) for dv in (pol(a) for a in lin(-52, 232, 25))] for dz in (-.012, .014)]
         hx.grid(rows, RU, outward_hint=lambda p: Vector((hd.x, hd.y + .02, p.z)))
     if key == "Engineer":                                                                      # beyzbol sapkasi
-        tm = lambda ph: 76 + 4 * max(0, -math.sin(math.radians(ph))) + 14 * max(0, math.sin(math.radians(ph)))
-        cap = N("Cap"); cap.grid([[hp(max(u, .02) * tm(ph), ph, .013 + .007 * math.sin(u * 3.1))[0] for ph in lin(-180, 180, 37)[:-1]] for u in lin(0, 1, 11)], CV, closed=True, outward_hint=lambda p: hc); cap.done(rig, "head", solidify=.004)
+        tm = lambda ph: 84 + 2 * max(0, -math.sin(math.radians(ph))) + 15 * max(0, math.sin(math.radians(ph))) ** .7
+        cap = N("Cap"); cap.grid([[hq(max(u, .02) * tm(ph), ph, .012 + .006 * math.sin(u * 3.1) - .004 * u ** 4)[0] for ph in lin(-180, 180, 37)[:-1]] for u in lin(0, 1, 11)], CV, closed=True, outward_hint=lambda p: hc); cap.done(rig, "head", solidify=.004)
         br = N("CapBill"); rows = []
         for u in lin(0, 1, 6):
             row = []
             for ph in lin(-152, -28, 15):
-                p, _ = hp(tm(ph) - 3, ph, .015); k = math.sin(math.radians((ph + 152) / 124 * 180)) ** .7; row.append(p + Vector((0, -.078 * u * k, -.022 * u * k - .016 * u * ((ph + 90) / 62) ** 2)))
+                p, _ = hq(tm(ph) - 3, ph, .010); k = math.sin(math.radians((ph + 152) / 124 * 180)) ** .7; row.append(p + Vector((0, -.078 * u * k, -.022 * u * k - .016 * u * ((ph + 90) / 62) ** 2)))
             rows.append(row)
         br.grid(rows, CV, outward_hint=lambda p: p - Vector((0, 0, .1))); br.done(rig, "head", solidify=.004, rim=BI)
         p, d = hp(54, -90, .021); hx.box(frame(p, d), (.062, .005, .036), AC); p, d = hp(1, 0, .021); hx.cyl(p, p + d * .004, .007, .005, CP, segs=8)

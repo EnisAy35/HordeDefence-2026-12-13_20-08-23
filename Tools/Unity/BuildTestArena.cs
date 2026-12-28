@@ -424,7 +424,7 @@ public static class BuildTestArena
         {
             var srf = surfaces[i];
             srf.BuildNavMesh();
-            string navPath = i == 0 ? $"{navDir}/NavMesh-Environment.asset" : $"{navDir}/NavMesh-{srf.name}-{i}.asset";
+            string navPath = $"{navDir}/NavMesh-{(srf.agentTypeID == 0 ? "Environment" : "Vehicle")}.asset";   // adi yuzey sirasina degil ajan turune gore
             AssetDatabase.DeleteAsset(navPath);
             AssetDatabase.CreateAsset(srf.navMeshData, navPath);
             EditorUtility.SetDirty(srf);
@@ -697,7 +697,6 @@ public static class BuildTestArena
         cam.tag = "MainCamera";
         var rtsCam = cam.gameObject.AddComponent<RTSCameraController>();
         rtsCam.pivot = new Vector3(0, 0, 4); rtsCam.yaw = 180f; rtsCam.pitch = 52f; rtsCam.distance = 32f;
-        rtsCam.boundsX = new Vector2(-BuildX, BuildX);
         var camRot = Quaternion.Euler(rtsCam.pitch, rtsCam.yaw, 0);
         cam.transform.SetPositionAndRotation(rtsCam.pivot - camRot * Vector3.forward * rtsCam.distance, camRot);
         cam.GetUniversalAdditionalCameraData().renderPostProcessing = true;

@@ -26,6 +26,44 @@ namespace HordeDefence.Buildings
         [SerializeField] int cols, rows;
         [SerializeField, HideInInspector] bool[] blocked = new bool[0];
 
+        [Tooltip("Binanin ayrintili modeli (Scan doldurur)")] public Renderer model;
+        [SerializeField] Bounds pick, solid;
+
+        /// <summary>Tiklanabilir hacim: govde + tente, balkon, cati esyalari.</summary>
+        public Bounds Pickable => pick;
+        /// <summary>Yalniz govde (komsuyla cakismaz).</summary>
+        public Bounds Solid => solid;
+        Vector3[] verts; int[] tris;
+        /// <summary>Isin ayrintili modelin yuzeyine degiyor mu (su deposu, baca, korkuluk). Yalniz belirsiz yerlerde cagrilir.</summary>
+        public bool HitModel(Ray ray, out float dist)
+        {
+            dist = float.MaxValue; if (model == null) return false;
+            if (verts == null)
+            {
+                var m = model.GetComponent<MeshFilter>().sharedMesh; verts = new Vector3[0]; tris = new int[0];
+                if (m != null && m.isReadable) { verts = m.vertices; tris = m.triangles; var w = model.transform.localToWorldMatrix; for (int i = 0; i < verts.Length; i++) verts[i] = w.MultiplyPoint3x4(verts[i]); }
+            }
+            for (int i = 0; i < tris.Length; i += 3)
+            {
+                Vector3 a = verts[tris[i]], e1 = verts[tris[i + 1]] - a, e2 = verts[tris[i + 2]] - a, p = Vector3.Cross(ray.direction, e2); float det = Vector3.Dot(e1, p); if (det < 1e-7f) continue;   // arka yuz gorunmez
+                Vector3 s = ray.origin - a; float u = Vector3.Dot(s, p) / det; if (u < 0f || u > 1f) continue;
+                Vector3 q = Vector3.Cross(s, e1); float v = Vector3.Dot(ray.direction, q) / det; if (v < 0f || u + v > 1f) continue;
+                float t = Vector3.Dot(e2, q) / det; if (t > 0f && t < dist) dist = t;
+            }
+            return dist < float.MaxValue;
+        }
+
+        /// <summary>Secilince parlayan parcalar: bina ve takili yukseltme.</summary>
+        public Renderer[] Outline
+        {
+            get
+            {
+                var l = new List<Renderer>(); if (model != null) l.Add(model); if (TryGetComponent<MeshRenderer>(out var wall)) l.Add(wall);
+                if (root != null) foreach (var r in root.GetComponentsInChildren<MeshRenderer>()) if (r.name != "WindowRoom" && !r.name.StartsWith("SM_Win_")) l.Add(r);
+                return l.ToArray();
+            }
+        }
+
         public BuildingUpgradeData Current { get; private set; }
         public Vector3 Right => Vector3.Cross(front, Vector3.up);   // disaridan bakinca cephe boyunca
         const float Cell = 0.25f;
@@ -164,6 +202,7 @@ namespace HordeDefence.Buildings
         /// <summary>Binanin govdesi (kutu) ve ayrintili modeli verilir; geri kalan her sey ucgenlerden cikarilir. Donus: ozet.</summary>
         public string Scan(Bounds body, Renderer detail, Func<Material, bool> isGlass)
         {
+            model = detail; pick = solid = body; pick.Encapsulate(detail.bounds.min + new Vector3(0.3f, 0, 0)); pick.Encapsulate(detail.bounds.max - new Vector3(0.3f, 0, 0));
             var mesh = detail.GetComponent<MeshFilter>().sharedMesh; var m = detail.transform.localToWorldMatrix; var vs = mesh.vertices;
             for (int i = 0; i < vs.Length; i++) vs[i] = m.MultiplyPoint3x4(vs[i]);
             var tris = new List<int>(); var glass = new List<int>(); var mats = detail.sharedMaterials;

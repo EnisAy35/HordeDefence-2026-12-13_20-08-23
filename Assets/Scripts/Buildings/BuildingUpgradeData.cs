@@ -13,6 +13,7 @@ namespace HordeDefence.Buildings
         public string title;
         [TextArea] public string description;
         public Color color = Color.white;
+        [Tooltip("Menudeki kart resmi")] public Texture picture;
         [Header("Etki")]
         public int soldierCapacity;
         public int civilianCapacity;

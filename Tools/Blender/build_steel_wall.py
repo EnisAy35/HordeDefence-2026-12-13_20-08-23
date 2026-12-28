@@ -84,7 +84,7 @@ def topdeck(s):
     return H.obj(f"SM_SteelDeck_{'L' if s < 0 else 'R'}", bm, MATS, 35)
 
 
-TX, TZ, TD, TW = 8.95, 3.75, 5.2, 2.1                              # kule merkezi (kullanicinin X isaretleri), kat yuksekligi, genislik
+TX, TZ, TD, TW = 8.95, 3.75, 6.4, 2.1                              # kule merkezi (kullanicinin X isaretleri), kat yuksekligi, genislik
 
 
 def wing(s):
@@ -171,10 +171,10 @@ def tower(s):
     bm = bmesh.new(); x, z, h = s * TX, TZ, TW / 2
     for a in (-1, 1):
         for b in (-1, 1): beam(bm, (x + a * (h - .1), 0, z + b * (h - .1)), (x + a * (h - .1), TD + 2.2, z + b * (h - .1)), .15); box(bm, (x + a * (h - .1), .04, z + b * (h - .1)), (.42, .08, .42), TR)
-    for y in (1.75, 3.5):
+    for y in (1.6, 3.2, 4.8):                                                                         # kat zemini 6,4: ust kattaki askerin (4,3 + 1,8) basinin ustunde
         for a in (-1, 1): beam(bm, (x - h + .1, y, z + a * (h - .1)), (x + h - .1, y, z + a * (h - .1)), .11); beam(bm, (x + a * (h - .1), y, z - h + .1), (x + a * (h - .1), y, z + h - .1), .11)
     w = TW - .3; ang = math.degrees(math.atan2(1.6, w)); L = math.hypot(1.6, w)
-    for k, y in enumerate((.9, 2.62, 4.3)):
+    for k, y in enumerate((.82, 2.4, 4., 5.55)):
         g = 1 if k % 2 else -1
         for a in (-1, 1): box(bm, (x + a * (h - .06), y, z), (.03, .08, L), TR, (ang * g * a, 0, 0))
         box(bm, (x, y, z - h + .06), (L, .08, .03), TR, (0, 0, ang * g))
@@ -186,9 +186,9 @@ def tower(s):
     for i in range(8): box(bm, (x - 1.05 + i * .3, TD - .12, z - h - .145), (.13, .2, .012), HZ, (0, 0, -35))
     lz = z + h + .2; lx = x + s * .56                                                                # arka merdiven + sirt kafesi
     for a in (-.31, .31): cyl(bm, (lx + a, 0, lz), (lx + a, TD + 1.1, lz), .026, n=6, mat=TR)
-    for i in range(16): cyl(bm, (lx - .31, .32 + i * .3, lz), (lx + .31, .32 + i * .3, lz), .016, n=5, mat=TR)
-    for i in range(3):
-        y = 2.4 + i * 1.1; q = [(lx + .46 * math.cos(t), y, lz + 1.02 * math.sin(t)) for t in [math.pi * k / 6 for k in range(7)]]
+    for i in range(20): cyl(bm, (lx - .31, .32 + i * .3, lz), (lx + .31, .32 + i * .3, lz), .016, n=5, mat=TR)
+    for i in range(4):
+        y = 2.4 + i * 1.12; q = [(lx + .46 * math.cos(t), y, lz + 1.02 * math.sin(t)) for t in [math.pi * k / 6 for k in range(7)]]
         for a, b in zip(q, q[1:]): cyl(bm, a, b, .014, n=4, mat=HZ)
     return H.obj(f"SM_SteelTower_{'L' if s < 0 else 'R'}", bm, MATS, 35)
 

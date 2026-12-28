@@ -102,6 +102,7 @@ namespace HordeDefence.Units
                 wi.magazine.localPosition = magBasePos; wi.magazine.localRotation = magBaseRot;
             }
             if (wi != null && wi.feedCover != null && weapon != null) wi.feedCover.rotation = weapon.rotation * coverBaseRot;
+            if (wi != null && wi.motion != null) { wi.motion.Pull(0f); wi.motion.Release(); }
             rT = -1f; coverAng = 0f;
         }
 
@@ -109,7 +110,11 @@ namespace HordeDefence.Units
         {
             if (rT < 0f) { rBlend = 0f; return; }
             rT += Time.deltaTime;
-            if (rT >= rDur) EndReload();
+            if (rT >= rDur) { EndReload(); return; }
+            if (wi == null || wi.motion == null || rKeys == null) return;
+            float t = RTime;   // kurma kolu eli izler, birakinca yayla doner; M4'te surgu tutucuya basinca surgu one gider
+            if (rKeys == MagEmptyCharge) { wi.motion.Pull(t < 2.12f ? Mathf.InverseLerp(1.98f, 2.12f, t) : 1f - Mathf.InverseLerp(2.14f, 2.19f, t)); if (t > 2.12f) wi.motion.Release(); }
+            else if (rKeys == MagEmptyBolt && t > 2.02f) wi.motion.Release();
         }
 
         /// <summary>Taslak saniye cinsinden simdiki an.</summary>
