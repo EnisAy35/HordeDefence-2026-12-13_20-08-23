@@ -154,6 +154,10 @@ namespace HordeDefence.Combat
             return h != null && h.team != Team.Structure;
         }
 
+        /// <summary>Parmaklik korkuluk katmani (TransparentFX): yurumeyi keser, gorusu ve mermiyi kesmez.</summary>
+        public const int SeeThroughLayer = 1;
+        public const int SightMask = ~(1 << SeeThroughLayer);
+
         // kalabalikta isin cok zombiden gecer: tampon dolarsa arkadaki duvar kacar
         static readonly RaycastHit[] hits = new RaycastHit[64];
         static readonly Collider[] overlaps = new Collider[32];
@@ -163,7 +167,7 @@ namespace HordeDefence.Combat
         /// <summary>Nokta sabit bir engelin (duvar, arac, siper) icinde mi. Ornek: namlu ucu duvara girmis.</summary>
         public static bool InsideSolid(Vector3 p, Transform self)
         {
-            int n = Physics.OverlapSphereNonAlloc(p, 0.015f, overlaps, ~0, QueryTriggerInteraction.Ignore);
+            int n = Physics.OverlapSphereNonAlloc(p, 0.015f, overlaps, SightMask, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < n; i++) if (Blocks(overlaps[i], self, null)) return true;
             return false;
         }
@@ -186,7 +190,7 @@ namespace HordeDefence.Combat
             float len = d.magnitude;
             if (len < 0.01f) return true;
             Rays++;
-            int n = Physics.RaycastNonAlloc(from, d / len, hits, len, ~0, QueryTriggerInteraction.Ignore);
+            int n = Physics.RaycastNonAlloc(from, d / len, hits, len, SightMask, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < n; i++) if (Blocks(hits[i].collider, self, target)) return false;
             return true;
         }

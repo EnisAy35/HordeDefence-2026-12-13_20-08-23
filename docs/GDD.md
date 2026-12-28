@@ -156,8 +156,10 @@ Sonra eklenecek: çömel/yat emri, birden fazla tim, doğrudan kontrol (C seçen
 - **Sur dibine ateş:** duvarın dibindeki zombi gözden görünmez; asker **atış basamağında** (parapet arkası 35 cm yükselti) parapete yaslanıp gövdesini kenardan aşırır, mazgal aralığından aşağı ateş eder (namlu en çok 52° aşağı).
 - **Yakın mesafe:** zombi 2,2 m içindeyse asker namlunun tam hizasını beklemeden ateş eder; 1,1 m içine girerse **dipçik darbesi** (prosedürel: geri çek, sert it): 30 hasar, zombi ~1 m geri sendeler, saldırısı kesilir; 1,3 s bekleme.
 - **İki saldırı düğmesi** (üst orta): **Normal saldırı [N]** sıradaki dalga, **Sürü saldırısı [H]** sürü. Saldırılar şimdilik yalnız düğmeyle başlar (`autoWaves` kapalı; açılırsa eski geri sayım döner).
-- **Sürü saldırısı:** 100 zombi aynı anda, omuz omuza (yarıçap 0,23 m), benzer hızla (2,5-3,4 m/s); canları türünün %35'i. Yaklaşık dörtte biri bina yüzlerinden gelir (yarısı doğrudan duvarda doğar, yarısı kaldırımdan tırmanır), %8'i kapı yerine çelik duvarın ön yüzünden tırmanır, kalanı kapıya yüklenir.
-- **Çelik duvarın üstü:** tırmananlar oradaki askerlere saldırır; asker kalmayınca ya da duvar baştan boşsa arkadan üsse atlar. Duvarda vurulan zombi ragdoll olarak düşer.
+- **Sürü saldırısı:** 200 zombi aynı anda, omuz omuza (yarıçap 0,23 m), benzer hızla (2,5-3,4 m/s); canları türünün %35'i. Yaklaşık dörtte biri bina yüzlerinden gelir (yarısı doğrudan duvarda doğar, yarısı kaldırımdan tırmanır), %8'i kapı yerine çelik duvarın ön yüzünden tırmanır, kalanı kapıya yüklenir.
+- **İçeri girenler dağılır:** kapıdan giren zombi çelik duvarın üstündeki askerin peşine düşmez. Çoğu (%70) bir üs yapısı seçip çevresinde kendi yerine gider, askere ancak 6 m içindeyse saldırır; kalanı yerdeki en yakın askere, yoksa yine yapılara gider.
+- **Duvardaki asker iki yana da ateş eder:** parmaklık korkuluklar görüşü ve mermiyi kesmez, kulenin arkası parmaklık. İçeri girmiş zombi dışarıda bekleyenden önceliklidir. Kör nokta: duvarın hemen dibi (üst kat ~5 m, kule ~12 m).
+- **Çelik duvarın üstü:** tırmananlar oradaki askerlere paylaşarak saldırır (bir askerin başında 5 zombi varsa sonrakiler ötekilere koşar; kuleye çıkamazlar); asker kalmayınca ya da duvar baştan boşsa arkadan üsse atlar. Duvarda vurulan zombi ragdoll olarak düşer.
 - **Oyun sonu:** **Ana Üs Kamyonu yıkılırsa "ÜS DÜŞTÜ"**; R ile yeniden. Panel: üst orta dalga/kalan/öldürülen, sağ üst yapı can çubukları.
 - Kod: `Combat/WaveSpawner`, `Combat/Structure`, `UI/WaveHUD`, `Units/ZombieAI` (hedef önceliği), `UnitCombat.LeanOver` + `WeaponHolder` (sarkma pozu).
 
@@ -464,3 +466,4 @@ Oynanış etkilenmez: collider, NavMesh ve siper noktaları eski kutulardadır; 
 | 2026-12-27 | Yeni silah modelleri ve atışta oynayan parçalar. Gözetleme kuleleri 5,2 m'den 6,4 m'ye uzatıldı: kuledeki asker duvardakiyle üst üste binmesin. |
 | 2026-12-28 | Devriye aracı Humvee görünümünde; ateşi otomatik taret değil, taretteki asker yapıyor. Kamera gezinme sınırı kaldırıldı |
 | 2026-12-28 | Sürü saldırısı: iki ayrı düğme, 100 zayıf zombi, bina yüzünden gelenler, çelik duvara tırmananlar, boş duvardan üsse atlama. Hazır paket kullanılmadı (NavMesh dik duvarda güvenilir değil); yol cephe haritasından hesaplanır. Sırada: 100'den çok zombi için hızlandırma, el bombası ve patlayıcılar (ragdoll savrulması) |
+| 2026-12-28 | Sürü 200 zombi; kapıdan girenler yapılara dağılır; duvardaki ve kuledeki askerler içeriye de ateş eder |

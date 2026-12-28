@@ -20,7 +20,7 @@ public static class SteelWall
             else if (t.name == "GateBridge") t.gameObject.SetActive(false);
             else if (t.name is "Parapet" or "ParapetCap" or "FiringStep" || t.name.StartsWith("Merlon")) { Hide(t); Raise(t); }
             else if (t.name == "Ramp") { t.GetComponent<Renderer>().sharedMaterial = slot["WallSteel"]; Physics.SyncTransforms(); t.position += Vector3.up * (D1 - t.GetComponent<Collider>().bounds.max.y); }
-            else if (t.name == "RampRail") { Vector3 a = new(t.position.x, .62f, Foot), b = new(t.position.x, D1 + .62f, 2.25f); t.position = (a + b) / 2; t.localScale = new Vector3(t.localScale.x, t.localScale.y, (b - a).magnitude); }
+            else if (t.name == "RampRail") { SeeThrough(t); Vector3 a = new(t.position.x, .62f, Foot), b = new(t.position.x, D1 + .62f, 2.25f); t.position = (a + b) / 2; t.localScale = new Vector3(t.localScale.x, t.localScale.y, (b - a).magnitude); }
             else if (t.name is "FloodPole" or "FloodLight") Raise(t);
         }
         foreach (Transform t in covers) if (t.GetComponent<CoverPoint>() && Mathf.Abs(t.position.z - .35f) < .02f) Raise(t);
@@ -89,9 +89,11 @@ public static class SteelWall
     static void Hide(Transform t) { if (t.TryGetComponent<Renderer>(out var r)) r.enabled = false; }
     static float shift; static void Raise(Transform t) => t.position += Vector3.up * shift;                   // ikinci calistirmada shift = 0
     static Bounds Zone(float a, float b, float y0, float y1, float z0, float z1) { var q = new Bounds(); q.SetMinMax(new Vector3(Mathf.Min(a, b), y0, z0), new Vector3(Mathf.Max(a, b), y1, z1)); return q; }
-    static void Box(string n, float a, float b, float y0, float y1, float z0, float z1) { var q = Zone(a, b, y0, y1, z0, z1); var t = New(n, col); t.position = q.center; t.gameObject.AddComponent<BoxCollider>().size = q.size; t.gameObject.isStatic = true; }
+    static void Box(string n, float a, float b, float y0, float y1, float z0, float z1) { var q = Zone(a, b, y0, y1, z0, z1); var t = New(n, col); t.position = q.center; t.gameObject.AddComponent<BoxCollider>().size = q.size; t.gameObject.isStatic = true; SeeThrough(t); }
+    /// <summary>Parmaklik korkuluklar gorusu ve mermiyi kesmez: duvardaki asker iceriye de ates eder.</summary>
+    public static bool SeeThrough(Transform t) { if (t.name is not ("Korkuluk" or "KuleArka" or "RampRail" or "RampaKenar" or "MerdivenKenar")) return false; t.gameObject.layer = Health.SeeThroughLayer; return true; }
     static void Plate(Vector3 p, Quaternion q, Vector3 z) { var o = GameObject.CreatePrimitive(PrimitiveType.Cube); Object.DestroyImmediate(o.GetComponent<Collider>()); o.name = "RampaSac"; o.transform.SetParent(vis, false); o.transform.SetPositionAndRotation(p, q); o.transform.localScale = z; o.GetComponent<Renderer>().sharedMaterial = slot["WallTrim"]; o.isStatic = true; }
-    static void Slope(string n, Vector3 a, Vector3 b, float w, float h = .12f) { var t = New(n, col); var r = Quaternion.LookRotation(b - a); t.SetPositionAndRotation((a + b) / 2 - r * Vector3.up * (h > .2f ? 0 : .06f), r); if (h > .2f) { var m = t.gameObject.AddComponent<Unity.AI.Navigation.NavMeshModifier>(); m.overrideArea = true; m.area = 1; } t.gameObject.AddComponent<BoxCollider>().size = new Vector3(w, h, (b - a).magnitude + .1f); t.gameObject.isStatic = true; }
+    static void Slope(string n, Vector3 a, Vector3 b, float w, float h = .12f) { var t = New(n, col); SeeThrough(t); var r = Quaternion.LookRotation(b - a); t.SetPositionAndRotation((a + b) / 2 - r * Vector3.up * (h > .2f ? 0 : .06f), r); if (h > .2f) { var m = t.gameObject.AddComponent<Unity.AI.Navigation.NavMeshModifier>(); m.overrideArea = true; m.area = 1; } t.gameObject.AddComponent<BoxCollider>().size = new Vector3(w, h, (b - a).magnitude + .1f); t.gameObject.isStatic = true; }
     static void Cover(Transform p, string n, Vector3 at) { var t = New(n, p); t.SetPositionAndRotation(at, Quaternion.Euler(0, 180, 0)); t.gameObject.AddComponent<CoverPoint>().height = CoverHeight.Low; }
     static MeshRenderer Model(string n, Transform p, string pre = "SM_Steel")
     {

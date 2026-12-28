@@ -11,7 +11,7 @@ namespace HordeDefence.Combat
     /// Zombi dalgalari: sokagin uzak ucundan (karsidan) gruplar halinde cikar, us kapisina kosarlar.
     ///  Geri sayim -> dogum -> catisma (dalga zombileri olene kadar) -> ara -> sonraki dalga.
     ///  Her dalga daha kalabalik ve dayanikli; turler (ZombieKind) dalgaya gore katilir: Runner/Fat 2., Brute 3. dalgadan.
-    ///  Suru saldirisi (StartHorde, H): yuzlerce zayif zombi ayni anda, omuz omuza; bir kismi bina yuzlerinden (WallCrawler).
+    ///  Suru saldirisi (StartHorde, H): 200 zayif zombi ayni anda, omuz omuza; bir kismi bina yuzlerinden (WallCrawler).
     ///  N: normal dalgayi baslat. autoWaves kapaliysa saldirilar yalniz dugmeyle gelir. Ana us kamyonu (HQ) yikilirsa oyun biter (R: yeniden).
     /// </summary>
     public class WaveSpawner : MonoBehaviour
@@ -46,7 +46,7 @@ namespace HordeDefence.Combat
         public bool autoWaves = false;
 
         [Header("Suru saldirisi")]
-        public int hordeCount = 100;
+        public int hordeCount = 200;
         [Tooltip("Bina yuzunden gelenlerin orani")] [Range(0, 1)] public float hordeWallShare = 0.24f;
         [Tooltip("Bunlarin ne kadari dogrudan bina yuzunde dogar (kalani kaldirimdan tirmanir)")] [Range(0, 1)] public float hordeBornOnWall = 0.5f;
         [Tooltip("Kapiya degil celik duvarin ustune tirmananlarin orani")] [Range(0, 1)] public float hordeSteelShare = 0.08f;

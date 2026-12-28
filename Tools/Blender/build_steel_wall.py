@@ -1,5 +1,5 @@
 """HordeDefence - moduler demir savunma duvari (iki katli, dikey kalkan kapi).
-  blender -b -P Tools/Blender/build_steel_wall.py -- [--preview klasor] [--export]
+  blender -b -P Tools/Blender/build_steel_wall.py -- [--preview klasor] [--export [--only Tower]]
 Unity uzayi, metre: X duvar boyunca, Y yukari, disari = -Z. Kat dosemeleri y=3 ve y=6; on yuz z=-0.6, arka z=2.4.
 """
 import sys, os, math, random
@@ -181,7 +181,7 @@ def tower(s):
     deck(bm, x - h - .12, x + h + .12, TD, z - h - .12, z + h + .12)
     for a in (-1, 1):                                                                                # kabin: gogus hizasi zirh, dort yone acik
         box(bm, (x + a * (h + .05), TD + .52, z), (.06, 1., TW + .1), ST); box(bm, (x + a * (h + .05), TD + 1.04, z), (.16, .06, TW + .2), TR)
-    ribbed(bm, x, TD + .02, TD + 1.02, z - h - .04, TW + .1); box(bm, (x, TD + 1.04, z - h - .05), (TW + .3, .06, .18), TR); box(bm, (x - s * .45, TD + .52, z + h + .05), (1.26, 1., .06), ST)   # arkada yalniz merdiven agzi acik
+    ribbed(bm, x, TD + .02, TD + 1.02, z - h - .04, TW + .1); box(bm, (x, TD + 1.04, z - h - .05), (TW + .3, .06, .18), TR); rail(bm, x - s * .45 - .63, x - s * .45 + .63, TD, z + h + .05)   # arka parmaklik: kuledeki asker usse de ates eder; merdiven agzi acik
     for a in (-1, 1): box(bm, (x + a * .72, TD + 1.36, z - h - .06), (.62, .6, .05), ST)     # on zirh kanatlari, arasi ates yarigi
     for i in range(8): box(bm, (x - 1.05 + i * .3, TD - .12, z - h - .145), (.13, .2, .012), HZ, (0, 0, -35))
     lz = z + h + .2; lx = x + s * .56                                                                # arka merdiven + sirt kafesi
@@ -246,7 +246,9 @@ def main():
     parts = [wing(-1), wing(1), top(), gatehouse(), tower(-1), tower(1), topdeck(-1), topdeck(1), roof(-1), roof(1)]; leaves = [leaf(0), leaf(1)]
     for o in parts + leaves: print("PARCA", o.name, sum(len(p.vertices) - 2 for p in o.data.polygons))
     if "--export" in a:
-        for o in parts + leaves: H.export(o, "Props")
+        only = a[a.index("--only") + 1] if "--only" in a else ""                                    # --only Tower: yalniz adinda gecenler
+        for o in parts + leaves:
+            if only in o.name: H.export(o, "Props")
     if "--preview" in a: preview(a[a.index("--preview") + 1], leaves)
 
 
