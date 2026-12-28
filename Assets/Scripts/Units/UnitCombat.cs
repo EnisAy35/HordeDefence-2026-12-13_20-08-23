@@ -245,11 +245,15 @@ namespace HordeDefence.Units
             return p;
         }
 
+        const float InsideFirst = 7f;
         /// <summary>Tehdit sirasi: yatay mesafe; baska kattaki (sur dibi) daha uzak sayilir, dibe kadar gelemez.</summary>
         float Threat(Health h)
         {
             float dy = Mathf.Abs(h.transform.position.y - transform.position.y);
-            return Dist(h) + (dy > 1.5f ? dy * 1.5f : 0f);
+            float d = Dist(h) + (dy > 1.5f ? dy * 1.5f : 0f);
+            // duvardaki asker: usse girmis zombi, disarida bekleyenden once gelir (ayni kattaki yine en once)
+            if (dy > 1.5f && transform.position.y > 1.4f && h.transform.position.z > transform.position.z + 1.5f) d = Mathf.Max(1f, d - InsideFirst);
+            return d;
         }
 
         /// <summary>Kilitli hedefi izle: gorunen nokta, namlunun gordugu nokta. Gogus aciksa gogse doner.</summary>
@@ -629,7 +633,7 @@ namespace HordeDefence.Units
                 // iska: hedefin yanindan gecer, yere ya da engele kadar
                 Vector3 dir = (aim + Random.onUnitSphere * Mathf.Lerp(0.6f, 1.4f, Random.value) - from).normalized;
                 Vector3 org = LeanOver ? from : start;   // burun buruna namlu duvara girmis olabilir: iska da govdeden olculur
-                end = Physics.Raycast(org, dir, out var rh, range * 1.2f, ~0, QueryTriggerInteraction.Ignore) ? rh.point : org + dir * range;
+                end = Physics.Raycast(org, dir, out var rh, range * 1.2f, Health.SightMask, QueryTriggerInteraction.Ignore) ? rh.point : org + dir * range;
             }
             ShowShot(from, end);
             Shot?.Invoke(from, end, hit);

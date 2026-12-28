@@ -155,6 +155,12 @@ Sonra eklenecek: çömel/yat emri, birden fazla tim, doğrudan kontrol (C seçen
 - **Kapıyı açma:** **G** ya da kapıya sol tık → iki kanat yukarı kalkar (2,2 s). Açıkken askerler dışarıdaki **ileri mevzilere** (jersey bariyerlerin arkası) çıkabilir, **zombiler de içeri girebilir**. Kapanırken geçitte biri varsa bekler ("geçit dolu"); kanat yoldayken biri hattına girerse geri açılır, geçit boşalınca kapanır. Kapının üstündeki köprüde duran asker geçidi doldurmaz. Açık kapı, kapı açıklığına sol tıkla kapanır. NavMesh geçişi kanatla birlikte açılıp kapanır. Kapalı kapıdan asker geçemez.
 - **Sur dibine ateş:** duvarın dibindeki zombi gözden görünmez; asker **atış basamağında** (parapet arkası 35 cm yükselti) parapete yaslanıp gövdesini kenardan aşırır, mazgal aralığından aşağı ateş eder (namlu en çok 52° aşağı).
 - **Yakın mesafe:** zombi 2,2 m içindeyse asker namlunun tam hizasını beklemeden ateş eder; 1,1 m içine girerse **dipçik darbesi** (prosedürel: geri çek, sert it): 30 hasar, zombi ~1 m geri sendeler, saldırısı kesilir; 1,3 s bekleme.
+- **İki saldırı düğmesi** (üst orta): **Normal saldırı [N]** sıradaki dalga, **Sürü saldırısı [H]** sürü. Saldırılar şimdilik yalnız düğmeyle başlar (`autoWaves` kapalı; açılırsa eski geri sayım döner).
+- **Sürü saldırısı:** 200 zombi aynı anda, omuz omuza (yarıçap 0,23 m), benzer hızla (2,5-3,4 m/s); canları türünün %35'i. Yaklaşık dörtte biri bina yüzlerinden gelir (yarısı doğrudan duvarda doğar, yarısı kaldırımdan tırmanır), %8'i kapı yerine çelik duvarın ön yüzünden tırmanır, kalanı kapıya yüklenir.
+- **Dalga duvara çarpınca bölünür (kapı kapalıyken):** sokaktan gelenlerin %25'i askerlere bakmadan kapıya yüklenir, %12'si askerleri es geçip çelik duvara tırmanır, %20'si önce kapı önündeki askerlere saldırır ve onlar ölünce tırmanır, kalanı askerlere, sonra kapıya saldırır. Aynı anda en çok 24 zombi çelik duvarda; ağır zombiler tırmanamaz. Yolu kesilen tırmanıcı başka yerden dener.
+- **İçeri girenler dağılır:** kapıdan giren zombi çelik duvarın üstündeki askerin peşine düşmez. Çoğu (%70) bir üs yapısı seçip çevresinde kendi yerine gider, askere ancak 6 m içindeyse saldırır; kalanı yerdeki en yakın askere, yoksa yine yapılara gider.
+- **Duvardaki asker iki yana da ateş eder:** parmaklık korkuluklar görüşü ve mermiyi kesmez, kulenin arkası parmaklık. İçeri girmiş zombi dışarıda bekleyenden önceliklidir. Kör nokta: duvarın hemen dibi (üst kat ~5 m, kule ~12 m).
+- **Çelik duvarın üstü:** tırmananlar oradaki askerlere paylaşarak saldırır (bir askerin başında 5 zombi varsa sonrakiler ötekilere koşar; kuleye çıkamazlar); bütün askerlerin başı doluysa 1-3 saniye içinde beklemeden üsse atlar ve binalara saldırırlar; asker kalmayınca ya da duvar baştan boşsa arkadan üsse atlar. Duvarda vurulan zombi ragdoll olarak düşer.
 - **Oyun sonu:** **Ana Üs Kamyonu yıkılırsa "ÜS DÜŞTÜ"**; R ile yeniden. Panel: üst orta dalga/kalan/öldürülen, sağ üst yapı can çubukları.
 - Kod: `Combat/WaveSpawner`, `Combat/Structure`, `UI/WaveHUD`, `Units/ZombieAI` (hedef önceliği), `UnitCombat.LeanOver` + `WeaponHolder` (sarkma pozu).
 
@@ -251,6 +257,17 @@ Sokaktaki her bina yükseltilebilir. Binanın **herhangi bir yerine** sol tık (
 - Yerleşim otomatik: `BuildingSite.Scan` binanın sokak cephesini, pencerelerini, afiş yerini ve çatıdaki boş alanı modelden çıkarır. Yeni tür = yeni `BuildingUpgradeData` asset'i.
 - Kapasiteler hesaplanır (`BuildingSite.SoldierCapacity`, `CivilianCapacity`, `HasTechnology`) ama asker yeri kışlanın sınırına eklenir; sivil kurtarma ve teknoloji ağacı henüz yoktur.
 - Açık: maliyet, süre, seviye, binanın zarar görmesi.
+
+### 6.2 Ele Geçirilen Binalar (yapılacak, 2026-12-28 istendi)
+Üsse giren zombilerin bir kısmı yükseltilmiş sokak binalarına da girer. Bir binaya **2-3 zombi** girince içindekiler zombiye dönüşür ve **camlardan atlayarak, kapıdan koşarak** dışarı çıkar:
+
+| Bina | Çıkan zombi |
+|---|---|
+| Sivil Merkezi | İçinde o an kaç sivil varsa o kadar (sivil yoksa çıkmaz) |
+| Baraka | 20 (eklediği asker yeri kadar) |
+| Teknoloji Merkezi | 10 |
+
+Ön koşul: Sivil Merkezi için sivil sayısının tutulması (sivil kurtarma henüz yok). Açık soru: bina sonra yükseltmesini kaybeder mi, Baraka'nın verdiği asker yeri gider mi?
 
 ## 7. Kaynaklar
 | Kaynak | Nereden | Nereye |
@@ -460,3 +477,6 @@ Oynanış etkilenmez: collider, NavMesh ve siper noktaları eski kutulardadır; 
 | 2026-12-26 | Üs alanı oyuncu tarafından inşa edilir: Kışla (asker) ve Garaj (devriye aracı), ızgaraya yerleştirme, sağ altta panel. Binanın her yerine tıklanır, seçili bina açık mavi parlar. Araç arkadaki hedefe geri geri gider |
 | 2026-12-27 | Yeni silah modelleri ve atışta oynayan parçalar. Gözetleme kuleleri 5,2 m'den 6,4 m'ye uzatıldı: kuledeki asker duvardakiyle üst üste binmesin. |
 | 2026-12-28 | Devriye aracı Humvee görünümünde; ateşi otomatik taret değil, taretteki asker yapıyor. Kamera gezinme sınırı kaldırıldı |
+| 2026-12-28 | Sürü saldırısı: iki ayrı düğme, 100 zayıf zombi, bina yüzünden gelenler, çelik duvara tırmananlar, boş duvardan üsse atlama. Hazır paket kullanılmadı (NavMesh dik duvarda güvenilir değil); yol cephe haritasından hesaplanır. Sırada: 100'den çok zombi için hızlandırma, el bombası ve patlayıcılar (ragdoll savrulması) |
+| 2026-12-28 | Sürü 200 zombi; kapıdan girenler yapılara dağılır; duvardaki ve kuledeki askerler içeriye de ateş eder |
+| 2026-12-28 | Sürü kapı önünde üçe bölünür: askerlere, kapıya, duvara; tırmanma yalnız doğuşta seçilenlere bağlı değil |

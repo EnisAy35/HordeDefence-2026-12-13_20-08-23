@@ -160,6 +160,24 @@ namespace HordeDefence.Units
             capsule.center = new Vector3(standCenter.x, Mathf.Lerp(standCenter.y, CrawlHeight * 0.5f, k), standCenter.z);
         }
 
+        /// <summary>Bina yuzu (WallCrawler): dort ayak durusa gecer / ayaga kalkar; bu sirada kendi hareket mantigi durur.</summary>
+        public void OnWall(bool on)
+        {
+            int c = System.Array.FindIndex(runs, r => r.crawl);
+            if (on) { enabled = false; crawling = false; if (c > 0) { runStyle = c; SetCrawl(1f); } }
+            else if (crawlK > 0f) { if (c > 0) runStyle = Mathf.Max(0, c - 1); SetCrawl(0f); }
+        }
+
+        /// <summary>Animator'u disaridan verilen hizla surer (ZombieAI ve Update calismazken).</summary>
+        public void Drive(float v, float dt)
+        {
+            if (animator == null) return;
+            animator.SetFloat(SpeedHash, BlendSpeed(v), 0.12f, dt);
+            if (enabled) return;   // tempo ve kosu cesidi kendi Update'inde
+            style = Mathf.SmoothDamp(style, runStyle, ref styleVel, 0.1f); animator.SetFloat(RunStyleHash, style);
+            animator.SetFloat(TempoHash, v > 0.15f ? Mathf.Clamp(v / Mathf.Max(0.1f, Clip.speed), 0.3f, MaxRate) : 0.3f, 0.08f, dt);
+        }
+
         /// <summary>
         /// Gercek hizin (m/s) animator "Speed" karsiligi: secilen klip kendi dogal hizinin %72'sinde tam kosuya gecer
         /// (yurume ile kosu arasinda takili kalmaz).
@@ -182,6 +200,7 @@ namespace HordeDefence.Units
         /// <summary>Yeni hayat (dogum ya da havuzdan cikis): yeni kisilik, prefab hizi (SetSpeed sonradan degistirebilir).</summary>
         public void Begin()
         {
+            enabled = true; SetCrawl(0f);   // bina yuzunde olmus olabilir
             Roll();
             weight = stumbleT = nextTwitch = twitchYaw = twitchPitch = twitchYawNow = twitchPitchNow = headingYaw = moveSpeed = 0f;
             lastPos = transform.position; vel = Vector3.zero;

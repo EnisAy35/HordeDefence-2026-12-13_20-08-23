@@ -1495,7 +1495,7 @@ GameObject:
   m_Component:
   - component: {fileID: 39504687}
   - component: {fileID: 39504688}
-  m_Layer: 0
+  m_Layer: 1
   m_Name: KuleArka
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -18555,6 +18555,15 @@ MonoBehaviour:
   baseCount: 8
   perWave: 4
   hpPerWave: 0.08
+  autoWaves: 0
+  hordeCount: 200
+  hordeWallShare: 0.24
+  hordeBornOnWall: 0.5
+  hordeSteelShare: 0.08
+  hordeHp: 0.35
+  hordeRadius: 0.23
+  wallRoutes: {fileID: 11400000, guid: cb796fc0012996045b9e675eaa5a5c03, type: 2}
+  hordeKey: 22
   nextWaveKey: 28
   restartKey: 32
 --- !u!4 &239933859
@@ -21830,7 +21839,7 @@ GameObject:
   - component: {fileID: 289097825}
   - component: {fileID: 289097827}
   - component: {fileID: 289097826}
-  m_Layer: 0
+  m_Layer: 1
   m_Name: RampaKenar
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -33476,7 +33485,7 @@ GameObject:
   - component: {fileID: 457324453}
   - component: {fileID: 457324455}
   - component: {fileID: 457324454}
-  m_Layer: 0
+  m_Layer: 1
   m_Name: RampaKenar
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -51549,7 +51558,7 @@ GameObject:
   m_Component:
   - component: {fileID: 660414020}
   - component: {fileID: 660414021}
-  m_Layer: 0
+  m_Layer: 1
   m_Name: Korkuluk
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -54858,7 +54867,7 @@ GameObject:
   m_Component:
   - component: {fileID: 744481667}
   - component: {fileID: 744481668}
-  m_Layer: 0
+  m_Layer: 1
   m_Name: Korkuluk
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -55803,7 +55812,7 @@ GameObject:
   m_Component:
   - component: {fileID: 766047046}
   - component: {fileID: 766047047}
-  m_Layer: 0
+  m_Layer: 1
   m_Name: Korkuluk
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -67199,7 +67208,7 @@ GameObject:
   m_Component:
   - component: {fileID: 982070712}
   - component: {fileID: 982070713}
-  m_Layer: 0
+  m_Layer: 1
   m_Name: Korkuluk
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -69567,7 +69576,7 @@ GameObject:
   - component: {fileID: 1052439228}
   - component: {fileID: 1052439230}
   - component: {fileID: 1052439229}
-  m_Layer: 0
+  m_Layer: 1
   m_Name: RampaKenar
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -76467,7 +76476,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1159331505}
   - component: {fileID: 1159331506}
-  m_Layer: 0
+  m_Layer: 1
   m_Name: Korkuluk
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -81982,7 +81991,7 @@ GameObject:
   - component: {fileID: 1168772690}
   - component: {fileID: 1168772689}
   - component: {fileID: 1168772688}
-  m_Layer: 0
+  m_Layer: 1
   m_Name: RampRail
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -82333,7 +82342,7 @@ GameObject:
   - component: {fileID: 1171514548}
   - component: {fileID: 1171514547}
   - component: {fileID: 1171514546}
-  m_Layer: 0
+  m_Layer: 1
   m_Name: RampRail
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -85743,7 +85752,7 @@ GameObject:
   - component: {fileID: 1198595070}
   - component: {fileID: 1198595069}
   - component: {fileID: 1198595068}
-  m_Layer: 0
+  m_Layer: 1
   m_Name: RampRail
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -107152,7 +107161,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1485142239}
   - component: {fileID: 1485142240}
-  m_Layer: 0
+  m_Layer: 1
   m_Name: KuleArka
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -112906,7 +112915,7 @@ GameObject:
   - component: {fileID: 1572600921}
   - component: {fileID: 1572600920}
   - component: {fileID: 1572600919}
-  m_Layer: 0
+  m_Layer: 1
   m_Name: RampRail
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -113499,7 +113508,7 @@ GameObject:
   - component: {fileID: 1588204553}
   - component: {fileID: 1588204555}
   - component: {fileID: 1588204554}
-  m_Layer: 0
+  m_Layer: 1
   m_Name: MerdivenKenar
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -120315,7 +120324,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1730543660}
   - component: {fileID: 1730543661}
-  m_Layer: 0
+  m_Layer: 1
   m_Name: Korkuluk
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -120454,7 +120463,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1743570466}
   - component: {fileID: 1743570467}
-  m_Layer: 0
+  m_Layer: 1
   m_Name: Korkuluk
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -122918,7 +122927,7 @@ GameObject:
   - component: {fileID: 1751764861}
   - component: {fileID: 1751764863}
   - component: {fileID: 1751764862}
-  m_Layer: 0
+  m_Layer: 1
   m_Name: MerdivenKenar
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -137615,7 +137624,7 @@ GameObject:
   - component: {fileID: 1972131669}
   - component: {fileID: 1972131671}
   - component: {fileID: 1972131670}
-  m_Layer: 0
+  m_Layer: 1
   m_Name: RampaKenar
   m_TagString: Untagged
   m_Icon: {fileID: 0}

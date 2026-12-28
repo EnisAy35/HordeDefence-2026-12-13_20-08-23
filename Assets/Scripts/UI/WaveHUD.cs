@@ -38,6 +38,10 @@ namespace HordeDefence.UI
             sub = Text(wp, "", 15, FontStyles.Normal, TextAlignmentOptions.Center);
             Place(sub.rectTransform, 0, -33, 22);
 
+            // saldiri dugmeleri
+            AttackButton("Normal saldırı  [N]", -91f, () => spawner.StartWave(), Accent2);
+            AttackButton("Sürü saldırısı  [H]", 91f, () => spawner.StartHorde(), new Color(0.95f, 0.36f, 0.25f, 1f));
+
             // yapi cubuklari
             barsRoot = Rect("Structures", transform);
             barsRoot.anchorMin = barsRoot.anchorMax = barsRoot.pivot = new Vector2(1f, 1f);
@@ -76,6 +80,13 @@ namespace HordeDefence.UI
             overlay.gameObject.SetActive(false);
         }
 
+        static readonly Color Accent2 = new Color(0.45f, 0.75f, 0.95f, 1f);
+        void AttackButton(string s, float x, UnityEngine.Events.UnityAction a, Color c)
+        {
+            var b = UiKit.TextButton((RectTransform)transform, s, 178, 34, () => { if (spawner != null) a(); }); var r = (RectTransform)b.transform;
+            r.anchorMin = r.anchorMax = r.pivot = new Vector2(0.5f, 1f); r.anchoredPosition = new Vector2(x, -80f); b.GetComponent<UiHover>().rest = c;
+        }
+
         void LateUpdate()
         {
             tick -= Time.unscaledDeltaTime;
@@ -84,12 +95,13 @@ namespace HordeDefence.UI
             switch (spawner.State)
             {
                 case WaveSpawner.Phase.Countdown:
-                    title.text = spawner.Wave == 0 ? "HAZIRLAN" : $"DALGA {spawner.Wave} TEMİZLENDİ";
+                    title.text = spawner.LastWasHorde ? "SÜRÜ TEMİZLENDİ" : spawner.Wave == 0 ? "HAZIRLAN" : $"DALGA {spawner.Wave} TEMİZLENDİ";
+                    if (!spawner.autoWaves) { sub.text = $"Saldırıyı sen başlat   Öldürülen: {spawner.Kills}"; break; }
                     sub.text = $"Dalga {spawner.Wave + 1}: {Mathf.CeilToInt(spawner.Countdown)} s   <color=#9a9>[N] hemen başlat</color>";
                     break;
                 case WaveSpawner.Phase.Spawning:
                 case WaveSpawner.Phase.Fighting:
-                    title.text = $"DALGA {spawner.Wave}";
+                    title.text = spawner.LastWasHorde ? "SÜRÜ SALDIRISI" : $"DALGA {spawner.Wave}";
                     sub.text = $"Kalan zombi: {spawner.Remaining}   Öldürülen: {spawner.Kills}";
                     break;
                 case WaveSpawner.Phase.GameOver:

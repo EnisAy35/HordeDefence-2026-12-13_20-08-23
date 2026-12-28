@@ -8,8 +8,9 @@ namespace HordeDefence.Units
     /// Zombi: bekler (idle) -> askeri fark eder ya da vurulursa en yakin askere yurur/kosar -> yakin dovus.
     /// Saldirgan (dalga) zombi hedef onceligi:
     ///   1) kapinin disindaysa ve kapi kapaliysa: disaridaki yakin asker, yoksa KAPI (kanat boyunca dagilip dover)
-    ///   2) kapi kirildiysa / aciksa / icerideyse: en yakin asker
-    ///   3) asker yoksa: en yakin us yapisi (kontrol merkezi, ana us kamyonu)
+    ///   2) kapi kirildiysa / aciksa / icerideyse: cogu (raider) us yapilarina dagilir, askere ancak yaninda rastlarsa saldirir; kalani en yakin askere
+    ///   3) asker yoksa: rastgele bir us yapisi, cevresine yayilarak
+    /// Yerdeki zombi celik duvarin ustundeki askerin pesine dusmez (onlar WallCrawler ile gelenlerin isi).
     /// Olunce yere yigilir, bir sure sonra havuza doner (ZombieSpawner; sahneye elle konan zombi silinir).
     /// Animator: Speed (float), Attack/Hit (trigger), Dead (bool), DeathIdx (int).
     /// </summary>
@@ -44,9 +45,15 @@ namespace HordeDefence.Units
         public Health Target { get; private set; }
         /// <summary>Hedef bir us yapisiysa (kapi, bina, kamyon).</summary>
         public Structure TargetStructure { get; private set; }
-        float spread, spotTimer;
+        float spread, spotTimer, side, nearT; bool raider;
+        [Tooltip("Iceri girince askeri degil binalari hedefleyen oran")] [Range(0, 1)] public float raiderShare = 0.7f;
+        const float RaiderNotice = 6f;
         Vector3 spot;
         public bool Aggro { get; private set; }
+        /// <summary>Hareketi baska bilesen yonetiyor (WallCrawler): dusunme ve kovalama durur.</summary>
+        public bool Driven { get; set; }
+        /// <summary>Celik duvarin ustune atladi: once oradaki askerler, sonra merdivenden asagi.</summary>
+        public bool OnRampart { get; set; }
 
         NavMeshAgent agent;
         Animator animator;
@@ -59,7 +66,7 @@ namespace HordeDefence.Units
 
         /// <summary>Havuz anahtari (ZombieSpawner doldurur); bossa ceset silinir.</summary>
         public GameObject Prefab { get; set; }
-        float prefabSpeed;
+        float prefabSpeed, prefabRadius;
         Collider[] cols;
         // dogustaki kemik pozu: ragdoll konumlari, gore olcekleri bozar; Animator bunlarin hepsini yazmaz
         Transform[] bones; Vector3[] bonePos, boneScale; Quaternion[] boneRot;
@@ -74,7 +81,7 @@ namespace HordeDefence.Units
             health.team = Team.Zombie;
             health.Damaged += OnDamaged;
             health.Died += OnDied;
-            prefabSpeed = moveSpeed;
+            prefabSpeed = moveSpeed; prefabRadius = agent.radius;
             cols = GetComponentsInChildren<Collider>();
             bones = System.Array.FindAll(GetComponentsInChildren<Transform>(), t => t != transform);
             bonePos = System.Array.ConvertAll(bones, t => t.localPosition);
@@ -87,12 +94,13 @@ namespace HordeDefence.Units
         void Begin()
         {
             agent.speed = moveSpeed = prefabSpeed;
-            Target = null; TargetStructure = null; Aggro = false;
+            Target = null; TargetStructure = null; Aggro = Driven = OnRampart = false;
+            agent.radius = prefabRadius; agent.avoidancePriority = 50;
             attacking = struck = false;
             repathTimer = cooldown = flinchTimer = animSpeed = spotTimer = shoveT = 0f;
             lastDest = Vector3.zero;
             thinkTimer = Random.Range(0f, 0.3f);
-            spread = Random.Range(-1f, 1f);
+            climbRoutes = null; climbAt = idleT = 0f; patience = Random.Range(0.8f, 2.5f); GateRusher = false; spread = Random.Range(-1f, 1f); side = Random.Range(0f, 360f); nearT = 0f; raider = Random.value < raiderShare;
             if (animator != null) animator.SetFloat("Cycle", Random.value);   // ayni anda ayni pozda durmasinlar
         }
 
@@ -126,6 +134,54 @@ namespace HordeDefence.Units
         /// <summary>Hemen saldiriya gecer: en yakin askere (uzakta olsa da) yonelir.</summary>
         public void Alert() { Aggro = true; thinkTimer = 0f; }
 
+        /// <summary>Suru: omuz omuza kosar (dar yaricap), birbirine yol vermez.</summary>
+        public void Pack(float radius) { agent.radius = radius; agent.avoidancePriority = Random.Range(30, 70); }
+
+        // ---- celik duvara tirmanma istegi: kapi kapaliyken, duvara yaklasinca
+        const int MaxScaling = 24; const float ClimbNear = 16f, SoldierNear = 14f;
+        WallRoutes climbRoutes; bool climbPast; float climbAt;
+
+        /// <summary>Bu zombi celik duvara tirmanir. past: kapi onundeki askerleri es gecer; degilse once onlara saldirir, onlar olunce tirmanir.</summary>
+        public void WillClimb(WallRoutes routes, bool past) { climbRoutes = routes; climbPast = past; climbAt = 0f; }
+
+        // ---- duvarin ustunde bosta kalan: butun askerlerin basi doluysa ya da yerinde sayiyorsa usse atlar
+        float idleT, patience;
+        bool LeaveRampart(Vector3 me)
+        {
+            if (!OnRampart || attacking || me.y < 1.5f) { idleT = 0f; return false; }
+            bool full = true;
+            foreach (var s in Health.Soldiers)
+            {
+                if (!Health.Alive(s)) continue;
+                var p = s.transform.position; if (p.y < 1.4f || p.y - me.y > 1.4f || Mathf.Abs(p.z) > 3f) continue;   // yerdeki ya da kuledeki
+                if (Mathf.Abs(p.y - me.y) < 1.2f && Flat(p - me).magnitude < attackRange + 0.4f) { idleT = 0f; return false; }   // dibinde: savasir
+                if (Around(s) < MaxAround) full = false;
+            }
+            idleT = full || agent.velocity.sqrMagnitude < 0.1f ? idleT + 0.25f : 0f;
+            if (idleT < patience) return false;
+            idleT = patience - 0.75f;   // atlayacak yer yoksa biraz sonra yeniden
+            if (!WallCrawler.DropIn(this)) return false;
+            SetTarget(null); idleT = 0f; return true;
+        }
+
+        /// <summary>Kapi onundeki askerlere bakmadan dogruca kapiya yuklenir (yolunu kesen, dibindeki askere saldirir).</summary>
+        public bool GateRusher { get; set; }
+        const float InTheWay = 1.3f;
+
+        bool TryClimb(Structure gate, Vector3 me)
+        {
+            if (climbRoutes == null || OnRampart || attacking || gate == null || !gate.IsOutside(me) || me.y > 1f || me.z < -ClimbNear || Time.time < climbAt) return false;
+            climbAt = Time.time + Random.Range(0.5f, 2f);
+            if (WallCrawler.Scaling >= MaxScaling) return false;
+            if (!climbPast)
+                foreach (var s in Health.Soldiers)
+                    if (Health.Alive(s) && !TooHigh(s) && SameSide(gate, me, s.transform.position) && Flat(s.transform.position - me).magnitude < SoldierNear) return false;
+            float x = me.x + Random.Range(-4f, 4f); x = (x < 0f ? -1f : 1f) * Mathf.Clamp(Mathf.Abs(x), 4.2f, 12.5f);
+            if (!WallCrawler.BeginSteel(this, climbRoutes, x, Random.Range(2.7f, 3.3f))) return false;
+            SetTarget(null); climbAt = Time.time + 6f;   // yolda vazgecerse biraz sonra yeniden dener
+            return true;
+        }
+
         /// <summary>Yurume/kosma hizi (dalga zombileri kosar).</summary>
         public void SetSpeed(float s)
         {
@@ -134,13 +190,39 @@ namespace HordeDefence.Units
             if (gait != null) gait.OnSpeedChanged(s);   // kisilik temposu ve hiza uyan kosu
         }
 
+        // ---- askeri paylasma: bir askerin basinda yeterince zombi varsa sonrakiler digerlerine kosar
+        const int MaxAround = 5; const float CrowdStep = 4f, CrowdMax = 40f;
+        static readonly System.Collections.Generic.Dictionary<Health, int> crowd = new System.Collections.Generic.Dictionary<Health, int>();
+        static float crowdAt = -1f;
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void ResetStatics() { crowd.Clear(); crowdAt = -1f; }
+
+        /// <summary>Bu hedefin pesindeki baska zombi sayisi (saniyede iki kez bastan sayilir, arada hedef degistikce guncellenir).</summary>
+        int Around(Health h)
+        {
+            if (Time.time - crowdAt > 0.5f || Time.time < crowdAt)
+            {
+                crowdAt = Time.time; crowd.Clear();
+                foreach (var z in Health.Zombies)
+                    if (z != null && z.TryGetComponent<ZombieAI>(out var a) && a.Target != null) { crowd.TryGetValue(a.Target, out int n); crowd[a.Target] = n + 1; }
+            }
+            crowd.TryGetValue(h, out int c); return h == Target ? c - 1 : c;
+        }
+
+        /// <summary>Kalabalik askerin uzaklik cezasi (m).</summary>
+        float CrowdCost(Health h) => Mathf.Clamp((Around(h) - MaxAround + 1) * CrowdStep, 0f, CrowdMax);
+
         void SetTarget(Health h)
         {
             if (h == Target) return;
+            if (Target != null && crowd.TryGetValue(Target, out int was)) crowd[Target] = was - 1;
+            if (h != null) { crowd.TryGetValue(h, out int now); crowd[h] = now + 1; }
             Target = h;
             TargetStructure = h != null ? h.GetComponent<Structure>() : null;
-            spotTimer = 0f;
+            spotTimer = nearT = 0f;
         }
+
+        /// <summary>Yerdeki zombi icin duvarin / kulenin ustundeki asker hedef degil.</summary>
+        bool TooHigh(Health s) => !OnRampart && transform.position.y < 1.4f && s.transform.position.y > 1.4f && s.transform.position.y - transform.position.y > 1.4f;
 
         /// <summary>Asker bana ulasilabilir tarafta mi: kapi ayaktaysa ve ben disaridaysam yalniz disaridakiler.</summary>
         static bool SameSide(Structure gate, Vector3 me, Vector3 other) =>
@@ -150,10 +232,10 @@ namespace HordeDefence.Units
         {
             // vurulan zombi saldirana yonelir
             var h = source != null ? source.GetComponentInParent<Health>() : null;
-            if (Health.Alive(h) && h.team == Team.Soldier && (!Aggro || !Health.Alive(Target))) SetTarget(h);
+            if (Health.Alive(h) && h.team == Team.Soldier && !TooHigh(h) && (!Aggro || !Health.Alive(Target))) SetTarget(h);
             Aggro = true;
             // dort ayak kosan sendelemez: sendeleme klibi ayakta, ortada dikilip geri egilirdi
-            if (animator != null && !attacking && flinchTimer <= 0f && (gait == null || gait.Crawling < 0.2f) && Random.value < flinchChance)
+            if (animator != null && !Driven && !attacking && flinchTimer <= 0f && (gait == null || gait.Crawling < 0.2f) && Random.value < flinchChance)
             {
                 animator.SetTrigger(HitHash);
                 flinchTimer = 2.5f;
@@ -214,7 +296,7 @@ namespace HordeDefence.Units
 
         void Update()
         {
-            if (health.IsDead || !agent.isOnNavMesh) return;
+            if (health.IsDead || Driven || !agent.isOnNavMesh) return;
             float dt = Time.deltaTime;
             cooldown -= dt; flinchTimer -= dt;
             thinkTimer -= dt;
@@ -226,7 +308,7 @@ namespace HordeDefence.Units
                 if (animator != null) { animSpeed = 0f; animator.SetFloat(SpeedHash, 0f); }
                 return;
             }
-            if (thinkTimer <= 0f) { thinkTimer = 0.25f; Think(); }
+            if (thinkTimer <= 0f) { thinkTimer = 0.25f; Think(); if (Driven) return; }
 
             var info = animator != null ? animator.GetCurrentAnimatorStateInfo(0) : default;
             bool inHit = animator != null && info.shortNameHash == HitStateHash;
@@ -247,31 +329,44 @@ namespace HordeDefence.Units
 
         void Think()
         {
+            if (OnRampart && !attacking && !WallCrawler.Manned()) { if (transform.position.y > 4f && WallCrawler.DropIn(this)) return; OnRampart = false; }   // duvarda asker kalmadi: usse atla
             var gate = Structure.Barrier;   // acik ya da kirik kapi engel degil
             Vector3 me = transform.position;
+            if (TryClimb(gate, me) || LeaveRampart(me)) return;
+            if (GateRusher && Aggro && gate != null && gate.IsOutside(me))
+            {
+                bool blocked = false;
+                foreach (var s in Health.Soldiers) if (Health.Alive(s) && !TooHigh(s) && Flat(s.transform.position - me).magnitude < InTheWay) { blocked = true; break; }
+                if (!blocked) { if (!attacking) SetTarget(gate.Health); return; }
+            }
             // mevcut asker hedefi gecerliyse birakma (kilit)
-            if (Health.Alive(Target) && TargetStructure == null && Flat(Target.transform.position - me).magnitude < loseRange
-                && SameSide(gate, me, Target.transform.position)) return;
+            if (Health.Alive(Target) && TargetStructure == null && !TooHigh(Target) && Flat(Target.transform.position - me).magnitude < loseRange
+                && SameSide(gate, me, Target.transform.position)
+                && (Around(Target) < MaxAround || Flat(Target.transform.position - me).magnitude < attackRange + 0.4f)) return;   // basi kalabaliksa ve sirada bekliyorsam baskasina bakarim
             // 1) ulasilabilir en yakin asker
             Health soldier = null;
-            float best = Aggro ? loseRange : detectRange;
+            bool toBase = raider && Aggro && !OnRampart && gate == null;   // iceri giren akinci: askere yalniz yanindaysa bakar
+            float best = toBase ? RaiderNotice : Aggro ? loseRange : detectRange;
             foreach (var s in Health.Soldiers)
             {
-                if (!Health.Alive(s) || !SameSide(gate, me, s.transform.position)) continue;
-                float d = Flat(s.transform.position - me).magnitude;
+                if (!Health.Alive(s) || TooHigh(s) || !SameSide(gate, me, s.transform.position)) continue;
+                float dy = s.transform.position.y - me.y, d = Flat(s.transform.position - me).magnitude;
+                if (OnRampart) { if (dy > 1.4f || s.transform.position.y < 1.4f) continue; if (dy < -1.4f) d += 15f; }   // kuleye cikamaz; once ust kat, sonra orta kat
+                d += CrowdCost(s);
                 if (d < best) { best = d; soldier = s; }
             }
             if (soldier != null) { SetTarget(soldier); Aggro = true; return; }
             if (!Aggro) { SetTarget(null); return; }
             // 2) disaridayken kapi
             if (gate != null && gate.IsOutside(me)) { SetTarget(gate.Health); return; }
-            // 3) en yakin us yapisi
-            Structure near = null; float bd = float.MaxValue;
+            // 3) us yapilari: her zombi birini secer ve yikilana kadar ona saldirir
+            if (TargetStructure != null && TargetStructure.Alive && TargetStructure.kind != StructureKind.Gate) return;
+            Structure near = null; float bd = -1f;
             foreach (var st in Structure.All)
             {
                 if (!st.Alive || st.kind == StructureKind.Gate) continue;
-                float d = st.Distance(me);
-                if (d < bd) { bd = d; near = st; }
+                float d = Random.value * (st.kind == StructureKind.HQ ? 0.7f : 1f);   // kamyon oyunu bitirir: biraz daha az
+                if (d > bd) { bd = d; near = st; }
             }
             SetTarget(near != null ? near.Health : null);
         }
@@ -284,8 +379,13 @@ namespace HordeDefence.Units
         {
             var st = TargetStructure;
             Vector3 me = transform.position;
-            if (st.Distance(me) <= attackRange)
+            bool gateHit = st.kind == StructureKind.Gate;
+            float gap = st.Distance(me);
+            nearT = gap <= attackRange ? nearT + Time.deltaTime : 0f;
+            // yapinin cevresinde kendi yerine kadar gider; kalabalik birakmazsa bir sure sonra oldugu yerden vurur
+            if (gap <= attackRange && (gateHit || attacking || nearT > 3f || Flat(spot - me).magnitude < 1.2f))
             {
+                if (!gateHit && agent.hasPath) agent.ResetPath();
                 Face(Flat(st.ClosestPoint(me) - me));
                 if (cooldown <= 0f && !inHit) StartAttack();
                 return;
@@ -294,7 +394,7 @@ namespace HordeDefence.Units
             if (spotTimer <= 0f)
             {
                 spotTimer = 2f;
-                spot = st.AttackSpot(me, spread);
+                spot = gateHit ? st.AttackSpot(me, spread) : AroundSpot(st, me);
                 agent.SetDestination(spot);
             }
             // kalabalikta noktaya ulasamadi ama yapinin dibinde: yine de vur
@@ -303,6 +403,26 @@ namespace HordeDefence.Units
                 Face(Flat(st.ClosestPoint(me) - me));
                 if (cooldown <= 0f && !inHit) StartAttack();
             }
+        }
+
+        static NavMeshPath probe;
+
+        /// <summary>
+        /// Yapinin cevresinde bu zombinin saldiracagi yer. Arkasi kapali yapida (kontrol merkezi) her yon yurunebilir degildir:
+        /// yolu acik bir yon bulunana kadar baska yon denenir, bulunamazsa geldigi yondeki yuz.
+        /// </summary>
+        Vector3 AroundSpot(Structure st, Vector3 me)
+        {
+            probe ??= new NavMeshPath();
+            Vector3 mid = st.transform.position; mid.y = me.y;
+            for (int i = 0; i < 5; i++)
+            {
+                Vector3 p = st.AttackSpot(mid + Quaternion.Euler(0f, side, 0f) * Vector3.forward * 25f, spread);
+                if (NavMesh.SamplePosition(p, out var h, 0.4f, agent.areaMask) && st.Distance(h.position) <= attackRange
+                    && agent.CalculatePath(h.position, probe) && probe.status == NavMeshPathStatus.PathComplete) return h.position;
+                side = Random.Range(0f, 360f);
+            }
+            return st.AttackSpot(new Vector3(mid.x + spread * 6f, me.y, me.z), spread);
         }
 
         void Chase(bool inHit)

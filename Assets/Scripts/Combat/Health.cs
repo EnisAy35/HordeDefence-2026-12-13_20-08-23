@@ -29,7 +29,9 @@ namespace HordeDefence.Combat
         /// <summary>Buyuk govde (arac): saldiran merkeze degil yuzeye yaklasir.</summary>
         [System.NonSerialized] public Collider hull;
         public Vector3 Surface(Vector3 from) => hull != null && hull.enabled ? hull.ClosestPoint(from) : transform.position;
-        public Vector3 AimPoint => transform.position + Vector3.up * aimHeight;
+        /// <summary>Govdenin yukarisi: bina yuzunde ilerleyen zombide duvardan disari.</summary>
+        [System.NonSerialized] public Vector3 aimUp = Vector3.up;
+        public Vector3 AimPoint => transform.position + aimUp * aimHeight;
 
         // ---- gorus ve nisan noktalari: zombi yalniz gogsunden degil, gorunen herhangi bir yerinden gorulur ve vurulur
         /// <summary>0 gogus, 1 sol omuz, 2 sag omuz, 3 bas, 4 kalca (deneme sirasi).</summary>
@@ -87,7 +89,7 @@ namespace HordeDefence.Combat
         void Awake() => Hp = prefabMax = maxHp;
 
         /// <summary>Havuza donen birim: prefab canina ve canli duruma doner (listeye OnEnable ekler; nesne kapaliyken cagir).</summary>
-        public void Revive() { IsDead = false; Hp = maxHp = prefabMax; }
+        public void Revive() { IsDead = false; aimUp = Vector3.up; Hp = maxHp = prefabMax; }
 
         /// <summary>Azami cani degistirir ve doldurur (dalga zorlugu).</summary>
         public void SetMax(float hp) { maxHp = hp; if (!IsDead) Hp = hp; }
@@ -152,6 +154,10 @@ namespace HordeDefence.Combat
             return h != null && h.team != Team.Structure;
         }
 
+        /// <summary>Parmaklik korkuluk katmani (TransparentFX): yurumeyi keser, gorusu ve mermiyi kesmez.</summary>
+        public const int SeeThroughLayer = 1;
+        public const int SightMask = ~(1 << SeeThroughLayer);
+
         // kalabalikta isin cok zombiden gecer: tampon dolarsa arkadaki duvar kacar
         static readonly RaycastHit[] hits = new RaycastHit[64];
         static readonly Collider[] overlaps = new Collider[32];
@@ -161,7 +167,7 @@ namespace HordeDefence.Combat
         /// <summary>Nokta sabit bir engelin (duvar, arac, siper) icinde mi. Ornek: namlu ucu duvara girmis.</summary>
         public static bool InsideSolid(Vector3 p, Transform self)
         {
-            int n = Physics.OverlapSphereNonAlloc(p, 0.015f, overlaps, ~0, QueryTriggerInteraction.Ignore);
+            int n = Physics.OverlapSphereNonAlloc(p, 0.015f, overlaps, SightMask, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < n; i++) if (Blocks(overlaps[i], self, null)) return true;
             return false;
         }
@@ -184,7 +190,7 @@ namespace HordeDefence.Combat
             float len = d.magnitude;
             if (len < 0.01f) return true;
             Rays++;
-            int n = Physics.RaycastNonAlloc(from, d / len, hits, len, ~0, QueryTriggerInteraction.Ignore);
+            int n = Physics.RaycastNonAlloc(from, d / len, hits, len, SightMask, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < n; i++) if (Blocks(hits[i].collider, self, target)) return false;
             return true;
         }
