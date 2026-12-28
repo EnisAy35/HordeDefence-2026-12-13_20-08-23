@@ -100,7 +100,7 @@ namespace HordeDefence.Units
             repathTimer = cooldown = flinchTimer = animSpeed = spotTimer = shoveT = 0f;
             lastDest = Vector3.zero;
             thinkTimer = Random.Range(0f, 0.3f);
-            spread = Random.Range(-1f, 1f); side = Random.Range(0f, 360f); nearT = 0f; raider = Random.value < raiderShare;
+            climbRoutes = null; climbAt = 0f; GateRusher = false; spread = Random.Range(-1f, 1f); side = Random.Range(0f, 360f); nearT = 0f; raider = Random.value < raiderShare;
             if (animator != null) animator.SetFloat("Cycle", Random.value);   // ayni anda ayni pozda durmasinlar
         }
 
@@ -136,6 +136,31 @@ namespace HordeDefence.Units
 
         /// <summary>Suru: omuz omuza kosar (dar yaricap), birbirine yol vermez.</summary>
         public void Pack(float radius) { agent.radius = radius; agent.avoidancePriority = Random.Range(30, 70); }
+
+        // ---- celik duvara tirmanma istegi: kapi kapaliyken, duvara yaklasinca
+        const int MaxScaling = 24; const float ClimbNear = 16f, SoldierNear = 14f;
+        WallRoutes climbRoutes; bool climbPast; float climbAt;
+
+        /// <summary>Bu zombi celik duvara tirmanir. past: kapi onundeki askerleri es gecer; degilse once onlara saldirir, onlar olunce tirmanir.</summary>
+        public void WillClimb(WallRoutes routes, bool past) { climbRoutes = routes; climbPast = past; climbAt = 0f; }
+
+        /// <summary>Kapi onundeki askerlere bakmadan dogruca kapiya yuklenir (yolunu kesen, dibindeki askere saldirir).</summary>
+        public bool GateRusher { get; set; }
+        const float InTheWay = 1.3f;
+
+        bool TryClimb(Structure gate, Vector3 me)
+        {
+            if (climbRoutes == null || OnRampart || attacking || gate == null || !gate.IsOutside(me) || me.y > 1f || me.z < -ClimbNear || Time.time < climbAt) return false;
+            climbAt = Time.time + Random.Range(0.5f, 2f);
+            if (WallCrawler.Scaling >= MaxScaling) return false;
+            if (!climbPast)
+                foreach (var s in Health.Soldiers)
+                    if (Health.Alive(s) && !TooHigh(s) && SameSide(gate, me, s.transform.position) && Flat(s.transform.position - me).magnitude < SoldierNear) return false;
+            float x = me.x + Random.Range(-4f, 4f); x = (x < 0f ? -1f : 1f) * Mathf.Clamp(Mathf.Abs(x), 4.2f, 12.5f);
+            if (!WallCrawler.BeginSteel(this, climbRoutes, x, Random.Range(2.7f, 3.3f))) return false;
+            SetTarget(null); climbAt = Time.time + 6f;   // yolda vazgecerse biraz sonra yeniden dener
+            return true;
+        }
 
         /// <summary>Yurume/kosma hizi (dalga zombileri kosar).</summary>
         public void SetSpeed(float s)
@@ -287,6 +312,13 @@ namespace HordeDefence.Units
             if (OnRampart && !attacking && !WallCrawler.Manned()) { if (transform.position.y > 4f && WallCrawler.DropIn(this)) return; OnRampart = false; }   // duvarda asker kalmadi: usse atla
             var gate = Structure.Barrier;   // acik ya da kirik kapi engel degil
             Vector3 me = transform.position;
+            if (TryClimb(gate, me)) return;
+            if (GateRusher && Aggro && gate != null && gate.IsOutside(me))
+            {
+                bool blocked = false;
+                foreach (var s in Health.Soldiers) if (Health.Alive(s) && !TooHigh(s) && Flat(s.transform.position - me).magnitude < InTheWay) { blocked = true; break; }
+                if (!blocked) { if (!attacking) SetTarget(gate.Health); return; }
+            }
             // mevcut asker hedefi gecerliyse birakma (kilit)
             if (Health.Alive(Target) && TargetStructure == null && !TooHigh(Target) && Flat(Target.transform.position - me).magnitude < loseRange
                 && SameSide(gate, me, Target.transform.position)

@@ -18,10 +18,12 @@ namespace HordeDefence.Units
         static readonly List<WallCrawler> active = new List<WallCrawler>();
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void ResetStatics() => active.Clear();
         public static int Count => active.Count;
+        /// <summary>Su anda celik duvara kosan ya da tirmananlar.</summary>
+        public static int Scaling { get { int n = 0; foreach (var o in active) if (o.steel) n++; return n; } }
 
         const float MountTime = 0.5f, LeapTime = 0.8f, DropHigh = 2.8f;   // DropHigh: arkadaki korkulugun ustunden gecer
         bool steel, toDeck; float leapTime, leapHigh, topY;
-        WallRoutes routes; int side, lane; Phase phase; float t, z, y, vz, slope, speed, bump, now, stuck; Vector3 foot, from, to; Quaternion fromRot, toRot;
+        WallRoutes routes; int side, lane, tries; Phase phase; float t, z, y, vz, slope, speed, bump, now, stuck; Vector3 foot, from, to; Quaternion fromRot, toRot;
         NavMeshAgent agent; Animator animator; Health health; ZombieAI ai; ZombieGait gait; Transform head;
         Vector3 Normal => steel ? Vector3.back : Vector3.right * -side;
 
@@ -50,7 +52,7 @@ namespace HordeDefence.Units
         static WallCrawler Take(ZombieAI z, WallRoutes routes, float speed)
         {
             if (!z.TryGetComponent<WallCrawler>(out var c)) c = z.gameObject.AddComponent<WallCrawler>();
-            c.routes = routes; c.speed = c.now = speed; c.t = c.slope = c.stuck = 0f; c.steel = false;
+            c.routes = routes; c.speed = c.now = speed; c.t = c.slope = c.stuck = 0f; c.tries = 0; c.steel = false;
             c.enabled = true; if (!active.Contains(c)) active.Add(c);
             z.Driven = true; return c;
         }
@@ -129,7 +131,13 @@ namespace HordeDefence.Units
         {
             if (!agent.isOnNavMesh) { End(); return; }
             agent.isStopped = false; gait.Drive(agent.velocity.magnitude, dt);
-            Vector3 d = foot - transform.position; d.y = 0f; stuck += agent.velocity.sqrMagnitude < 0.2f ? dt : 0f;
+            Vector3 d = foot - transform.position; d.y = 0f; stuck = agent.velocity.sqrMagnitude < 0.2f ? stuck + dt : Mathf.Max(0f, stuck - dt);
+            if (steel && stuck > 2f && tries < 4)
+            {   // kalabalik yolu kesti: duvarin baska yerinden dener
+                tries++; stuck = 0f; float x = side * Random.Range(4.2f, 12.5f);
+                if (NavMesh.SamplePosition(new Vector3(x, 0.1f, -1.5f), out var hit, 1f, NavMesh.AllAreas) && hit.position.y < 0.6f) { foot = hit.position; z = foot.x; topY = routes.SteelTop(z); agent.SetDestination(foot); }
+                return;
+            }
             if (stuck > 6f) { End(); return; }   // kalabalikta sikisti: sokaktan saldirir
             if (d.magnitude > 0.7f) return;
             // yuze ilk tutunma

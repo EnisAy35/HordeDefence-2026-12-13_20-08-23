@@ -50,6 +50,9 @@ namespace HordeDefence.Combat
         [Tooltip("Bina yuzunden gelenlerin orani")] [Range(0, 1)] public float hordeWallShare = 0.24f;
         [Tooltip("Bunlarin ne kadari dogrudan bina yuzunde dogar (kalani kaldirimdan tirmanir)")] [Range(0, 1)] public float hordeBornOnWall = 0.5f;
         [Tooltip("Kapiya degil celik duvarin ustune tirmananlarin orani")] [Range(0, 1)] public float hordeSteelShare = 0.08f;
+        [Tooltip("Sokaktan gelenlerin ne kadari kapi onundeki askerleri es gecip duvara tirmanir")] [Range(0, 1)] public float hordeClimbPast = 0.12f;
+        [Tooltip("Ne kadari once askerlere saldirir, onlar olunce duvara tirmanir")] [Range(0, 1)] public float hordeClimbAfter = 0.2f;
+        [Tooltip("Ne kadari askerlere bakmadan dogruca kapiya yuklenir")] [Range(0, 1)] public float hordeGateShare = 0.25f;
         [Tooltip("Suru zombisinin cani (tur caninin orani)")] public float hordeHp = 0.35f;
         [Tooltip("Suruda zombi yaricapi (m): kucuk = daha sikisik")] public float hordeRadius = 0.23f;
         public WallRoutes wallRoutes;
@@ -180,6 +183,9 @@ namespace HordeDefence.Combat
                     void OnKill(GameObject _) { h.Died -= OnKill; Kills++; }
                     h.Died += OnKill; alive.Add(h);
                     ai.Pack(hordeRadius); ai.SetSpeed(HordeKind(kind.prefab.name).speed); ai.Alert();
+                    float will = Random.value;   // agir zombiler tirmanamaz; dogustan duvarcilar yolda vazgecerse yeniden dener
+                    if (climb || will < hordeClimbPast + hordeClimbAfter && !kind.prefab.name.Contains("Fat") && !kind.prefab.name.Contains("Brute")) ai.WillClimb(wallRoutes, climb || will < hordeClimbPast);
+                    else ai.GateRusher = will > 1f - hordeGateShare;
                     if (climb)
                     {
                         int side = i % 4 < 2 ? -1 : 1; float v = Random.Range(2.7f, 3.3f); bool ok = false;
