@@ -256,6 +256,14 @@ namespace HordeDefence.Units
             if (animator != null) { animator.SetTrigger(HitHash); flinchTimer = 1.5f; }
         }
 
+        /// <summary>Patlama yere serdi / ayaga kalkti (ZombieKnockdown).</summary>
+        public void KnockDown(bool down)
+        {
+            Driven = down; attacking = struck = false; shoveT = 0f; animSpeed = 0f; climbAt = Time.time + 1f;
+            if (down) { OnRampart = false; SetTarget(null); if (animator != null) { animator.ResetTrigger(AttackHash); animator.ResetTrigger(HitHash); } }
+            foreach (var c in cols) if (c != null) c.enabled = !down;
+        }
+
         void OnDied(GameObject source)
         {
             attacking = false;
@@ -329,6 +337,7 @@ namespace HordeDefence.Units
 
         void Think()
         {
+            if (!OnRampart && transform.position.y > 4f && transform.position.y < 5.5f && Mathf.Abs(transform.position.z) < 2f) OnRampart = true;   // duvarin ustunde yikilip kalkti
             if (OnRampart && !attacking && !WallCrawler.Manned()) { if (transform.position.y > 4f && WallCrawler.DropIn(this)) return; OnRampart = false; }   // duvarda asker kalmadi: usse atla
             var gate = Structure.Barrier;   // acik ya da kirik kapi engel degil
             Vector3 me = transform.position;

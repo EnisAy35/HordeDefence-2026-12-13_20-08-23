@@ -105,6 +105,8 @@ namespace HordeDefence.Units
 
         static Vector3 Arc(Vector3 a, Vector3 b, float high, float t) { var p = Vector3.Lerp(a, b, t); p.y += 4f * high * t * (1f - t); return p; }
 
+        /// <summary>Yarida keser (patlama savurdu).</summary>
+        public void Cancel() => End();
         void End() { active.Remove(this); health.aimUp = Vector3.up; ai.Driven = false; enabled = false; }
 
         // celik duvarda z = x yeri, b = yuzun -z'si
