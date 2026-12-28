@@ -175,6 +175,18 @@ Patlama yalnız alan hasarı değildir: zombiler merkezden dışarı savrulur, �
 
 Şimdilik yalnız deneme paneli var (sürükle bırak; tuşlar B, C, V) ve askerler patlamadan zarar görmez. Bombayı atan asker, araç ve havan sonraki iş.
 
+### 4.9 Yıkılabilir Çevre (plan, 2026-12-28)
+Orta seviye: modeller Blender'da önceden parçalara bölünür, patlamada sağlam model parçalı olanla değişir. Anlık, her yerden kırılma yok (200 zombiyle ağır).
+
+| Adım | İçerik | Bitti sayılır |
+|---|---|---|
+| 1 | Ortak yıkım kodu + sokaktaki 14 araba: ezilme, kopan kaput/kapı/teker, yanma, savrulma | Üç bomba da arabada farklı sonuç verir |
+| 2 | Sokaktaki 20 bina: cephe ve çatı bölüm bölüm çöker, içi görünür, moloz kalır | Zombi tırmanma yolu ve yürüme alanı bozulmaz |
+| 3 | Kendi binalarımız: Kışla, Garaj, Kontrol Merkezi can azaldıkça hasar alır, bitince çöker | İçindekiler ve üretim doğru kapanır |
+| 4 | Küçük eşyalar: sandık, sokak lambası, kum torbası, moloz | Patlamada kırılıp savrulur |
+
+Önerilen kurallar (onay bekliyor): el bombası araba ve küçük eşyaya, tank mermisi ve havan binalara da zarar verir; mermi yıkmaz. Sokak binası tümüyle yok olmaz, alt katı ve iskeleti kalır: tırmanan zombilerin yolu (`WallRoutes`) ve yükseltmeler oraya bağlı. Uçan parça sayısı sınırlı, duran parça donar.
+
 ## 5. Birimler
 
 ### 5.1 Askerler (Kışla'da yetişir)
