@@ -257,6 +257,17 @@ Sokaktaki her bina yükseltilebilir. Binanın **herhangi bir yerine** sol tık (
 - Kapasiteler hesaplanır (`BuildingSite.SoldierCapacity`, `CivilianCapacity`, `HasTechnology`) ama asker yeri kışlanın sınırına eklenir; sivil kurtarma ve teknoloji ağacı henüz yoktur.
 - Açık: maliyet, süre, seviye, binanın zarar görmesi.
 
+### 6.2 Ele Geçirilen Binalar (yapılacak, 2026-12-28 istendi)
+Üsse giren zombilerin bir kısmı yükseltilmiş sokak binalarına da girer. Bir binaya **2-3 zombi** girince içindekiler zombiye dönüşür ve **camlardan atlayarak, kapıdan koşarak** dışarı çıkar:
+
+| Bina | Çıkan zombi |
+|---|---|
+| Sivil Merkezi | İçinde o an kaç sivil varsa o kadar (sivil yoksa çıkmaz) |
+| Baraka | 20 (eklediği asker yeri kadar) |
+| Teknoloji Merkezi | 10 |
+
+Ön koşul: Sivil Merkezi için sivil sayısının tutulması (sivil kurtarma henüz yok). Açık soru: bina sonra yükseltmesini kaybeder mi, Baraka'nın verdiği asker yeri gider mi?
+
 ## 7. Kaynaklar
 | Kaynak | Nereden | Nereye |
 |---|---|---|
