@@ -56084,8 +56084,6 @@ MonoBehaviour:
   edgePan: 12
   useEdgePan: 1
   rotateSpeed: 90
-  boundsX: {x: -14, y: 14}
-  boundsZ: {x: -60, y: 50}
 --- !u!114 &769522668
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -27,7 +27,8 @@ namespace HordeDefence.Units
         [Header("Taret")]
         public Transform turret;
         public Transform gun, muzzle;
-        public float range = 38f, damage = 24f, interval = 0.11f, turnSpeed = 130f;
+        public float range = 38f, damage = 24f, interval = 0.11f, turnSpeed = 85f, reloadTime = 5.5f;
+        [Tooltip("Sandiktaki mermi: bitince nisanci seridi degistirir")] public int magazine = 100;
         public Vector2Int burst = new Vector2Int(6, 11);
         public Material tracerMaterial, flashMaterial, smokeMaterial, fireMaterial, wreckMaterial;
 
@@ -38,17 +39,23 @@ namespace HordeDefence.Units
         public bool Arrived => !Busy && !hasGoal;
         public Health Target { get; private set; }
 
+        // nisanci (TurretGunner) bunlari okur
+        public float Kick => kick; public Vector2 Lean => lean;
+        public bool Firing => shots > 0 && fx > -0.12f;
+        public float ReloadPhase => reload > 0f ? 1f - reload / reloadTime : 0f;
+        public Vector3 LookDirection => Health.Alive(Target) ? Target.AimPoint - gun.position : Quaternion.Euler(0f, scan * 1.5f, 0f) * transform.forward;
+
         NavMeshAgent agent; Collider hull;
         float speed, yaw, steer, wheelTurn, stall, jam, backed, noBack, blockedFor, think, shotTimer, fx, ramTimer; int shots; bool hasGoal, fresh, reverse, swing, forced;
         Quaternion[] wheelRest; float roll; Vector2 lean, leanVel; Vector3 pendingGoal; bool hasPending;
-        LineRenderer tracer; Transform flash; Vector3 gunHome; float kick;
+        LineRenderer tracer; Transform flash; Vector3 gunHome; float kick, reload, scan, turretRate, seed; int ammo;
         static readonly Collider[] near = new Collider[32];
 
         void Awake()
         {
             agent = GetComponent<NavMeshAgent>(); Health = GetComponent<Health>(); Health.team = Team.Soldier; hull = GetComponent<Collider>(); Health.hull = hull;
             agent.updateRotation = false; agent.speed = 0.01f; agent.acceleration = 0.01f; agent.autoBraking = false;
-            wheelRest = System.Array.ConvertAll(wheels, w => w.localRotation); gunHome = gun.localPosition; Health.Died += Die; BuildFx(); SetSelected(false);
+            wheelRest = System.Array.ConvertAll(wheels, w => w.localRotation); gunHome = gun.localPosition; ammo = magazine; seed = Random.value * 50f; Health.Died += Die; BuildFx(); SetSelected(false);
         }
         void OnEnable() => All.Add(this);
         void OnDisable() => All.Remove(this);
@@ -176,15 +183,20 @@ namespace HordeDefence.Units
             if ((fx -= dt) <= 0f && flash.gameObject.activeSelf) { flash.gameObject.SetActive(false); tracer.enabled = false; }
             kick = Mathf.MoveTowards(kick, 0f, dt * 0.9f); gun.localPosition = gunHome - gun.localRotation * Vector3.forward * kick;
             if ((think -= dt) <= 0f) { think = 0.25f; Choose(); }
-            Vector3 aim = Health.Alive(Target) ? Target.AimPoint - turret.position : transform.forward * 10f;
+            // hedef yokken nisanci etrafi kolacan eder
+            scan = (Mathf.PerlinNoise(Time.time * 0.13f, seed) - 0.5f) * 90f;
+            Vector3 aim = Health.Alive(Target) ? Target.AimPoint - turret.position : Quaternion.Euler(0f, scan, 0f) * transform.forward * 10f;
             Vector3 local = turret.parent.InverseTransformDirection(aim); float y = Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg;
-            turret.localRotation = Quaternion.RotateTowards(turret.localRotation, Quaternion.Euler(0f, y, 0f), turnSpeed * dt);
+            // elle cevrilen halka: hizlanir, hedefe yaklasinca yavaslar
+            float err = Mathf.DeltaAngle(turret.localEulerAngles.y, y); turretRate = Mathf.MoveTowards(turretRate, Mathf.Clamp(err * 7f, -turnSpeed, turnSpeed), turnSpeed * 5f * dt); turret.localRotation *= Quaternion.Euler(0f, turretRate * dt, 0f);
             Vector3 g = turret.InverseTransformDirection(Health.Alive(Target) ? Target.AimPoint - gun.position : aim); float p = Mathf.Clamp(-Mathf.Atan2(g.y, new Vector2(g.x, g.z).magnitude) * Mathf.Rad2Deg, -35f, Mathf.Abs(Mathf.DeltaAngle(0f, turret.localEulerAngles.y)) > 145f ? 0f : 20f);   // arkada tavandaki yuke carpmasin
             gun.localRotation = Quaternion.RotateTowards(gun.localRotation, Quaternion.Euler(p, 0f, 0f), 70f * dt);
+            if (reload > 0f) { if ((reload -= dt) <= 0f) ammo = magazine; return; }
             shotTimer -= dt; if (Busy || !Health.Alive(Target) || shotTimer > 0f || Vector3.Angle(muzzle.forward, Target.AimPoint - muzzle.position) > 4f) return;
             int point = Target.ClearPoint(muzzle.position, transform); if (point < 0) { shotTimer = 0.15f; return; }
             if (shots <= 0) shots = Random.Range(burst.x, burst.y + 1);
-            Shoot(point); shotTimer = --shots > 0 ? interval : Random.Range(0.5f, 1f);
+            Shoot(point); shotTimer = --shots > 0 ? interval * Random.Range(0.92f, 1.08f) : Random.Range(0.5f, 1f);
+            if (--ammo <= 0) { shots = 0; reload = reloadTime; }
         }
 
         void Choose()

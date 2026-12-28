@@ -1,5 +1,5 @@
 // Us binalari (Kisla, Garaj), devriye araci, insa paneli, secim parlamasi. Tekrar calistirilabilir; elle yerlestirilen nesnelere dokunmaz.
-// Modeller: Tools/Blender/build_base_buildings.py
+// Modeller: Tools/Blender/build_base_buildings.py; devriye araci (Humvee) Tools/Blender/build_humvee.py
 //   unity command script run --file Tools/Unity/BaseBuildings.cs --entry BaseBuildings.Core     (parlama + aracin NavMesh turu + yol agi)
 //   unity command script run --file Tools/Unity/BaseBuildings.cs --entry BaseBuildings.Apply    (malzeme, prefab, tanim, panel)
 using System.Collections.Generic; using System.Linq; using UnityEditor; using UnityEditor.SceneManagement; using UnityEngine; using UnityEngine.AI; using Unity.AI.Navigation; using HordeDefence.Visuals; using HordeDefence.Buildings; using HordeDefence.Combat; using HordeDefence.Units; using HordeDefence.UI;
@@ -60,16 +60,26 @@ public static class BaseBuildings
     static GameObject Car()
     {
         var root = new GameObject("Vehicle_Patrol"); var v0 = Quaternion.Euler(0, 180, 0); var a = root.AddComponent<NavMeshAgent>(); a.agentTypeID = CarType(); a.radius = 1.25f; a.height = 2.4f; a.areaMask = ~(1 << Ladder.Area); a.obstacleAvoidanceType = ObstacleAvoidanceType.NoObstacleAvoidance; a.avoidancePriority = 10;
-        var h = root.AddComponent<Health>(); h.team = Team.Soldier; h.maxHp = 700; h.aimHeight = 1.2f; var c = root.AddComponent<BoxCollider>(); c.center = new Vector3(0, 1.15f, 0); c.size = new Vector3(2.1f, 1.7f, 4.8f);
+        var h = root.AddComponent<Health>(); h.team = Team.Soldier; h.maxHp = 700; h.aimHeight = 1.2f; var c = root.AddComponent<BoxCollider>(); c.center = new Vector3(0, 1.15f, 0); c.size = new Vector3(2.2f, 1.7f, 4.95f);
         var v = root.AddComponent<Vehicle>(); v.wheelRadius = .46f; v.visual = Empty("Visual", root.transform, Vector3.zero); v.body = Empty("Body", v.visual, Vector3.zero); Mesh("SM_Veh_Patrol_Body", Turned("Shell", v.body, v0));
-        v.wheels = new[] { new Vector3(-.86f, .46f, 1.45f), new Vector3(.86f, .46f, 1.45f), new Vector3(-.86f, .46f, -1.45f), new Vector3(.86f, .46f, -1.45f) }.Select(p => { var w = Empty("Wheel", v.visual, p); Mesh("SM_Veh_Patrol_Wheel", Turned("Rim", w, p.x < 0 ? v0 : Quaternion.identity)); return w; }).ToArray();
-        v.turret = Empty("Turret", v.body, new Vector3(0, 1.98f, -.28f)); Mesh("SM_Veh_Patrol_Turret", Turned("Ring", v.turret, v0)); v.gun = Empty("Gun", v.turret, new Vector3(0, .42f, .30f)); Mesh("SM_Veh_Patrol_Gun", Turned("Barrel", v.gun, v0)); v.muzzle = Empty("Muzzle", v.gun, new Vector3(0, 0, 1.24f));
-        foreach (float x in new[] { -.6f, .6f }) { var l = Empty("Headlight", v.body, new Vector3(x, 1.04f, 2.3f)).gameObject.AddComponent<Light>(); l.transform.localRotation = Quaternion.Euler(12, 0, 0); l.type = LightType.Spot; l.spotAngle = 58; l.innerSpotAngle = 25; l.range = 14; l.intensity = 14; l.color = new Color(1f, .9f, .72f); l.shadows = LightShadows.None; }
+        v.wheels = new[] { new Vector3(-.86f, .46f, 1.62f), new Vector3(.86f, .46f, 1.62f), new Vector3(-.86f, .46f, -1.62f), new Vector3(.86f, .46f, -1.62f) }.Select(p => { var w = Empty("Wheel", v.visual, p); Mesh("SM_Veh_Patrol_Wheel", Turned("Rim", w, p.x < 0 ? v0 : Quaternion.identity)); return w; }).ToArray();
+        v.turret = Empty("Turret", v.body, new Vector3(0, 1.98f, -.28f)); Mesh("SM_Veh_Patrol_Turret", Turned("Ring", v.turret, v0)); v.gun = Empty("Gun", v.turret, new Vector3(0, .42f, .70f)); Mesh("SM_Veh_Patrol_Gun", Turned("Barrel", v.gun, v0)); v.muzzle = Empty("Muzzle", v.gun, new Vector3(0, 0, 1.22f)); Gunner(v);
+        foreach (float x in new[] { -.64f, .64f }) { var l = Empty("Headlight", v.body, new Vector3(x, 1f, 2.3f)).gameObject.AddComponent<Light>(); l.transform.localRotation = Quaternion.Euler(12, 0, 0); l.type = LightType.Spot; l.spotAngle = 58; l.innerSpotAngle = 25; l.range = 14; l.intensity = 14; l.color = new Color(1f, .9f, .72f); l.shadows = LightShadows.None; }
         var src = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Units/Operator_Rifleman.prefab"); var uc = new SerializedObject(src.GetComponent<UnitCombat>()); v.tracerMaterial = (Material)uc.FindProperty("tracerMaterial").objectReferenceValue; v.flashMaterial = (Material)uc.FindProperty("flashMaterial").objectReferenceValue;
         v.smokeMaterial = Fx("M_Smoke"); v.fireMaterial = Fx("M_Fire"); v.wreckMaterial = Slot("Wreck");
         var g = Empty("Ring", root.transform, Vector3.up * .08f); g.localRotation = Quaternion.Euler(90, 0, 0); var r = g.gameObject.AddComponent<LineRenderer>(); r.sharedMaterial = src.GetComponent<UnitController>().selectionRing.sharedMaterial; r.useWorldSpace = false; r.loop = true; r.alignment = LineAlignment.TransformZ; r.widthMultiplier = .1f; r.numCornerVertices = 2; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         r.startColor = r.endColor = new Color(.45f, 1f, .4f, .9f); var pts = Enumerable.Range(0, 40).Select(i => { float t = i / 40f * Mathf.PI * 2, x = Mathf.Cos(t), y = Mathf.Sin(t); return new Vector3(Mathf.Sign(x) * Mathf.Pow(Mathf.Abs(x), .5f) * 1.45f, Mathf.Sign(y) * Mathf.Pow(Mathf.Abs(y), .5f) * 2.8f, 0); }).ToArray(); r.positionCount = 40; r.SetPositions(pts); v.ring = r;
         return Save(root, "Vehicle_Patrol");
+    }
+
+    /// <summary>Taretteki asker: oyunun tufekcisi (model ve malzeme ayni), iki eli kabzalarda. Noktalar: Tools/Blender/build_humvee.py</summary>
+    static void Gunner(Vehicle v)
+    {
+        var src = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Characters/Operators/SK_Operator_Rifleman.fbx"); var unit = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Units/Operator_Rifleman.prefab").GetComponentInChildren<SkinnedMeshRenderer>();
+        var root = Empty("Gunner", v.turret, new Vector3(0, -.96f, -.10f)); var go = (GameObject)PrefabUtility.InstantiatePrefab(src, root); go.transform.localPosition = Vector3.zero; go.transform.localRotation = Quaternion.identity;
+        foreach (var s in go.GetComponentsInChildren<SkinnedMeshRenderer>()) { s.sharedMaterials = unit.sharedMaterials; s.updateWhenOffscreen = false; } if (go.TryGetComponent<Animator>(out var an)) an.enabled = false;
+        var g = root.gameObject.AddComponent<TurretGunner>(); g.vehicle = v; g.gripL = Empty("GripL", v.gun, new Vector3(-.072f, 0, -.325f)); g.gripR = Empty("GripR", v.gun, new Vector3(.072f, 0, -.325f)); g.beltFeed = Empty("BeltFeed", v.gun, new Vector3(-.055f, .045f, .10f));
+        g.trigger = v.gun.GetComponentsInChildren<Transform>().First(t => t.name == "Gun_Trigger"); g.charger = v.gun.GetComponentsInChildren<Transform>().First(t => t.name == "Gun_ChargingHandle");
     }
 
     static Transform Empty(string n, Transform p, Vector3 at) { var t = new GameObject(n).transform; t.SetParent(p, false); t.localPosition = at; return t; }
@@ -87,6 +97,16 @@ public static class BaseBuildings
     /// <summary>Kendi kopyasi: dokusu nesneye bagli (yukselen bina ve giden arac ustunde doku kaymasin).</summary>
     static Material Slot(string n)
     {
+        if (n == "HD_Humvee")
+        {
+            var h = Raw("M_Humvee", "Universal Render Pipeline/Lit"); Texture2D T(string s, bool nor, bool lin)
+            {
+                string q = $"Assets/Art/Textures/Vehicles/T_Humvee_{s}.png"; var ti = (TextureImporter)AssetImporter.GetAtPath(q); var want = nor ? TextureImporterType.NormalMap : TextureImporterType.Default;
+                if (ti.textureType != want || ti.sRGBTexture == (nor || lin)) { ti.textureType = want; ti.sRGBTexture = !(nor || lin); ti.SaveAndReimport(); } return AssetDatabase.LoadAssetAtPath<Texture2D>(q);
+            }
+            h.SetTexture("_BaseMap", T("BaseColor", false, false)); h.SetTexture("_BumpMap", T("Normal", true, true)); h.SetTexture("_MetallicGlossMap", T("Mask", false, true)); h.SetTexture("_OcclusionMap", T("Mask", false, true)); h.SetFloat("_Smoothness", 1);
+            h.EnableKeyword("_NORMALMAP"); h.EnableKeyword("_METALLICSPECGLOSSMAP"); h.EnableKeyword("_OCCLUSIONMAP"); EditorUtility.SetDirty(h); return h;
+        }
         string p = $"{Mat}M_Base_{n}.mat"; var m = AssetDatabase.LoadAssetAtPath<Material>(p);
         if (m == null)
         {

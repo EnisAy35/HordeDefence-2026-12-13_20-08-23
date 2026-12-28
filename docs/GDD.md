@@ -206,7 +206,7 @@ Davranış: idle'da bekler (seğirme). 18 m'de asker fark eder ya da vurulunca s
 | **İkmal Kamyonu** | Büyük keşif seferleri, çok kaynak |
 | Taretli Araç / Tank | Geç oyun, duvarın önünde sabit savunma |
 
-**Uygulanan ilk araç (2026-12-26): Devriye Aracı.** Garajda 20 sn'de üretilir, tavanda kendi hedefini bulan makineli taret taşır (menzil 38 m). Seçilip sağ tıkla sürülür.
+**Uygulanan ilk araç (2026-12-26): Devriye Aracı.** Garajda 20 sn'de üretilir, görünüşü Humvee gibidir (alçak, geniş, köşeli). Tavandaki halkada duran bir **nişancı asker** makineliyi iki eliyle kullanır (menzil 38 m): önce başını hedefe çevirir, tareti elle döndürür, kısa seriler atar, 100 mermide bir şeridi değiştirir (5,5 sn), hedef yokken etrafı kolaçan eder. Seçilip sağ tıkla sürülür.
 - Araba gibi sürer: yerinde dönmez, virajda yatar. Arkadaki hedef 22 m'den yakınsa **geri geri** gider; daha uzaktaysa ya da yanda dönüş çemberine sığmıyorsa geri manevrayla burnunu çevirip ileri gider.
 - Hızlıyken çarptığı zombiyi ezer; zombiler ona saldırabilir, canı bitince yanan enkaz kalır.
 - Kendi (geniş) yol ağını kullanır: `Units/Vehicle`, NavMesh türü "Vehicle". Cephane şimdilik sınırsız.
@@ -458,4 +458,5 @@ Oynanış etkilenmez: collider, NavMesh ve siper noktaları eski kutulardadır; 
 | 2026-12-25 | Beton duvarın yerine iki katlı, koyu gri demir duvar + iki gözetleme kulesi; kapı yukarı açılır. Kuleye yalnız arkadaki merdivenden **tırmanılır** (kodla kurulan hareket: el ve ayaklar basamaklara oturur, silah sırtta); duvardan kuleye geçiş yok |
 | 2026-12-25 | Sokaktaki her bina yükseltilebilir: Baraka, Sivil Merkezi, Teknoloji Merkezi. Parçalar binaya otomatik uyar; maliyet ve seviye sonra kararlaştırılacak |
 | 2026-12-26 | Üs alanı oyuncu tarafından inşa edilir: Kışla (asker) ve Garaj (devriye aracı), ızgaraya yerleştirme, sağ altta panel. Binanın her yerine tıklanır, seçili bina açık mavi parlar. Araç arkadaki hedefe geri geri gider |
-| 2026-12-27 | Yeni silah modelleri ve atışta oynayan parçalar. Gözetleme kuleleri 5,2 m'den 6,4 m'ye uzatıldı: kuledeki asker duvardakiyle üst üste binmesin. Sırada: devriye aracı Humvee görünümünde olacak, tarette ateş eden bir asker duracak |
+| 2026-12-27 | Yeni silah modelleri ve atışta oynayan parçalar. Gözetleme kuleleri 5,2 m'den 6,4 m'ye uzatıldı: kuledeki asker duvardakiyle üst üste binmesin. |
+| 2026-12-28 | Devriye aracı Humvee görünümünde; ateşi otomatik taret değil, taretteki asker yapıyor. Kamera gezinme sınırı kaldırıldı |
