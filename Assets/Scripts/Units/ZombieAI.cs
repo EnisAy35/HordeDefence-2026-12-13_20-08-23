@@ -47,6 +47,10 @@ namespace HordeDefence.Units
         float spread, spotTimer;
         Vector3 spot;
         public bool Aggro { get; private set; }
+        /// <summary>Hareketi baska bilesen yonetiyor (WallCrawler): dusunme ve kovalama durur.</summary>
+        public bool Driven { get; set; }
+        /// <summary>Celik duvarin ustune atladi: once oradaki askerler, sonra merdivenden asagi.</summary>
+        public bool OnRampart { get; set; }
 
         NavMeshAgent agent;
         Animator animator;
@@ -59,7 +63,7 @@ namespace HordeDefence.Units
 
         /// <summary>Havuz anahtari (ZombieSpawner doldurur); bossa ceset silinir.</summary>
         public GameObject Prefab { get; set; }
-        float prefabSpeed;
+        float prefabSpeed, prefabRadius;
         Collider[] cols;
         // dogustaki kemik pozu: ragdoll konumlari, gore olcekleri bozar; Animator bunlarin hepsini yazmaz
         Transform[] bones; Vector3[] bonePos, boneScale; Quaternion[] boneRot;
@@ -74,7 +78,7 @@ namespace HordeDefence.Units
             health.team = Team.Zombie;
             health.Damaged += OnDamaged;
             health.Died += OnDied;
-            prefabSpeed = moveSpeed;
+            prefabSpeed = moveSpeed; prefabRadius = agent.radius;
             cols = GetComponentsInChildren<Collider>();
             bones = System.Array.FindAll(GetComponentsInChildren<Transform>(), t => t != transform);
             bonePos = System.Array.ConvertAll(bones, t => t.localPosition);
@@ -87,7 +91,8 @@ namespace HordeDefence.Units
         void Begin()
         {
             agent.speed = moveSpeed = prefabSpeed;
-            Target = null; TargetStructure = null; Aggro = false;
+            Target = null; TargetStructure = null; Aggro = Driven = OnRampart = false;
+            agent.radius = prefabRadius; agent.avoidancePriority = 50;
             attacking = struck = false;
             repathTimer = cooldown = flinchTimer = animSpeed = spotTimer = shoveT = 0f;
             lastDest = Vector3.zero;
@@ -126,6 +131,9 @@ namespace HordeDefence.Units
         /// <summary>Hemen saldiriya gecer: en yakin askere (uzakta olsa da) yonelir.</summary>
         public void Alert() { Aggro = true; thinkTimer = 0f; }
 
+        /// <summary>Suru: omuz omuza kosar (dar yaricap), birbirine yol vermez.</summary>
+        public void Pack(float radius) { agent.radius = radius; agent.avoidancePriority = Random.Range(30, 70); }
+
         /// <summary>Yurume/kosma hizi (dalga zombileri kosar).</summary>
         public void SetSpeed(float s)
         {
@@ -153,7 +161,7 @@ namespace HordeDefence.Units
             if (Health.Alive(h) && h.team == Team.Soldier && (!Aggro || !Health.Alive(Target))) SetTarget(h);
             Aggro = true;
             // dort ayak kosan sendelemez: sendeleme klibi ayakta, ortada dikilip geri egilirdi
-            if (animator != null && !attacking && flinchTimer <= 0f && (gait == null || gait.Crawling < 0.2f) && Random.value < flinchChance)
+            if (animator != null && !Driven && !attacking && flinchTimer <= 0f && (gait == null || gait.Crawling < 0.2f) && Random.value < flinchChance)
             {
                 animator.SetTrigger(HitHash);
                 flinchTimer = 2.5f;
@@ -214,7 +222,7 @@ namespace HordeDefence.Units
 
         void Update()
         {
-            if (health.IsDead || !agent.isOnNavMesh) return;
+            if (health.IsDead || Driven || !agent.isOnNavMesh) return;
             float dt = Time.deltaTime;
             cooldown -= dt; flinchTimer -= dt;
             thinkTimer -= dt;
@@ -226,7 +234,7 @@ namespace HordeDefence.Units
                 if (animator != null) { animSpeed = 0f; animator.SetFloat(SpeedHash, 0f); }
                 return;
             }
-            if (thinkTimer <= 0f) { thinkTimer = 0.25f; Think(); }
+            if (thinkTimer <= 0f) { thinkTimer = 0.25f; Think(); if (Driven) return; }
 
             var info = animator != null ? animator.GetCurrentAnimatorStateInfo(0) : default;
             bool inHit = animator != null && info.shortNameHash == HitStateHash;
@@ -247,6 +255,7 @@ namespace HordeDefence.Units
 
         void Think()
         {
+            if (OnRampart && !attacking && !WallCrawler.Manned()) { if (transform.position.y > 4f && WallCrawler.DropIn(this)) return; OnRampart = false; }   // duvarda asker kalmadi: usse atla
             var gate = Structure.Barrier;   // acik ya da kirik kapi engel degil
             Vector3 me = transform.position;
             // mevcut asker hedefi gecerliyse birakma (kilit)
@@ -258,7 +267,8 @@ namespace HordeDefence.Units
             foreach (var s in Health.Soldiers)
             {
                 if (!Health.Alive(s) || !SameSide(gate, me, s.transform.position)) continue;
-                float d = Flat(s.transform.position - me).magnitude;
+                float dy = s.transform.position.y - me.y, d = Flat(s.transform.position - me).magnitude;
+                if (OnRampart) { if (dy > 1.4f) continue; if (dy < -1.4f) d += 15f; }   // kuleye cikamaz; duvarin ustundeki once
                 if (d < best) { best = d; soldier = s; }
             }
             if (soldier != null) { SetTarget(soldier); Aggro = true; return; }

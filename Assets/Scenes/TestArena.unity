@@ -18555,6 +18555,15 @@ MonoBehaviour:
   baseCount: 8
   perWave: 4
   hpPerWave: 0.08
+  autoWaves: 0
+  hordeCount: 100
+  hordeWallShare: 0.24
+  hordeBornOnWall: 0.5
+  hordeSteelShare: 0.08
+  hordeHp: 0.35
+  hordeRadius: 0.23
+  wallRoutes: {fileID: 11400000, guid: cb796fc0012996045b9e675eaa5a5c03, type: 2}
+  hordeKey: 22
   nextWaveKey: 28
   restartKey: 32
 --- !u!4 &239933859
