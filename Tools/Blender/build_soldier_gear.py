@@ -43,11 +43,11 @@ BELT = '''    TL = HD["TL"]
 
 
 HEAD = '''    # ortak NVG yatagi (uc askerde ayni); kol yalniz NVG takanda; Muhendis: kaska itilmis seffaf koruyucu gozluk
-    shz = zF + .030; mount = on(0, shz); g.pad("HKit", mount, (.058, .060, .0080), "polymer", "head", r=.004, lo=(2, 2), st=False, wr=0, step=.0016, disp=lambda x, z: -.0032 * (abs(x) < .012 and -.020 < z < .022) - .0015 * (abs(abs(x) - .021) < .0025 and abs(abs(z) - .021) < .0025))
+    HD["dC"] = C - V_((0, -.033, 1.80)); shz = zF + .030; mount = on(0, shz); g.pad("HKit", mount, (.058, .060, .0080), "polymer", "head", r=.004, lo=(2, 2), st=False, wr=0, step=.0016, disp=lambda x, z: -.0032 * (abs(x) < .012 and -.020 < z < .022) - .0015 * (abs(abs(x) - .021) < .0025 and abs(abs(z) - .021) < .0025))
     if HD["key"] == "Rifleman": p, n = mount(0, .004); g.pad("Mnt", flat(p + n * .005, V_((0, -1, .12))), (.030, .050, .020), "polymer", "head", r=.004, lo=(1, 1), st=False, wr=0, step=.0016, disp=lambda x, z: -.0018 * (abs(z + .012) < .0025) - .0010 * (abs(abs(x) - .009) < .0012))
     if HD["key"] == "Engineer":
         gz = zF + .054; M0 = on(0, gz); up_ = lambda h: (lambda x, z: (lambda q: (q[0] + q[1] * h, q[1]))(M0(x, z)))
-        g.pad("Gog", up_(.001), (.164, .068, .021), "rubber", "head", r=.013, lo=(6, 2), st=False, wr=0, step=.0018, puff=.002, disp=lambda x, z: -.0022 * (abs(x) > .070) * (abs((z / .012) % 1 - .5) > .3))
+        g.pad("Gog", up_(.001), (.164, .068, .021), "fde", "head", r=.013, lo=(6, 2), st=False, wr=0, step=.0018, puff=.002, disp=lambda x, z: -.0022 * (abs(x) > .070) * (abs((z / .012) % 1 - .5) > .3))
         g.pad("GogL", up_(.0185), (.142, .047, .0075), "clear", "head", r=.006, lo=(6, 1), st=False, wr=0, step=.0018, puff=.002)
         A = [44 + i * 272 / 20 for i in range(21)]; zz = lambda a: gz + (C.z + .050 - gz) * math.sin(math.radians((a - 44) / 272 * 180)); Q = [(S(th_of(zz(a)), a), Sn(th_of(zz(a)), a)) for a in A]; g.strap("Gog", [q[0] + q[1] * .0045 for q in Q], [q[1] for q in Q], .021, "webbing_d", "head", th=.0024, lo=20)
 '''
@@ -69,7 +69,7 @@ def real(key, HD):
     if key == "HeavyGunner": s = cut(s, "    Q = onto(TOR.sheet(-62", "    # telsiz (sol arka")                   # sag yanda kendi buyuk muhimmat cebi
     r("cS = SH[1]", 'cS = SH[HD["rs"]]')
     # --- sinif rengi: iki omuz askisinin tepesinde, oyun kamerasina bakar
-    a = 'g.buckle("Strap", q, "spine_03", 1.15)'; r(a, a + '''; g.pad("Cls", lambda x, z, c=c, o=-.004 * (s == HD["rs"]): (lambda q: (q[0] + q[1] * .0168, q[1]))(c.M(x, z + o)), (.088, .034, .0030), "patch_acc", r=.001, lo=(4, 0), wr=.0005)''')
+    a = 'g.buckle("Strap", q, "spine_03", 1.15)'; r(a, a + '''; g.pad("Cls", lambda x, z, c=c, o=-.008 * (s == HD["rs"]): (lambda q: (q[0] + q[1] * .0168, q[1]))(c.M(x, z + o)), (.115, .040, .0030), "patch_acc", r=.001, lo=(4, 0), wr=.0005)''')
     # --- kemer cepleri; bacak, kol, atki yok
     s = cut(s, "    for i, a in enumerate((40, 57)):", "    head_gear(g, rig, L, TB, b, body); return g", BELT)
     # --- kask: kabuk + dolgu + ray + kayis; NVG ve kulaklik simdiki askerin. Armalar uc askerde de notr yesil
@@ -78,12 +78,17 @@ def real(key, HD):
     r('(.054, .044, .0024), "velcro", "head", r=.001, lo=(2, 1)', '(.054, .044, .0036), "velcro", "head", r=.001, lo=(3, 2)')
     r("ridge * .42 + sm(mid * low, .30, .5) * .16", "ridge * .05 + sm(mid * low, .30, .5) * .10"); r("+ sat(ridge) * .15)", "+ sat(ridge) * .02)")      # kaskta kumlu leke olmasin
     r('"lens": (.012, .016, .020)}', '"lens": (.012, .016, .020), "clear": (.30, .37, .39)}'); r('"rubber", "metal", "lens"):\n', '"rubber", "metal", "lens", "clear"):\n'); r('"lens": (.03, .034, .038)}', '"lens": (.03, .034, .038), "clear": (.36, .42, .44)}'); r('"lens": .07}', '"lens": .07, "clear": .09}')
+    # kaskta kumlu golge: gunes yalarken normal haritasindaki ince purtukler; genlik dusuk tutulur
+    r("+ .0012 * rdg(q, 19, 8) + .0006 * rdg(q, 45, 1)", "+ .0006 * rdg(q, 19, 8) + .0001 * rdg(q, 45, 1)"); r("H = H + fine * .00045", "H = H + fine * .00008"); r("H = H + d * .00016; rough = .90", "H = H + d * .00005; rough = .90"); r("H = H + rip * .00016", "H = H + rip * .00005"); r("(noise(P, 120, 2, seed=3) - .5) * .0002", "(noise(P, 120, 2, seed=3) - .5) * .00004")
+    # egri yuzeydeki genis pad'de ilk yuz yaniltiyordu (gozluk cercevesi ters normalle simsiyah): yonu ust yuzlerin cogunlugu belirler
+    r("            c = fs[0]; f_n =", "            vt = [(out[f[1]] - out[f[0]]).cross(out[f[2]] - out[f[0]]).dot(M(*(shape(*pts[f[0]][:2]) if shape else pts[f[0]][:2]))[1]) for f in fs if all(pts[i][2] > d * .98 for i in f)]\n            if vt: return out, ([f[::-1] for f in fs] if sum(1 if q > 0 else -1 for q in vt) < 0 else fs), A, S\n            c = fs[0]; f_n =")
+    r('        if kind == "metal": metal =', '        if kind == "clear": col = mix(mul(U.camouflage(U.vm("SUBTRACT", P, HD["dC"]), HD["hseed"]), .12), (.012, .017, .021), .6)      # fume cam: acik renk oyunun isiginda bembeyaz parliyordu\n        if kind == "metal": metal =')
     r('"rubber", "lens", "metal")})', '"rubber", "lens", "metal", "clear")})'); r('(.35 if kind == "lens" else 1)', '(.35 if kind in ("lens", "clear") else 1)')
     # --- renk tonu: simdiki asker
     r('"nylon_g": (.092, .094, .064), "webbing_g": (.105, .105, .072), "nylon_c": (.215, .162, .100), "webbing_c": (.235, .180, .115), "webbing_d": (.060, .058, .050), "velcro": (.074, .076, .054)',
       '"nylon_g": (.050, .060, .033), "webbing_g": (.056, .066, .037), "nylon_c": (.160, .115, .063), "webbing_c": (.170, .124, .070), "webbing_d": (.040, .038, .030), "velcro": (.042, .050, .029)')
     r('"patch_acc": (.050, .130, .052), "patch_unit": (.190, .155, .105)', '"patch_acc": tuple(c * .46 for c in HD["acc"]), "patch_unit": (.150, .120, .078)'); r("dustc = (.235, .190, .130)", "dustc = (.185, .148, .100)")
-    r('d, rg = scan("rough_linen", .42)', 'c = U.camouflage(P, HD["hseed"]); d, rg = scan("rough_linen", .42)'); r("sm(mid * hi, .36, .50) * .30", "sm(mid * hi, .36, .50) * .10"); r(".76 + low * .18", "1.12 + low * .20")
+    r('d, rg = scan("rough_linen", .42)', 'c = U.camouflage(U.vm("SUBTRACT", P, HD["dC"]), HD["hseed"]); d, rg = scan("rough_linen", .42)')      # desen kaska bagli: boy farki deseni kaydirmaz; r("sm(mid * hi, .36, .50) * .30", "sm(mid * hi, .36, .50) * .10"); r(".76 + low * .18", "1.12 + low * .20")
     ns = {"__name__": "hd_real", "__file__": os.path.join(HERE, "build_soldier_real.py"), "HD": HD}; exec(s, ns); return ns
 
 
@@ -169,7 +174,7 @@ def refit(rig, key, G, objs, HD):
             i = sec(q); f = 1 - (q.z - lo_[i]) / max(.005, hi_[i] - lo_[i])
             if f < .55: continue
             hs = [h.z for h in (b.ray_cast(q + Vector((0, 0, .01)), Vector((0, 0, -1)), .09)[0] for b in (T, TB)) if h]
-            if hs: d = min(.026, max(0., q.z - max(hs) + .003)); mv.append(d); v.co = Mi @ (q - Vector((0, 0, d * min(1, (f - .55) / .3))))
+            if hs: d = min(.026, max(0., q.z - max(hs) + .003)); d += .012 * (q.y > cy); mv.append(d); v.co = Mi @ (q - Vector((0, 0, d * min(1, (f - .55) / .3))))
         print("HD yakalik alt kenar", len(mv), "en cok", round(max(mv or [0]), 4), flush=True)
     # sirt cantasi yeni arka plakaya, NVG yatagi yeni kabuga degene kadar kayar
     def hull(part):
@@ -179,8 +184,19 @@ def refit(rig, key, G, objs, HD):
     HV, HH = hull("Vest"), hull("Helmet"); pv = [ch.data.vertices[i] for i in vz(pack)]; ymin = min(v.co.y for v in pv); zc = sum(v.co.z for v in pv) / len(pv)
     hit = [HV.ray_cast(Vector((x, .6, zc + z)), Vector((0, -1, 0)), .6)[0] for x in (-.08, 0, .08) for z in (-.05, .03)]; hit = [h.y for h in hit if h]; dy = min(hit) - .002 - ymin
     for v in pv: v.co.y += dy
+    if key == "HeavyGunner":                                                                     # canta kayislari cantanin 7-10 mm uzaginda asiliydi: yuzeye oturt
+        big = set(max(pack, key=lambda q: max(ch.data.vertices[i].co.z for i in q) - min(ch.data.vertices[i].co.z for i in q))); PB = BVHTree.FromPolygons([v.co for v in ch.data.vertices], [p.vertices[:] for p in ch.data.polygons if p.vertices[0] in big])
+        for vs in pack:
+            co = [ch.data.vertices[i].co for i in vs]; z = sum(q.z for q in co) / len(co)
+            if vs[0] in big or max(q.z for q in co) - min(q.z for q in co) > .03: continue
+            h = PB.ray_cast(Vector((0, .6, z)), Vector((0, -1, 0)), .6)[0]; m = h.y - .001 - min(q.y for q in co); print("HD canta kayisi", round(m, 4), flush=True)
+            for i in vs: ch.data.vertices[i].co.y += m
     if kid("Halligan"):
         for v in kid("Halligan").data.vertices: v.co.y += dy
+        I = [(n, vs, c) for n, vs, c, _, _ in islands(kid("Halligan").data)]; bar = max(I, key=lambda q: q[0])[2]
+        for n, vs, c in I:                                                                       # alt uc saptan 1 cm kopuktu: sapa gomulur
+            if c.z < bar.z - .1:
+                for i in vs: kid("Halligan").data.vertices[i].co += (bar - c).normalized() * .016
     def seat(me, idx, targets, what):
         """Grubu yatayda govdeye dogru, arka yuzu yeni yuzeye degene kadar kaydir."""
         co = [me.vertices[i].co for i in idx]; lo, hi = (Vector([fn(q[k] for q in co) for k in range(3)]) for fn in (min, max)); c = (lo + hi) / 2; d = Vector((c.x, c.y - L["spine_02"].y, 0)).normalized(); inn = min(q.dot(d) for q in co); best = []
@@ -198,9 +214,9 @@ def refit(rig, key, G, objs, HD):
         for x in X_:
             q = near(x, .012); gg.append(max(v.y for v in q) if q else None); z = [v.z + up for v in q]
             h = [y for t in HF for zz in ((min(z) + .004, sum(z) / len(z), max(z) - .004) if z else ()) for y in [t.ray_cast(Vector((x, -.6, zz)), Vector((0, 1, 0)), .6)[0]] if y]; f.append(min(v.y for v in h) if h else None)
-        ok = [i for i in range(len(X_)) if f[i] is not None]; F_ = [min(f[j] for j in ok if abs(j - i) <= 2) if i in ok else None for i in range(len(X_))]
+        ok = [i for i in range(len(X_)) if f[i] is not None]; F_ = [min(f[j] for j in ok if abs(j - i) <= 3) if i in ok else None for i in range(len(X_))]
         F_ = [sum(F_[j] for j in ok if abs(j - i) <= 2) / sum(1 for j in ok if abs(j - i) <= 2) if i in ok else None for i in range(len(X_))]
-        def sh(x): i = min(ok, key=lambda j: abs(X_[j] - x)); k = min(ok, key=lambda j: (j == i, abs(X_[j] - x))); a_, b_ = F_[i] - gg[i], F_[k] - gg[k]; t = max(0, min(1, (x - X_[i]) / ((X_[k] - X_[i]) or 1))); return a_ + (b_ - a_) * t - .001
+        def sh(x): i = min(ok, key=lambda j: abs(X_[j] - x)); k = min(ok, key=lambda j: (j == i, abs(X_[j] - x))); a_, b_ = F_[i] - gg[i], F_[k] - gg[k]; t = max(0, min(1, (x - X_[i]) / ((X_[k] - X_[i]) or 1))); return a_ + (b_ - a_) * t - .003
         for vs, c in own["belt"]:
             for i in vs: v = me.vertices[i]; v.co.y += sh(c.x if len(vs) < 40 and abs(c.x + .019) > .001 else v.co.x); v.co.z += up
         print("HD serit kaydi", [round(sh(x), 3) for x in (-.15, -.08, 0, .08, .13)], flush=True)
@@ -257,7 +273,7 @@ def build(key, out, tex, res):
         for p in parts:
             for o in bpy.context.view_layer.objects: o.select_set(False)
             q = pcs[p]; q.hide_render = False; q.select_set(True); bpy.context.view_layer.objects.active = q; kw = {}
-            if p: HI[p].select_set(True); kw = dict(use_selected_to_active=True, cage_extrusion=.007, max_ray_distance=.018)
+            if p: HI[p].select_set(True); ce = {"Helmet": .016, "HKit": .010}.get(p, .007); kw = dict(use_selected_to_active=True, cage_extrusion=ce, max_ray_distance=ce + .011)
             bpy.ops.object.bake(type="NORMAL" if what == "normal" else "EMIT", margin=1, use_clear=False, normal_space="TANGENT", **kw); q.hide_render = bool(p)
         a = np.zeros(res * res * 4, "f"); im.pixels.foreach_get(a); img[what] = a.reshape(res, res, 4)[:, :, :3].copy(); print("HD bake", what, round(time.time() - t0, 1), flush=True)
     nn = img["normal"]; ln = np.linalg.norm(nn * 2 - 1, axis=2); ok = (nn.min(2) > -.5) & (ln > .5) & (ln < 1.5) & (img["mask"][:, :, 0] > .001); print("HD kaplama", round(float(ok.mean()), 3), flush=True)

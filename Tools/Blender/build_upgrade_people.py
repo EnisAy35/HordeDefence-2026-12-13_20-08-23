@@ -144,6 +144,7 @@ def cluster_uv(o, cone=.45, least=12):
     bm.to_mesh(o.data); bm.free(); [o.data.uv_layers.remove(l) for l in list(o.data.uv_layers)]; o.data.uv_layers.new(name="UVMap"); only(o); bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT"); bpy.ops.uv.unwrap(method="MINIMUM_STRETCH", iterations=30, margin=.002); bpy.ops.object.mode_set(mode="OBJECT")
     idx, n = uv_islands(o); uv = o.data.uv_layers["UVMap"].data; me = o.data; q = np.array([[uv[l].uv[:] for l in p.loop_indices[:3]] for p in me.polygons]); ua = np.abs(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])) / 2; wa = np.array([max(p.area, 1e-9) for p in me.polygons]); lr = np.log(np.maximum(ua / wa, 1e-9)); bad = np.zeros(n, bool)
     for i in range(n): f = idx == i; w = wa[f] / wa[f].sum(); mu = (lr[f] * w).sum(); bad[i] = f.sum() > 3 and math.sqrt(((lr[f] - mu) ** 2 * w).sum()) > .55
+    med = float(np.median(lr)); bad |= np.array([abs((lr[idx == i] * wa[idx == i]).sum() / wa[idx == i].sum() - med) > 2.2 or (ua[idx == i] < 1e-10).mean() > .2 for i in range(n)])      # tumuyle cokmus ada (acilim cozulemedi)
     if bad.any():
         me.polygons.foreach_set("select", bad[idx]); only(o); bpy.context.scene.tool_settings.mesh_select_mode = (False, False, True); bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.uv.smart_project(angle_limit=R(72), island_margin=.002); bpy.ops.object.mode_set(mode="OBJECT")
     print("   bozuk ada", int(bad.sum()), "/", n, "bolge", sum(1 for x in reg if x))
@@ -499,8 +500,8 @@ def despike(o, keep, lim=2.3):
         bm.verts.ensure_lookup_table(); bad = []
         for v in bm.verts:
             if not v.link_faces or any((v.co - g).length < q for g, q in keep): continue
-            ang = sum(l.calc_angle() for l in v.link_loops); ln = max(e.calc_length() for e in v.link_edges)
-            if ang < lim and ln > .025: bad.append(v)
+            ang = sum(l.calc_angle() for l in v.link_loops); ln = min(e.calc_length() for e in v.link_edges)
+            if ang < lim and ln > .012: bad.append(v)
         if not bad: break
         for v in bad:
             if v.is_valid: q = [e.other_vert(v).co.copy() for e in v.link_edges]; v.co = sum(q, V()) / len(q)
@@ -680,7 +681,7 @@ def soldier(c):
         idx, n = islands(body); C = coords(body); mask = np.zeros(len(idx), bool)
         for i in range(n):
             x = C[sorted({v for f in np.where(idx == i)[0] for v in body.data.polygons[f].vertices})]
-            if len(x) > 3 and x[:, 2].min() > .8 and x[:, 2].mean() < 1.62: e = np.sqrt(np.maximum(np.linalg.eigvalsh(np.cov((x - x.mean(0)).T)), 0))[::-1] * 3.46; mask |= (idx == i) & bool(e[0] > .09 and e[1] < .019)
+            if len(x) > 3 and x[:, 2].min() > .8 and x[:, 2].mean() < 1.62: e = np.sqrt(np.maximum(np.linalg.eigvalsh(np.cov((x - x.mean(0)).T)), 0))[::-1] * 3.46; mask |= (idx == i) & bool(e[0] > .09 and e[1] < .019 or e[0] > 1 and e[1] < .04 and x[:, 1].min() > .2)      # ikinci kosul: canta arkasindaki boru cerceve
         print("  ince parca yuzu", int(mask.sum())); drop_faces(body, mask)
     m = Mat(key); q = m.n("SeparateColor"); m.k(m.tex(tx("Mask"), True), q.inputs[0]); setmat(body, m.finish(m.tex(tx("BaseColor")), q.outputs[1], m.nmap(tx("Normal"), 1.))); return rig, {"body": body}
 
@@ -860,7 +861,7 @@ def build(name, c):
     if "vest" in obs: snap(obs["vest"], [q + np.array(off) for q in P.lines], .03)
     if not op and P.hems: snap(obs["top"], [q + np.array(off) for q in P.hems], .025)
     win_ = c.get("win")
-    if op: despike(obs["body"], [(J["head"] + off + V((0, 0, .08)), .20), (HL[0] + off, .16), (HL[1] + off, .16)], 2.3 if win_ else 2.9)
+    if op and not win_: despike(obs["body"], [(J["head"] + off + V((0, 0, .08)), .20), (HL[0] + off, .16), (HL[1] + off, .16)])
     for o in obs.values(): tidy(o)
     for o in obs.values(): apply(o, "TRIANGULATE")                # Unity cokgen atmasin, bake ve oyun ayni ucgenleri kullansin
     if "hair" in obs and ("afro" in str(c.get("hair")) or "shell" in obs["hair"]): smart_uv(obs["hair"], 70)

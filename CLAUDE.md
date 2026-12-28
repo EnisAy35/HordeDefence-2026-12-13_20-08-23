@@ -24,6 +24,7 @@ Kullanıcıyla Türkçe konuş.
   Kaynak: `ArtSource/Blender/Characters/Operators.blend`. Eski v0.1 low-poly: `build_soldiers.py` / `Soldiers.blend` (referans).
 - Unity'ye aktarım: `Tools/Blender/export_operators_unity.py` (Blender'da) → tek SkinnedMesh + 2048² BaseColor bake →
   `Assets/Art/Characters/Operators/SK_Operator_<Sınıf>.fbx`. Import kuralı `Assets/Editor/CharacterImportSettings.cs` (Humanoid, eksen bake, materyal yok).
+- Oyundaki üç askerin son hali `Tools/Blender/build_soldier_gear.py -- <Ad> <çıktı>` ile çıkar (aşağıdaki iki betiği kullanır, yelek, kask ve kemeri yeniler). Kask üçünde aynı kamuflajdadır, sınıf rengi kaskta değil omuz, göğüs, sırt ve kol armasındadır.
 - Güncel modeller `Tools/Blender/upgrade_characters.py` + `operator_gear_v2.py` ile üretilir (kaynak `ArtSource/Blender/Characters/Upgraded_<Ad>.blend`); eski betikler yalnız temel gövde içindir. Malzeme `M_{Operator,Zombie}_<Ad>`: `_BumpMap`, `_MaskMap` (R=AO, G=pürüzsüzlük, B=cilt, A=metal), `_UseMaps`=1.
   Prefab + test sahnesi: `unity command script run --file Tools/Unity/BuildTestArena.cs --entry BuildTestArena.All`
   (`Assets/Prefabs/Units/Operator_*.prefab`, `Assets/Scenes/TestArena.unity`). Unity kontrolü `com.unity.pipeline` CLI ile (`unity command ...`).
